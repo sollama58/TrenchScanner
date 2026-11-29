@@ -401,8 +401,9 @@ export interface CandleRetention {
  * The nightly sweep of the store: fine chunks past fineDays, wider ones past keepDays, and every
  * chunk of a coin no longer on Token (the cleanup deleted it: its tracked life is over) that is a
  * day old. Finished backfills go with the same horizons. Each width is swept on its own range of
- * the (res, startAt) index, so a batch never walks the rows it keeps; each DELETE is its own short
- * statement. Returns the rows deleted.
+ * the (res, startAt) index, so a batch never walks the rows it keeps, and the coins gone from Token
+ * are found a page of the primary key at a time; each statement is its own short one. Returns the
+ * rows deleted.
  */
 export async function pruneCandleStore(
   opts: CandleRetention,
@@ -426,14 +427,39 @@ export async function pruneCandleStore(
       await pause();
     }
   }
-  // Coins gone from Token: found in one pass, then deleted by mint on the primary key.
-  const orphans = await prisma.$queryRaw<{ mint: string }[]>`
-    SELECT DISTINCT c."mint" FROM "CandleChunk" c
-    WHERE c."startAt" < ${orphanCutoff}
-      AND NOT EXISTS (SELECT 1 FROM "Token" t WHERE t."mintAddress" = c."mint")`;
-  for (let i = 0; i < orphans.length; i += ORPHAN_MINTS_PER_DELETE) {
-    const mints = orphans.slice(i, i + ORPHAN_MINTS_PER_DELETE).map((r) => r.mint);
-    chunks += await prisma.$executeRaw`DELETE FROM "CandleChunk" WHERE "mint" = ANY(${mints})`;
+  // Coins gone from Token, found a page of the primary key at a time and deleted by mint on it.
+  // They were found in one pass over the whole table, an anti-join of every chunk a day old
+  // against Token: at 3.5 M chunks and 750 k tokens it outlasted the pool's 150 s statement
+  // timeout, and the stage failed on the nights of 2026-11-28 and 11-29. Each page reads
+  // rowsPerBatch entries of the primary key past the last coin seen; a coin is judged on all of
+  // its chunks (the EXISTS), so one cut by the page's end is judged whole, and the next page
+  // starts after it.
+  let after = "";
+  for (;;) {
+    const [page] = await prisma.$queryRaw<{ rows: number; last: string | null; orphans: string[] }[]>`
+      WITH page AS (
+        SELECT c."mint" FROM "CandleChunk" c
+        WHERE c."mint" > ${after}
+        ORDER BY c."mint"
+        LIMIT ${opts.rowsPerBatch}
+      ), mints AS (SELECT DISTINCT p."mint" FROM page p)
+      SELECT (SELECT count(*)::int FROM page) AS rows,
+        (SELECT max(m."mint") FROM mints m) AS last,
+        ARRAY(
+          SELECT m."mint" FROM mints m
+          WHERE NOT EXISTS (SELECT 1 FROM "Token" t WHERE t."mintAddress" = m."mint")
+            AND EXISTS (
+              SELECT 1 FROM "CandleChunk" o WHERE o."mint" = m."mint" AND o."startAt" < ${orphanCutoff}
+            )
+        ) AS orphans`;
+    const orphans = page?.orphans ?? [];
+    for (let i = 0; i < orphans.length; i += ORPHAN_MINTS_PER_DELETE) {
+      const mints = orphans.slice(i, i + ORPHAN_MINTS_PER_DELETE);
+      chunks += await prisma.$executeRaw`DELETE FROM "CandleChunk" WHERE "mint" = ANY(${mints})`;
+      await pause();
+    }
+    if (!page?.last || page.rows < opts.rowsPerBatch) break;
+    after = page.last;
     await pause();
   }
   const backfills = await prisma.$executeRaw`
