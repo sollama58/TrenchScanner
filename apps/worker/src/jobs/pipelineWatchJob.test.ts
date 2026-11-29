@@ -722,6 +722,19 @@ describe("pipeline watch: the trainer's jobs", () => {
     ).toBe(up[0]!.key);
   });
 
+  it("words a dead model input under its own heading, never as a stall", () => {
+    const dead = {
+      key: "input:jupHolderCount",
+      text: "jupHolderCount went dead: 3% of the last 6 h's rows against 84% a week ago",
+      side: true,
+      inputs: true,
+    };
+    const text = notificationText([dead], [], [dead]);
+    expect(text).toMatch(/^<b>⚠️ TrenchScanner model inputs went dead<\/b>\n• jupHolderCount went dead/);
+    expect(text).not.toContain("scanner jobs");
+    expect(text).not.toContain("pipeline stalled");
+  });
+
   it("words a trainer notice apart from a pipeline stall", () => {
     const text = notificationText(
       [{ key: "job:cleanup", text: "Trainer job cleanup: no run for 30 h", trainer: true }],
