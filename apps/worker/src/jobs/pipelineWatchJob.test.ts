@@ -641,7 +641,28 @@ describe("pipeline watch: the trainer's jobs", () => {
       run.getTime() + HOUR,
     );
     expect(p!.text).toBe(
-      "Trainer job cleanup: last run partly failed: cleanup: 1 stage(s) failed: candles (candles: canceling statement due to statement timeout)",
+      "Trainer job cleanup: last run partly failed: cleanup: 1 stage(s) failed: candles (candles: canceling statement due to statement timeout at line 2)",
+    );
+    // A Prisma error's message starts with a newline: the cause is kept, on one line.
+    const [prismaCause] = findTrainerProblems(
+      [
+        trainer(
+          "cleanup",
+          0,
+          { dailyAtHourUtc: 4 },
+          {
+            lastRunAt: run,
+            lastSuccessAt: run,
+            lastError: "cleanup: 1 stage(s) failed: candles",
+            failedStages:
+              "candles: \nInvalid `prisma.$queryRaw()` invocation:\n\n\nRaw query failed. Code: `57014`. Message: `canceling statement due to statement timeout`",
+          },
+        ),
+      ],
+      run.getTime() + HOUR,
+    );
+    expect(prismaCause!.text).toContain(
+      "(candles: Invalid `prisma.$queryRaw()` invocation: Raw query failed. Code: `57014`.",
     );
     // A whole failed run carries its error on lastError already: nothing appended.
     const [whole] = findTrainerProblems(

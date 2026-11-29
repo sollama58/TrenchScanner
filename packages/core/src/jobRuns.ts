@@ -72,7 +72,8 @@ export async function recordJobRun(
         finishedAt,
         durationMs,
         success: result.success,
-        error: error === null ? null : (error.split("\n")[0] ?? "").slice(0, JOB_RUN_ERROR_LENGTH),
+        // On one line, not cut at the first newline: a Prisma error's message starts with one.
+        error: error === null ? null : error.replace(/\s+/g, " ").trim().slice(0, JOB_RUN_ERROR_LENGTH),
         counts: counts === null ? Prisma.DbNull : (counts as Prisma.InputJsonObject),
       },
     });

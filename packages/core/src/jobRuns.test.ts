@@ -39,7 +39,11 @@ describe.skipIf(!dbAvailable)("job run history against the database", () => {
       error: "cleanup: 1 stage(s) failed: candles\nstack",
       meta: { dailyAtHourUtc: 4, durationMs: 60_000, deletedTokens: 3, failedStages: "candles: timeout" },
     });
-    await recordHeartbeat("cleanup", { success: false, meta: { dailyAtHourUtc: 4, durationMs: 1_000 } });
+    await recordHeartbeat("cleanup", {
+      success: false,
+      error: "PrismaClientKnownRequestError: \nInvalid `prisma.$queryRaw()` invocation:\n\nRaw query failed.",
+      meta: { dailyAtHourUtc: 4, durationMs: 1_000 },
+    });
     // A frequent job's run: the heartbeat only.
     const before = await prisma.jobRun.count({ where: { job: "scan" } });
     await recordHeartbeat("scan", { success: true, meta: { intervalMs: 30_000, durationMs: 9 } });
@@ -47,8 +51,12 @@ describe.skipIf(!dbAvailable)("job run history against the database", () => {
 
     const runs = (await recentJobRuns(2)).get("cleanup") ?? [];
     expect(runs.map((r) => [r.success, r.error, r.counts])).toEqual([
-      [false, "unknown error", null],
-      [true, "cleanup: 1 stage(s) failed: candles", { deletedTokens: 3 }],
+      [
+        false,
+        "PrismaClientKnownRequestError: Invalid `prisma.$queryRaw()` invocation: Raw query failed.",
+        null,
+      ],
+      [true, "cleanup: 1 stage(s) failed: candles stack", { deletedTokens: 3 }],
     ]);
     const mine = await prisma.jobRun.findMany({ where: { job: "cleanup", finishedAt: { gte: started } } });
     expect(mine).toHaveLength(2);

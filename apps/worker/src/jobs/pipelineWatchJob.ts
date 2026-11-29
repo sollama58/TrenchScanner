@@ -309,9 +309,13 @@ export function findTrainerProblems(jobs: TrainerJobCheck[], now: number): Probl
   return out;
 }
 
-/** A free-text field's first line, clipped to `max` characters. */
-function firstLineOf(text: string, max: number): string {
-  const line = (text.split("\n")[0] ?? "").trim();
+/**
+ * A free-text field on one line, clipped to `max` characters. Collapsed rather than cut at the
+ * first newline: Prisma's messages start with one ("candles: \nInvalid `prisma.$queryRaw()`
+ * invocation: ... statement timeout"), so the first line was "candles:" and the cause was lost.
+ */
+export function firstLineOf(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
