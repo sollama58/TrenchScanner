@@ -104,3 +104,20 @@ export const SAFETY_MAX_LARGEST_HOLDER_PCT = 10;
  * the pool. The default; the scan applies SAFETY_MIN_PREBOND_SECONDS (0 turns the cut off).
  */
 export const SAFETY_MIN_PREBOND_SECONDS = 5;
+
+/**
+ * Token-2022 extensions that let a mint's issuer take holders' coins or stop them being sold: a
+ * permanent delegate can move or burn any holder's balance, a transfer hook runs the issuer's
+ * program on every transfer (and can refuse a sale), a pausable config stops every transfer, and a
+ * non-transferable mint can't be sold at all. A mint carrying any of them is never alerted (owner
+ * decision 2026-11-29, safety audit "trap-extension guard"). The trading bot refused them already
+ * (trading/engine.ts mintRisk), so the feed could call a coin the bot would not buy. Transfer fees
+ * are left to the models: on 2026-11-22..29 the six called mints with one (1-5%) did no worse.
+ * Over that week none of the 2,774 called mints carried one of these, so the cut blocked nothing.
+ */
+export const SAFETY_REJECT_MINT_EXTENSIONS: readonly string[] = [
+  "permanentDelegate",
+  "transferHook",
+  "pausableConfig",
+  "nonTransferable",
+];

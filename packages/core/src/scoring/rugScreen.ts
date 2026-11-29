@@ -13,6 +13,7 @@ import {
   countCutFor,
   SAFETY_MAX_LARGEST_HOLDER_PCT,
   SAFETY_MIN_PREBOND_SECONDS,
+  SAFETY_REJECT_MINT_EXTENSIONS,
 } from "../screenCuts.js";
 
 export * from "../screenCuts.js";
@@ -73,8 +74,8 @@ function freshReason(f: FreshWalletFields): string | null {
  * user's own filter explicitly excludes it.
  *
  * Fails closed on what's left: if we don't have a verified on-chain profile
- * at all, or one without its top-holder list, that's a fail rather than letting an
- * unverifiable token through.
+ * at all, one without its top-holder list, or one whose Mayhem status or Token-2022 extensions
+ * were never read, that's a fail rather than letting an unverifiable token through.
  */
 export function runRugScreen(profile: OnChainProfile | null | undefined): RugScreenResult {
   if (!profile) {
@@ -102,6 +103,20 @@ export function runRugScreen(profile: OnChainProfile | null | undefined): RugScr
         ? "Pump.fun Mayhem Mode token (AI-driven supply and trading)"
         : "Mayhem Mode status unverified - failing closed",
     );
+  }
+
+  // Token-2022 extensions that let the issuer take or freeze holders' coins (permanent delegate,
+  // transfer hook, pause, non-transferable: SAFETY_REJECT_MINT_EXTENSIONS). Unread fails, like
+  // Mayhem: the read is one batched mint-account call, asked of the backups when Helius refuses.
+  // Like Mayhem it is read only for coins passing the local checks and not known Mayhem, so on
+  // those the unread reason is left out rather than counted twice.
+  if (profile.mintExtensions !== undefined) {
+    const traps = profile.mintExtensions.filter((e) => SAFETY_REJECT_MINT_EXTENSIONS.includes(e));
+    if (traps.length > 0) {
+      reasons.push(`token extensions let the issuer take or freeze holders' coins (${traps.join(", ")})`);
+    }
+  } else if (!localFailed && profile.isMayhemMode !== true) {
+    reasons.push("token extensions not read - failing closed");
   }
 
   // The holder list behind every holder cut: the top ten's share and the largest holder's, and

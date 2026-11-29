@@ -20,6 +20,22 @@ function reader(answer: (mint: string) => MayhemModeResult) {
 }
 
 describe("ScreenBackup", () => {
+  it("reads mint extensions on the same paced chunks, leaving out the mints it got no answer for", async () => {
+    const getMintExtensionsBatch = vi.fn(
+      async (mints: string[]) =>
+        new Map(
+          mints.map((m) => [
+            m,
+            m === "gone" ? { status: "failed" as const } : { status: "found" as const, extensions: [m] },
+          ]),
+        ),
+    );
+    const backup = new ScreenBackup({ getMintExtensionsBatch } as unknown as HeliusClient);
+    const got = await backup.extensions(["permanentDelegate", "gone"]);
+    expect(got.get("permanentDelegate")).toEqual(["permanentDelegate"]);
+    expect(got.has("gone")).toBe(false);
+  });
+
   it("reads small batches, one call at a time, and at most 60 mints a call", async () => {
     const r = reader(() => ({ status: "found", isMayhemMode: false }));
     const backup = new ScreenBackup(r.client);

@@ -98,6 +98,12 @@ interface MintAccountValue {
   data?: { parsed?: { info?: { mintAuthority: string | null; freezeAuthority: string | null } } };
 }
 
+/** A mint account read jsonParsed, for its extension list (getMintExtensionsBatch). */
+interface MintExtensionsValue {
+  owner?: string;
+  data?: { parsed?: { type?: string; info?: { extensions?: { extension?: unknown }[] } } };
+}
+
 /** getSignaturesForAddress - the standard Solana RPC method, newest-first, available everywhere. */
 type SignaturesResult = WalletSignaturesPage;
 
@@ -287,6 +293,16 @@ export type TopHoldersResult =
  *  unverified answer as a rejection, which is only correct if we can tell the two apart. */
 export type MayhemModeResult =
   | { status: "found"; isMayhemMode: boolean }
+  /** `mintPending`: the RPC answered but doesn't see the mint account yet (a seconds-old token). */
+  | { status: "failed"; mintPending?: boolean };
+
+/**
+ * A mint's Token-2022 extensions as the RPC's jsonParsed mint account lists them (an SPL Token mint
+ * has none: an empty list). "failed" is kept apart from an empty list for the same reason as
+ * MayhemModeResult: the safety screen rejects a mint whose extensions were not read.
+ */
+export type MintExtensionsResult =
+  | { status: "found"; extensions: string[] }
   /** `mintPending`: the RPC answered but doesn't see the mint account yet (a seconds-old token). */
   | { status: "failed"; mintPending?: boolean };
 
@@ -1156,6 +1172,40 @@ export class HeliusClient {
         mintAuthorityActive: Boolean(info.mintAuthority),
         freezeAuthorityActive: Boolean(info.freezeAuthority),
       });
+    }
+    return out;
+  }
+
+  /**
+   * Each mint's Token-2022 extensions (permanentDelegate, transferHook, ...), batched, off its mint
+   * account read jsonParsed: what the safety screen's extension cut reads (rugScreen.ts). A mint's
+   * extensions are set before it is initialised and can't be added later, so an answer is final.
+   * A mint the RPC doesn't see yet, or an account that isn't a mint, is "failed", never an empty list.
+   */
+  async getMintExtensionsBatch(mintAddresses: string[]): Promise<Map<string, MintExtensionsResult>> {
+    const unique = [...new Set(mintAddresses)];
+    const out = new Map<string, MintExtensionsResult>();
+    if (unique.length === 0) return out;
+    const accounts = await this.getMultipleAccounts<MintExtensionsValue>(unique, { encoding: "jsonParsed" });
+    for (const mint of unique) {
+      const account = accounts.get(mint);
+      if (!account || account === "failed") {
+        out.set(mint, { status: "failed" });
+        continue;
+      }
+      if (account.value === null) {
+        out.set(mint, { status: "failed", mintPending: true });
+        continue;
+      }
+      const parsed = account.value?.data?.parsed;
+      if (parsed?.type !== "mint") {
+        out.set(mint, { status: "failed" });
+        continue;
+      }
+      const extensions = (parsed.info?.extensions ?? [])
+        .map((e) => e?.extension)
+        .filter((e): e is string => typeof e === "string");
+      out.set(mint, { status: "found", extensions });
     }
     return out;
   }

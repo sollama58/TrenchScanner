@@ -164,6 +164,7 @@ import {
 import { backfillQuoteSymbols, resolveQuoteSymbols } from "./quoteSymbols.js";
 import { resolveMintAuthorities } from "./mintAuthority.js";
 import { resolvePumpLaunches } from "./pumpLaunch.js";
+import { resolveMintExtensions } from "./mintExtensions.js";
 import { resolveStonksPoolLocks } from "./stonksPoolLock.js";
 import { resolveOnChainHolders } from "./onChainHolders.js";
 import type { ScreenBackup } from "./screenBackup.js";
@@ -2287,6 +2288,24 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
     ...[...mayhemByMint].filter(([, m]) => m.status === "found" && m.isMayhemMode).map(([mint]) => mint),
   ]);
 
+  // Each survivor's Token-2022 extensions, for the screen's trap-extension cut: asked only for the
+  // candidates passing the local checks and not known Mayhem, as the pre-bond lookups below are.
+  // Final once read, so held in memory: steady state reads only mints new to this process.
+  const extensionsByMint = await resolveMintExtensions(
+    candidates
+      .filter((c) => {
+        const mayhem = mayhemByMint.get(c.mintAddress);
+        return (
+          passesLocalRugScreen(baseProfileByMint.get(c.mintAddress)) &&
+          !(mayhem?.status === "found" && mayhem.isMayhemMode)
+        );
+      })
+      .map((c) => c.mintAddress),
+    deps.helius,
+    deps.screenBackup,
+  );
+  lap("mintExtensions");
+
   // When each candidate launched, for its age: from the Token row and memory now, and for a
   // graduated coin nobody has it for, asked of Pump.fun behind the cycle and kept on the row for
   // the next one (see resolveLaunchTimes). Seeds the pre-bond cut's launch times too.
@@ -2346,6 +2365,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
         c.mintAddress,
         profile && {
           ...profile,
+          mintExtensions: extensionsByMint.get(c.mintAddress),
           preBondSeconds: preBondByMint.get(c.mintAddress),
           minPreBondSeconds: env.SAFETY_MIN_PREBOND_SECONDS,
           relaunchSiblings: relaunchByMint.get(c.mintAddress)?.siblings,
