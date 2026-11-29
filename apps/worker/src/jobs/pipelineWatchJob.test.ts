@@ -30,6 +30,8 @@ import {
   findSideJobProblems,
   findTradeOutcomeProblems,
   findTrainerProblems,
+  findModelAlarmProblems,
+  MODEL_ALARM_TEXT_LENGTH,
   notificationText,
   restartStep,
   runPipelineWatch,
@@ -618,6 +620,106 @@ describe("pipeline watch: the trainer's jobs", () => {
       "failed:cleanup@2026-10-09",
       "job:scan",
     ]);
+  });
+
+  it("names a partial failure's cause from the stage errors it kept (logging review 2026-11-29)", () => {
+    const run = new Date(Date.UTC(2026, 10, 29, 4, 20));
+    const [p] = findTrainerProblems(
+      [
+        trainer(
+          "cleanup",
+          0,
+          { dailyAtHourUtc: 4 },
+          {
+            lastRunAt: run,
+            lastSuccessAt: run,
+            lastError: "cleanup: 1 stage(s) failed: candles",
+            failedStages: "candles: canceling statement due to statement timeout\nat line 2",
+          },
+        ),
+      ],
+      run.getTime() + HOUR,
+    );
+    expect(p!.text).toBe(
+      "Trainer job cleanup: last run partly failed: cleanup: 1 stage(s) failed: candles (candles: canceling statement due to statement timeout)",
+    );
+    // A whole failed run carries its error on lastError already: nothing appended.
+    const [whole] = findTrainerProblems(
+      [
+        trainer(
+          "wallet-risk",
+          10 * MIN,
+          { intervalMs: HOUR },
+          { lastSuccessAt: new Date(NOW - 2 * HOUR), lastError: "boom", failedStages: "x: y" },
+        ),
+      ],
+      NOW,
+    );
+    expect(whole!.text).toBe("Trainer job wallet-risk: last run failed: boom");
+  });
+
+  it("tells a training run's alarms and a held-back run once per run (logging review 2026-11-29)", () => {
+    const run = new Date(Date.UTC(2026, 10, 29, 10, 11));
+    const training = trainer(
+      "curator-training",
+      HOUR,
+      { intervalMs: 12 * HOUR },
+      {
+        lastRunAt: run,
+        lastSuccessAt: run,
+        alarms: "jupHolderCount went dead: 3% of the newest rows against 84%",
+        heldBack: "the training set lost half its rows",
+      },
+    );
+    const problems = findModelAlarmProblems([training]);
+    expect(problems).toEqual([
+      {
+        key: `held:curator-training@${run.toISOString()}`,
+        text: "Training run of 11-29 10:11 UTC was held back by its guard - the running models stay: the training set lost half its rows",
+        trainer: true,
+      },
+      {
+        key: `alarms:curator-training@${run.toISOString()}`,
+        text: "Training run of 11-29 10:11 UTC raised alarms: jupHolderCount went dead: 3% of the newest rows against 84%",
+        trainer: true,
+      },
+    ]);
+    // The next run, clean: the old run's keys clear; a new run's alarms are a new notice.
+    const next = new Date(run.getTime() + 12 * HOUR);
+    expect(findModelAlarmProblems([{ ...training, lastRunAt: next, alarms: null, heldBack: null }])).toEqual(
+      [],
+    );
+    expect(
+      findModelAlarmProblems([{ ...training, lastRunAt: next, heldBack: null }]).map((p) => p.key),
+    ).toEqual([`alarms:curator-training@${next.toISOString()}`]);
+    // A long alarm list is clipped for the notice.
+    const long = findModelAlarmProblems([{ ...training, heldBack: null, alarms: "a".repeat(2_000) }]);
+    expect(long[0]!.text.length).toBeLessThan(MODEL_ALARM_TEXT_LENGTH + 60);
+    // Alarms on any other job's meta are not read here; nor is a job that never ran.
+    expect(findModelAlarmProblems([{ ...training, job: "wallet-risk" }])).toEqual([]);
+    expect(findModelAlarmProblems([{ ...training, lastRunAt: null }])).toEqual([]);
+    expect(notificationText(problems, [], problems)).toContain("trainer needs a look");
+  });
+
+  it("keeps champion-refresh's seat share alarms up under one key until they clear", () => {
+    const refresh = (shareAlarms: string | null) =>
+      trainer("champion-refresh", 10 * MIN, { intervalMs: HOUR }, { shareAlarms });
+    expect(findModelAlarmProblems([refresh(null)])).toEqual([]);
+    const up = findModelAlarmProblems([
+      refresh("Trees: alerted on 41% of 900 decision moments against a 20% share"),
+    ]);
+    expect(up).toEqual([
+      {
+        key: "share-alarms:champion-refresh",
+        text: "Seat live-share alarms: Trees: alerted on 41% of 900 decision moments against a 20% share",
+        trainer: true,
+      },
+    ]);
+    expect(
+      findModelAlarmProblems([
+        refresh("Trees: alerted on 44% of 950 decision moments against a 20% share"),
+      ])[0]!.key,
+    ).toBe(up[0]!.key);
   });
 
   it("words a trainer notice apart from a pipeline stall", () => {
@@ -1367,6 +1469,30 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
     expect(sendMessage).toHaveBeenCalledTimes(1);
     expect(sendMessage.mock.calls[0]![0]).toBe(privateChat);
     await prisma.user.delete({ where: { id: user.id } });
+  });
+
+  it("records notices that had no admin chat to go to (logging review 2026-11-29)", async () => {
+    const now = Date.now();
+    await prisma.tokenNarrative.deleteMany({ where: { mintAddress: { startsWith: TAG } } });
+    await prisma.tokenNarrative.create({
+      data: {
+        mintAddress: `${TAG}-c`,
+        depth: "basic",
+        status: "complete",
+        checkedAt: new Date(now - 60 * MIN),
+      },
+    });
+    await jobsRanAt(now);
+    await prisma.systemHeartbeat.deleteMany({ where: { job: "pipeline-watch" } });
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true, result: {} });
+    // An admin wallet with no linked chat: the notice has nobody to go to.
+    const run = await runPipelineWatch(
+      { ...env, ADMIN_WALLET_ADDRESSES: `${TAG}-nochat` },
+      { now, telegram: { sendMessage } },
+    ).catch((e: unknown) => e);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect((run as JobFailure).meta).toMatchObject({ notified: 0, noticesNoRecipient: true });
+    await prisma.systemHeartbeat.deleteMany({ where: { job: "pipeline-watch" } });
   });
 
   it("says a notice again on the next run when Telegram refused it", async () => {
