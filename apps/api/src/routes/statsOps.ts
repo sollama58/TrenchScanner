@@ -38,6 +38,7 @@ export const OPS_READS: readonly string[] = [
   "/",
   "/errors",
   "/trainer",
+  "/job-runs",
   // routes/adminOps.ts
   "/overview",
   "/worker",
@@ -302,6 +303,39 @@ export async function buildTrainerReport(limit: number, metrics = true) {
   };
 }
 
+const jobRunsSchema = z.object({
+  job: z
+    .string()
+    .regex(/^[a-z0-9-]{1,40}$/)
+    .optional(),
+  days: z.coerce.number().int().min(1).max(60).default(7),
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+});
+
+/**
+ * The worker jobs' run history (core's jobRuns.ts; logging review 2026-11-29): each finished run
+ * of a job that runs every ten minutes or less often, newest first - whether it failed, its first
+ * error line, its counts and stage times. What the heartbeat's latest-run-only row can't say.
+ */
+export async function buildJobRunsReport(q: z.infer<typeof jobRunsSchema>) {
+  const since = new Date(Date.now() - q.days * 86_400_000);
+  const runs = await prisma.jobRun.findMany({
+    where: { finishedAt: { gte: since }, ...(q.job ? { job: q.job } : {}) },
+    orderBy: { finishedAt: "desc" },
+    take: q.limit,
+    select: {
+      job: true,
+      startedAt: true,
+      finishedAt: true,
+      durationMs: true,
+      success: true,
+      error: true,
+      counts: true,
+    },
+  });
+  return { since, runs };
+}
+
 const trainerSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(30),
   metrics: z
@@ -376,6 +410,14 @@ export async function registerStatsOpsRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
     }
     return buildErrorsReport(parsed.data.hours);
+  });
+
+  app.get("/job-runs", async (request, reply) => {
+    const parsed = jobRunsSchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return buildJobRunsReport(parsed.data);
   });
 
   app.get("/trainer", async (request, reply) => {

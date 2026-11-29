@@ -8,6 +8,7 @@ import {
   heliusCreditsOut,
   JOB_LOCKED_JOBS,
   lockLostDuringRun,
+  recentJobRuns,
   Prisma,
   runningSinceFrom,
   syncDataOutages,
@@ -18,6 +19,7 @@ import {
 } from "@trenchscanner/core";
 import { JobFailure, SHUTDOWN_INTERRUPTED_ERROR, STOPPED_ERROR, type JobRunMeta } from "../scheduler.js";
 import { exitForRestart } from "../processExit.js";
+import { findRunHistoryProblems, RUN_HISTORY_PER_JOB } from "./runHistoryWatch.js";
 import {
   checkInputs,
   inputWatchMeta,
@@ -2046,6 +2048,14 @@ async function watchOnce(
   } catch (err) {
     logger.warn("model input fills not read", { error: String(err) });
   }
+  // The run history (core's jobRuns.ts): failure streaks and counts gone to 0. A failed read
+  // judges nothing from it this run.
+  let history: Problem[] = [];
+  try {
+    history = findRunHistoryProblems(await recentJobRuns(RUN_HISTORY_PER_JOB, new Date(now)));
+  } catch (err) {
+    logger.warn("job run history not read", { error: String(err) });
+  }
   const [
     flows,
     jobs,
@@ -2135,6 +2145,7 @@ async function watchOnce(
     ...scanLatency.problems,
     ...training.problems,
     ...inputs.problems,
+    ...history,
   ];
   // Only the alert path's own problems are a stall: they alone start the clock towards the
   // visitors' banner and the scanner restart, neither of which a trainer job's problem or a

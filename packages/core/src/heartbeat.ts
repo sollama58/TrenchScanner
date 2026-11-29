@@ -1,4 +1,5 @@
 import { Prisma, prisma } from "./db.js";
+import { recordJobRun } from "./jobRuns.js";
 
 /**
  * Background jobs that report a heartbeat. Kept as a literal union (not a free string) so a
@@ -159,6 +160,9 @@ export async function recordHeartbeat(job: HeartbeatJob, result: HeartbeatResult
       meta: result.meta ?? undefined,
     },
   });
+  // The run history (jobRuns.ts): every finished run of a job that runs no more often than every
+  // ten minutes. Never throws.
+  await recordJobRun(job, result, now);
 }
 
 /**
