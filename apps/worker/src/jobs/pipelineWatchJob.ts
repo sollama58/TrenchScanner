@@ -184,6 +184,16 @@ export interface TrainerJobCheck {
   /** The last run's durationMs (scheduler meta), and the run in flight's start. */
   durationMs?: number | null;
   runningSince?: Date | null;
+  /**
+   * What the last run's meta says went wrong beyond lastError (2026-11-29, logging review): the
+   * cleanup's failedStages ("candles: <error>"), training's alarms and heldBack, and
+   * champion-refresh's seat shareAlarms. They were on the admin panel only, so a training run
+   * that named an input gone dead, or a cleanup stage's cause, reached nobody until someone looked.
+   */
+  failedStages?: string | null;
+  alarms?: string | null;
+  heldBack?: string | null;
+  shareAlarms?: string | null;
 }
 
 const HOUR_MS = 3_600_000;
@@ -277,11 +287,64 @@ export function findTrainerProblems(jobs: TrainerJobCheck[], now: number): Probl
     const partial = j.lastSuccessAt !== null && j.lastSuccessAt.getTime() >= j.lastRunAt.getTime();
     const day = j.dailyAtHourUtc !== null ? `@${j.lastRunAt.toISOString().slice(0, 10)}` : "";
     const firstLine = (error.split("\n")[0] ?? "").slice(0, TRAINER_ERROR_LENGTH);
+    // A partial failure's lastError only names its stages; the cause rides in meta.failedStages.
+    const cause = partial && j.failedStages ? ` (${firstLineOf(j.failedStages, TRAINER_ERROR_LENGTH)})` : "";
     out.push({
       key: `failed:${j.job}${day}`,
-      text: `Trainer job ${j.job}: ${partial ? "last run partly failed" : "last run failed"}: ${firstLine}`,
+      text: `Trainer job ${j.job}: ${partial ? "last run partly failed" : "last run failed"}: ${firstLine}${cause}`,
       trainer: true,
     });
+  }
+  return out;
+}
+
+/** A free-text field's first line, clipped to `max` characters. */
+function firstLineOf(text: string, max: number): string {
+  const line = (text.split("\n")[0] ?? "").trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** Longest alarm text told in one notice line; the admin panel has the whole of it. */
+export const MODEL_ALARM_TEXT_LENGTH = 400;
+
+/**
+ * Pure: what the model jobs' own checks raised on their last run (2026-11-29, logging review).
+ * Training's alarms (runGuard.ts: an exam that fell against the model it replaces, a learner
+ * input gone dead, a false-zero era) and a run its guard held back, and champion-refresh's seat
+ * live-share alarms, were written to the heartbeat meta and shown on the admin panel only - the
+ * daily check-in was the first to see any of them. A training run's are keyed by the run, so
+ * each run's are told once (about twice a day at most); the share alarms are one key, told when
+ * they go up and when they clear.
+ */
+export function findModelAlarmProblems(jobs: readonly TrainerJobCheck[]): Problem[] {
+  const out: Problem[] = [];
+  for (const j of jobs) {
+    if (j.lastRunAt === null) continue;
+    const run = j.lastRunAt.toISOString();
+    const at = `${run.slice(5, 10)} ${run.slice(11, 16)} UTC`;
+    if (j.job === "curator-training") {
+      if (j.heldBack) {
+        out.push({
+          key: `held:${j.job}@${run}`,
+          text: `Training run of ${at} was held back by its guard - the running models stay: ${firstLineOf(j.heldBack, TRAINER_ERROR_LENGTH)}`,
+          trainer: true,
+        });
+      }
+      if (j.alarms) {
+        out.push({
+          key: `alarms:${j.job}@${run}`,
+          text: `Training run of ${at} raised alarms: ${firstLineOf(j.alarms, MODEL_ALARM_TEXT_LENGTH)}`,
+          trainer: true,
+        });
+      }
+    }
+    if (j.job === "champion-refresh" && j.shareAlarms) {
+      out.push({
+        key: `share-alarms:${j.job}`,
+        text: `Seat live-share alarms: ${firstLineOf(j.shareAlarms, MODEL_ALARM_TEXT_LENGTH)}`,
+        trainer: true,
+      });
+    }
   }
   return out;
 }
@@ -1328,6 +1391,8 @@ async function readTrainerJobs(now: number): Promise<TrainerJobCheck[]> {
     const row = rows.find((r) => r.job === job);
     const meta = (row?.meta ?? null) as Record<string, unknown> | null;
     const num = (k: string) => (meta && typeof meta[k] === "number" ? (meta[k] as number) : null);
+    const str = (k: string) =>
+      meta && typeof meta[k] === "string" && meta[k] !== "" ? (meta[k] as string) : null;
     const since = runningSinceFrom(row?.meta, row?.lastRunAt);
     const lost =
       held !== null &&
@@ -1347,6 +1412,10 @@ async function readTrainerJobs(now: number): Promise<TrainerJobCheck[]> {
       lastError: row?.lastError ?? null,
       intervalMs: num("intervalMs"),
       dailyAtHourUtc: num("dailyAtHourUtc"),
+      failedStages: str("failedStages"),
+      alarms: str("alarms"),
+      heldBack: str("heldBack"),
+      shareAlarms: str("shareAlarms"),
     };
   });
 }
@@ -2014,6 +2083,7 @@ async function watchOnce(
     ...(creditsOut ? [] : findLowFlowProblems(flows)),
     ...findSideJobProblems(sideJobs, now),
     ...findTrainerProblems(trainerJobs, now),
+    ...findModelAlarmProblems(trainerJobs),
     ...findCapacityProblems(dbBytes, env.DB_DISK_ALERT_MB),
     ...findCreditProblems(creditsOut),
     // With credits out every billed call is refused, and the notice above already says why.
@@ -2075,9 +2145,16 @@ async function watchOnce(
 
   let notified = 0;
   let refused = 0;
+  // Notices with nobody to send them to: no bot token, or no admin wallet with a private chat
+  // linked (2026-11-29, logging review). Before, such a run said nothing anywhere - notified 0
+  // reads the same as "nothing new to tell" - and every notice since went unseen.
+  let noRecipient = false;
+  if (notices.length > 0 && !(deps.telegram || env.TELEGRAM_BOT_TOKEN)) noRecipient = true;
   if (notices.length > 0 && (deps.telegram || env.TELEGRAM_BOT_TOKEN)) {
     const api = deps.telegram ?? new TelegramApi(env.TELEGRAM_BOT_TOKEN);
-    for (const chatId of await adminChats(env)) {
+    const chats = await adminChats(env);
+    if (chats.length === 0) noRecipient = true;
+    for (const chatId of chats) {
       const res = await api.sendMessage(chatId, notices.join("\n\n"));
       if (res.ok) notified += 1;
       else {
@@ -2091,11 +2168,17 @@ async function watchOnce(
   // and the next run finds the same problems new and says them again. They were stored as told
   // before (program audit 2026-11-28, DB-1), and the next run had nothing left to say.
   const noticesUndelivered = refused > 0 && notified === 0;
+  if (noRecipient) {
+    logger.warn("pipeline notices have nobody to go to - no bot token or no admin chat linked", {
+      notices: notices.length,
+    });
+  }
 
   const meta: JobRunMeta = {
     stalled: problems.length,
     notified,
     noticesUndelivered,
+    noticesNoRecipient: noRecipient,
     stalledKeys: [...(noticesUndelivered ? before.keys : keys)].join(","),
     stalledSince: stalledSince === null ? null : new Date(stalledSince).toISOString(),
     warned,
