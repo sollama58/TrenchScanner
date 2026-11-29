@@ -186,6 +186,12 @@ export interface OnChainProfile {
   mintAuthorityActive: boolean;
   freezeAuthorityActive: boolean;
   lpBurned: boolean;
+  /**
+   * The mint's Token-2022 extensions, as the chain lists them (empty for an SPL Token mint): what
+   * the screen's extension cut reads (SAFETY_REJECT_MINT_EXTENSIONS). Undefined until read, which
+   * the screen rejects, as it does an unverified Mayhem status - so never default it to [].
+   */
+  mintExtensions?: string[];
   /** 0-100, higher = riskier. Only populated by providers that compute a composite risk score (e.g. RugCheck). */
   riskScore?: number;
   /** Named risk flags from the provider (e.g. "Creator history of rugged tokens"). */

@@ -186,6 +186,10 @@ function profileFromSnapshot(
     freezeAuthorityActive: snapshot.freezeAuthorityActive,
     lpBurned: snapshot.lpBurned,
     isMayhemMode: snapshot.isMayhemMode ?? undefined,
+    // No column keeps the mint's extensions, but only rows that passed the scan's screen reach the
+    // fast lane (runFastMatchCycle's `vetted`), and that screen rejects a trap extension or an
+    // unread list. A mint's extensions never change, so a passing row's are clear.
+    mintExtensions: [],
     holderCount: snapshot.holderCount ?? undefined,
     // The scan's reading, with its own time: the fast snapshot repeats it, it doesn't re-read it.
     holderCountAt: snapshot.holderCountAt ?? undefined,

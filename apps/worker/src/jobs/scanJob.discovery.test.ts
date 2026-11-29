@@ -190,7 +190,7 @@ describe("a fresh graduate's own pool in its RugCheck holders", () => {
       top10HolderAddresses: ["w1", "w2", "w3"],
       devWalletPct: 3.3,
     });
-    expect(runRugScreen({ ...now!, isMayhemMode: false }).passed).toBe(true);
+    expect(runRugScreen({ ...now!, isMayhemMode: false, mintExtensions: [] }).passed).toBe(true);
   });
 
   it("builds a proven launch's profile from the proof when RugCheck and the authority read have nothing", () => {
@@ -293,12 +293,15 @@ describe("buildOnChainProfile without a RugCheck report", () => {
     const profile = buildOnChainProfile({ mintAddress: "Pre", dexId: "pumpfun" }, none, authorities);
     expect(profile?.lpBurned).toBe(true);
     // Still unverified on Mayhem until that lookup lands - the screen keeps failing closed on it.
-    // And on its top holders until the chain's read of them lands.
+    // And on its extensions and top holders until the chain's reads of them land.
     expect(runRugScreen(profile).reasons).toEqual([
       "Mayhem Mode status unverified - failing closed",
+      "token extensions not read - failing closed",
       "top holders not read - failing closed",
     ]);
-    expect(runRugScreen({ ...profile!, isMayhemMode: false, top10HolderPct: 20 }).passed).toBe(true);
+    expect(
+      runRugScreen({ ...profile!, isMayhemMode: false, mintExtensions: [], top10HolderPct: 20 }).passed,
+    ).toBe(true);
   });
 
   it("counts a PumpSwap pool as locked, but keeps any other pool unverified until RugCheck reports it", () => {
@@ -384,7 +387,9 @@ describe("buildOnChainProfile without a RugCheck report", () => {
     ]);
     const pump = buildOnChainProfile({ mintAddress: "Pre", dexId: "pumpfun" }, early, authorities);
     expect(pump?.lpBurned).toBe(true);
-    expect(runRugScreen({ ...pump!, isMayhemMode: false, top10HolderPct: 20 }).passed).toBe(true);
+    expect(
+      runRugScreen({ ...pump!, isMayhemMode: false, mintExtensions: [], top10HolderPct: 20 }).passed,
+    ).toBe(true);
     // Off a Pump.fun venue the report's answer stands until RugCheck lists the pool.
     expect(buildOnChainProfile({ mintAddress: "Pre", dexId: "raydium" }, early, authorities)?.lpBurned).toBe(
       false,

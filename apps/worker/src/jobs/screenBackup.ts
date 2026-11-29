@@ -9,8 +9,8 @@ import {
 const logger = createLogger("screen-backup");
 
 /**
- * Another provider for the two chain reads the safety screen fails closed without: the Mayhem
- * flag and the top holders (user decision 2026-10-22, outage-429 C2 / worker-core F1). Both are
+ * Another provider for the chain reads the safety screen fails closed without: the Mayhem
+ * flag, the top holders and (since 2026-11-29) the mint's Token-2022 extensions (user decision 2026-10-22, outage-429 C2 / worker-core F1). Both are
  * standard reads (getMultipleAccounts, getTokenLargestAccounts, getTokenSupply), so any RPC answers
  * them; with Helius refusing (a 429 wall, the credits running out, the breaker open, a timeout)
  * every new coin was rejected and the feed went dark. A mint Helius gave no answer for is asked
@@ -37,7 +37,7 @@ const MAX_MINTS_PER_CALL = 60;
 /** How long a backup that answered nothing is left alone. */
 export const REST_MS = 60_000;
 
-type Reader = Pick<HeliusClient, "getMayhemModeBatch" | "getLargestHoldersBatch">;
+type Reader = Pick<HeliusClient, "getMayhemModeBatch" | "getLargestHoldersBatch" | "getMintExtensionsBatch">;
 
 /** The free public nodes, asked after every configured endpoint: two providers, so one blocking us isn't the end. */
 export const PUBLIC_CHAIN_RPCS = ["https://solana-rpc.publicnode.com", PRO_HOLDER_BACKUP_RPC];
@@ -119,6 +119,19 @@ export class ScreenBackup {
     });
   }
 
+  /** The Token-2022 extensions of the mints it could read (mintExtensions.ts); a mint left out is unread. */
+  extensions(mints: readonly string[]): Promise<Map<string, string[]>> {
+    return this.run(mints, "extensions", async (reader, chunk) => {
+      const values = new Map<string, string[]>();
+      let answered = false;
+      for (const [mint, r] of await reader.getMintExtensionsBatch(chunk)) {
+        if (r.status === "found") values.set(mint, r.extensions);
+        if (r.status === "found" || r.mintPending) answered = true;
+      }
+      return { values, answered };
+    });
+  }
+
   /** The top holders of the mints it could read. */
   holders(mints: readonly string[]): Promise<Map<string, OnChainHolders>> {
     return this.run(mints, "holders", async (reader, chunk) => {
@@ -143,7 +156,7 @@ export class ScreenBackup {
    */
   private run<V>(
     mints: readonly string[],
-    kind: "mayhem" | "holders",
+    kind: "mayhem" | "holders" | "extensions",
     read: (reader: Reader, chunk: string[]) => Promise<ChunkRead<V>>,
   ): Promise<Map<string, V>> {
     const slots = this.readers.filter((slot) => kind !== "holders" || slot.holders);

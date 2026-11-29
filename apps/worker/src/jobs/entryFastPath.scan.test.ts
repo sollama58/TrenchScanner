@@ -86,8 +86,9 @@ function profile(mintAddress: string, holders: string[]): RugCheckProfile {
 
 /**
  * The cycle and the fast scan on the same outside answers. Helius answers only the Mayhem read
- * (not Mayhem); every other read comes back empty, which each stage takes as "not known yet". The
- * decision then rests on the market reading and RugCheck's report, the same for both coins.
+ * (not Mayhem) and the mint extensions read (metadata only); every other read comes back empty,
+ * which each stage takes as "not known yet". The decision then rests on the market reading and
+ * RugCheck's report, the same for both coins.
  */
 function fakeDeps(market: Map<string, CandidateToken>, holders: Map<string, string[]>): ScanDeps {
   const refused = async () => new Map();
@@ -97,6 +98,8 @@ function fakeDeps(market: Map<string, CandidateToken>, holders: Map<string, stri
       takeCallStats: () => ({}),
       getMayhemModeBatch: async (mints: string[]) =>
         new Map(mints.map((m) => [m, { status: "found", isMayhemMode: false }])),
+      getMintExtensionsBatch: async (mints: string[]) =>
+        new Map(mints.map((m) => [m, { status: "found", extensions: ["metadataPointer", "tokenMetadata"] }])),
     } as Record<string, unknown>,
     { get: (target, key) => (key in target ? target[key as string] : refused) },
   );

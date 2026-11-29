@@ -31,6 +31,8 @@ const safeProfile: OnChainProfile = {
   // Explicitly verified as NOT a Mayhem token. Deliberately not defaulted anywhere in the
   // production types either - an absent value means "unverified", which the screen rejects.
   isMayhemMode: false,
+  // Read, and no Token-2022 extension at all (an absent list is unread, which the screen rejects).
+  mintExtensions: [],
 };
 
 describe("runRugScreen", () => {
@@ -38,6 +40,35 @@ describe("runRugScreen", () => {
     const result = runRugScreen(safeProfile);
     expect(result.passed).toBe(true);
     expect(result.reasons).toHaveLength(0);
+  });
+
+  it("rejects a mint whose Token-2022 extensions let the issuer take or freeze coins", () => {
+    for (const trap of ["permanentDelegate", "transferHook", "pausableConfig", "nonTransferable"]) {
+      const result = runRugScreen({
+        ...safeProfile,
+        mintExtensions: ["metadataPointer", "tokenMetadata", trap],
+      });
+      expect(result.passed).toBe(false);
+      expect(result.reasons).toEqual([
+        `token extensions let the issuer take or freeze holders' coins (${trap})`,
+      ]);
+    }
+  });
+
+  it("passes metadata and transfer-fee extensions", () => {
+    expect(
+      runRugScreen({
+        ...safeProfile,
+        mintExtensions: ["metadataPointer", "tokenMetadata", "transferFeeConfig"],
+      }).passed,
+    ).toBe(true);
+  });
+
+  it("fails closed on unread extensions, unless a local check failed or the coin is Mayhem", () => {
+    const { mintExtensions: _unread, ...unread } = safeProfile;
+    expect(runRugScreen(unread).reasons).toEqual(["token extensions not read - failing closed"]);
+    expect(runRugScreen({ ...unread, lpBurned: false }).reasons.join(" ")).not.toMatch(/extensions/);
+    expect(runRugScreen({ ...unread, isMayhemMode: true }).reasons.join(" ")).not.toMatch(/extensions/);
   });
 
   it("rejects a token with 20 or more of its top 25 holders linked, once measured", () => {

@@ -774,6 +774,47 @@ describe("HeliusClient.getMayhemModeBatch", () => {
   });
 });
 
+describe("HeliusClient.getMintExtensionsBatch", () => {
+  const mintAccount = (extensions?: { extension: string }[]) => ({
+    owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+    data: { parsed: { type: "mint", info: { mintAuthority: null, freezeAuthority: null, extensions } } },
+  });
+
+  it("lists a Token-2022 mint's extensions and an SPL mint's none", async () => {
+    const { url, requests } = await gmaServer((key) =>
+      key === "t22"
+        ? mintAccount([{ extension: "metadataPointer" }, { extension: "permanentDelegate" }])
+        : mintAccount(),
+    );
+    const result = await new HeliusClient({ rpcUrl: url }).getMintExtensionsBatch(["t22", "spl", "t22"]);
+    expect(result.get("t22")).toEqual({
+      status: "found",
+      extensions: ["metadataPointer", "permanentDelegate"],
+    });
+    expect(result.get("spl")).toEqual({ status: "found", extensions: [] });
+    const calls = requests[0]!.body as { params: [string[], { encoding: string }] }[];
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.params[1].encoding).toBe("jsonParsed");
+  });
+
+  it("reports failed - never an empty list - for an unseen mint, a non-mint account or an error", async () => {
+    const { url } = await gmaServer((key) =>
+      key === "token-account" ? { owner: "x", data: { parsed: { type: "account", info: {} } } } : null,
+    );
+    const client = new HeliusClient({ rpcUrl: url });
+    const result = await client.getMintExtensionsBatch(["pending", "token-account"]);
+    expect(result.get("pending")).toEqual({ status: "failed", mintPending: true });
+    expect(result.get("token-account")).toEqual({ status: "failed" });
+
+    const { url: down } = await startServer((calls) =>
+      calls.map((c) => ({ jsonrpc: "2.0", id: c.id, error: { code: -32000, message: "boom" } })),
+    );
+    expect((await new HeliusClient({ rpcUrl: down }).getMintExtensionsBatch(["a"])).get("a")).toEqual({
+      status: "failed",
+    });
+  });
+});
+
 describe("HeliusClient call accounting", () => {
   it("counts RPC method invocations, not HTTP requests - the number a plan bills on", async () => {
     const { url, requests } = await startServer((calls) =>
