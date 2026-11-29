@@ -379,6 +379,8 @@ export async function registerHealthRoutes(
       training: watch.training,
       scanLatency: watch.scanLatency,
       telegramAgedOut: watch.telegramAgedOut,
+      // The model inputs gone dead against their fill a week before, as pipeline-watch last judged.
+      inputWatch: watch.inputWatch,
       // Today's AI spend against the daily cap (AI_DAILY_BUDGET_USD): totals only here - the
       // per-source split is on the admin panel.
       aiBudget: {
@@ -490,7 +492,20 @@ export function watchAlarmsOf(meta: Record<string, unknown> | null | undefined) 
     ? { count: num(aged, "count") ?? 0, since: str(aged, "since"), lastAt: str(aged, "lastAt") }
     : null;
 
-  return { heliusBurn, training, scanLatency, telegramAgedOut };
+  // The model inputs pipeline-watch last judged dead against their fill a week before (worker
+  // inputWatch.ts): names only, "name:referencePct" pairs comma-separated on the heartbeat.
+  const iw = obj("inputWatch");
+  const inputWatch = iw
+    ? {
+        checkedAt: str(iw, "checkedAt"),
+        dead: (str(iw, "dead") ?? "")
+          .split(",")
+          .map((part) => part.split(":")[0] ?? "")
+          .filter(Boolean),
+      }
+    : null;
+
+  return { heliusBurn, training, scanLatency, telegramAgedOut, inputWatch };
 }
 
 /** The shared Helius stand-down row's times (apiUsage.ts writes them as ms epochs), or null. */

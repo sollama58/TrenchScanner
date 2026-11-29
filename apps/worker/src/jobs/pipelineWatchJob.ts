@@ -19,6 +19,13 @@ import {
 import { JobFailure, SHUTDOWN_INTERRUPTED_ERROR, STOPPED_ERROR, type JobRunMeta } from "../scheduler.js";
 import { exitForRestart } from "../processExit.js";
 import {
+  checkInputs,
+  inputWatchMeta,
+  readInputWatchState,
+  type InputWatchDeps,
+  type InputWatchState,
+} from "./inputWatch.js";
+import {
   checkHeliusBurn,
   checkHeliusPlan,
   readBurnState,
@@ -158,6 +165,8 @@ export interface Problem {
   side?: boolean;
   /** Pro trading's (the canary, trade outcomes): notified and failed like `side`, under its own heading. */
   trading?: boolean;
+  /** A model input gone dead (inputWatch.ts): notified and failed like `side`, under its own heading. */
+  inputs?: boolean;
   /** A quiet flow a Helius credits outage explains (creditsOutFlows): `side`, plus its own banner. */
   creditsOut?: boolean;
 }
@@ -1580,6 +1589,7 @@ interface WatchState {
   agedOut: AgedOutState | null;
   scanLatency: ScanLatencyState | null;
   training: TrainingRunState | null;
+  inputs: InputWatchState | null;
 }
 
 /** A field of the stored meta if it is an object, for the read* helpers to check. */
@@ -1645,6 +1655,7 @@ async function previousState(): Promise<WatchState> {
     agedOut: readAgedOutState(objectField(meta, "telegramAgedOut")),
     scanLatency: readScanLatencyState(objectField(meta, "scanLatency")),
     training: readTrainingRunState(objectField(meta, "training")),
+    inputs: readInputWatchState(objectField(meta, "inputWatch")),
   };
 }
 
@@ -1665,7 +1676,8 @@ async function adminChats(env: Env): Promise<bigint[]> {
 export function notificationText(started: Problem[], cleared: string[], still: Problem[]): string {
   const lines: string[] = [];
   const stalled = started.filter((p) => !p.trainer && !p.capacity && !p.side);
-  const side = started.filter((p) => p.side && !p.trading);
+  const side = started.filter((p) => p.side && !p.trading && !p.inputs);
+  const inputs = started.filter((p) => p.inputs);
   const trading = started.filter((p) => p.trading);
   const trainer = started.filter((p) => p.trainer);
   const capacity = started.filter((p) => p.capacity);
@@ -1682,6 +1694,11 @@ export function notificationText(started: Problem[], cleared: string[], still: P
     if (lines.length > 0) lines.push("");
     lines.push("<b>⚠️ TrenchScanner Pro trading needs a look</b>");
     for (const p of trading) lines.push(`• ${escapeHtml(p.text)}`);
+  }
+  if (inputs.length > 0) {
+    if (lines.length > 0) lines.push("");
+    lines.push("<b>⚠️ TrenchScanner model inputs went dead</b>");
+    for (const p of inputs) lines.push(`• ${escapeHtml(p.text)}`);
   }
   if (trainer.length > 0) {
     if (lines.length > 0) lines.push("");
@@ -1810,6 +1827,8 @@ export interface PipelineWatchDeps {
    * Absent, the price is not checked.
    */
   solPrices?: () => Promise<{ ours: number | null; other: number | null }>;
+  /** The model input fills' reader (inputWatch.ts); the database by default. */
+  inputs?: InputWatchDeps;
 }
 
 /**
@@ -1898,7 +1917,7 @@ function stateMeta(state: WatchState): JobRunMeta {
 
 /** The alarms' carried state as the heartbeat stores it (and /health/worker reads it). */
 function carriedMeta(
-  state: Pick<WatchState, "heliusPlan" | "heliusBurn" | "agedOut" | "scanLatency" | "training">,
+  state: Pick<WatchState, "heliusPlan" | "heliusBurn" | "agedOut" | "scanLatency" | "training" | "inputs">,
 ) {
   return {
     heliusPlan: state.heliusPlan,
@@ -1915,6 +1934,7 @@ function carriedMeta(
             lastRunAt: state.scanLatency.lastRunAt,
           },
     training: state.training,
+    inputWatch: inputWatchMeta(state.inputs),
   };
 }
 
@@ -2015,6 +2035,17 @@ async function watchOnce(
   } catch (err) {
     logger.warn("data outages not recorded", { error: String(err) });
   }
+  // Every recorded model input against its fill a week ago, read about once an hour (inputWatch.ts).
+  let inputs = { state: before.inputs, problems: [] as Problem[] };
+  try {
+    const checked = await checkInputs(before.inputs, now, deps.inputs);
+    inputs = {
+      state: checked.state,
+      problems: checked.problems.map((p) => ({ ...p, side: true, inputs: true })),
+    };
+  } catch (err) {
+    logger.warn("model input fills not read", { error: String(err) });
+  }
   const [
     flows,
     jobs,
@@ -2072,6 +2103,7 @@ async function watchOnce(
     agedOut: agedOut.state,
     scanLatency: scanLatency.state,
     training: training.state,
+    inputs: inputs.state,
   };
   const problems = [
     ...creditsOutFlows(
@@ -2102,6 +2134,7 @@ async function watchOnce(
     ...findFdsaProblems(fdsa, now),
     ...scanLatency.problems,
     ...training.problems,
+    ...inputs.problems,
   ];
   // Only the alert path's own problems are a stall: they alone start the clock towards the
   // visitors' banner and the scanner restart, neither of which a trainer job's problem or a

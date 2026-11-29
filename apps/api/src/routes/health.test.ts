@@ -622,6 +622,7 @@ describe("public worker health: the counters and run-out warnings (audit 2026-10
       training: null,
       scanLatency: null,
       telegramAgedOut: null,
+      inputWatch: null,
     });
     const out = watchAlarmsOf({
       heliusBurn: {
@@ -645,6 +646,7 @@ describe("public worker health: the counters and run-out warnings (audit 2026-10
         count: 12,
         lastAt: "2026-10-27T17:20:00.000Z",
       },
+      inputWatch: { checkedAt: "2026-10-27T23:00:00.000Z", dead: "holderGrowthPct:31.2,jupHolderCount:84" },
     });
     expect(out).toEqual({
       heliusBurn: {
@@ -669,6 +671,7 @@ describe("public worker health: the counters and run-out warnings (audit 2026-10
         earlyDecisionMsP50: 12_000,
       },
       telegramAgedOut: { count: 12, since: "2026-10-27T17:00:00.000Z", lastAt: "2026-10-27T17:20:00.000Z" },
+      inputWatch: { checkedAt: "2026-10-27T23:00:00.000Z", dead: ["holderGrowthPct", "jupHolderCount"] },
     });
   });
 });
