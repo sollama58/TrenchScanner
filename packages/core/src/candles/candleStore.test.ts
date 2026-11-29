@@ -259,4 +259,24 @@ describe.skipIf(!dbAvailable)("candle store", () => {
     ]);
     expect(await prisma.candleBackfill.count({ where: { mint: GONE } })).toBe(0);
   });
+
+  it("judges a coin gone from Token on all its chunks, however the pages cut it", async () => {
+    // Paged a row at a time, so every coin's chunks fall across pages.
+    const spread = `${TAG}-spread`; // gone, a day-old chunk among recent ones: goes whole
+    const young = `${TAG}-young`; // gone, but nothing a day old yet: stays
+    const rows: CandleChunkRow[] = [];
+    const add = (mint: string, ageHours: number) => {
+      const t = Math.floor((NOW - ageHours * 3_600_000) / 60_000) * 60_000;
+      rows.push(...chunkBars(mint, 60, "gecko", [bar(t, 1)], { from: t, to: t + 60_000 }));
+    };
+    add(spread, 1);
+    add(spread, 30);
+    add(spread, 2);
+    add(young, 1);
+    add(young, 3);
+    await saveCandleChunks(rows);
+    await pruneCandleStore({ fineDays: 30, keepDays: 90, rowsPerBatch: 1 }, NOW);
+    expect(await prisma.candleChunk.count({ where: { mint: spread } })).toBe(0);
+    expect(await prisma.candleChunk.count({ where: { mint: young } })).toBe(2);
+  });
 });
