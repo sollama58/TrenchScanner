@@ -119,6 +119,7 @@ describe.skipIf(!dbAvailable)("/stats/ops", () => {
     "/stats/ops/",
     "/stats/ops/errors?hours=24",
     "/stats/ops/trainer",
+    "/stats/ops/job-runs?job=cleanup&days=7",
     "/stats/ops/overview",
     "/stats/ops/worker",
     "/stats/ops/ai",
@@ -144,6 +145,35 @@ describe.skipIf(!dbAvailable)("/stats/ops", () => {
     expect(res.statusCode, res.body).toBe(200);
     expect(res.body).not.toContain("evalMetrics");
     expect((await get("/stats/ops/trainer?metrics=maybe")).statusCode).toBe(400);
+  });
+
+  it("reads back the job run history, newest first, and refuses a bad job name", async () => {
+    const job = `cleanup-${Date.now()}`.slice(0, 40);
+    await prisma.jobRun.createMany({
+      data: [
+        {
+          job,
+          startedAt: new Date(Date.now() - 3 * 3_600_000),
+          finishedAt: new Date(Date.now() - 2 * 3_600_000),
+          success: true,
+          error: "cleanup: 1 stage(s) failed: candles",
+          counts: { deletedTokens: 10 },
+        },
+        {
+          job,
+          startedAt: new Date(Date.now() - 2 * 60_000),
+          finishedAt: new Date(Date.now() - 60_000),
+          success: true,
+        },
+      ],
+    });
+    const res = await get(`/stats/ops/job-runs?job=${job}`);
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json() as { runs: { error: string | null; counts: unknown }[] };
+    expect(body.runs.map((r) => r.error)).toEqual([null, "cleanup: 1 stage(s) failed: candles"]);
+    expect(body.runs[1]!.counts).toEqual({ deletedTokens: 10 });
+    expect((await get("/stats/ops/job-runs?job=DROP%20TABLE")).statusCode).toBe(400);
+    await prisma.jobRun.deleteMany({ where: { job } });
   });
 
   it("lists every read on its index", async () => {

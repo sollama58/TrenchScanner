@@ -8,6 +8,7 @@ import {
   heliusCreditsOut,
   JOB_LOCKED_JOBS,
   lockLostDuringRun,
+  recentJobRuns,
   Prisma,
   runningSinceFrom,
   syncDataOutages,
@@ -18,6 +19,7 @@ import {
 } from "@trenchscanner/core";
 import { JobFailure, SHUTDOWN_INTERRUPTED_ERROR, STOPPED_ERROR, type JobRunMeta } from "../scheduler.js";
 import { exitForRestart } from "../processExit.js";
+import { findRunHistoryProblems, RUN_HISTORY_PER_JOB } from "./runHistoryWatch.js";
 import {
   checkInputs,
   inputWatchMeta,
@@ -307,9 +309,13 @@ export function findTrainerProblems(jobs: TrainerJobCheck[], now: number): Probl
   return out;
 }
 
-/** A free-text field's first line, clipped to `max` characters. */
-function firstLineOf(text: string, max: number): string {
-  const line = (text.split("\n")[0] ?? "").trim();
+/**
+ * A free-text field on one line, clipped to `max` characters. Collapsed rather than cut at the
+ * first newline: Prisma's messages start with one ("candles: \nInvalid `prisma.$queryRaw()`
+ * invocation: ... statement timeout"), so the first line was "candles:" and the cause was lost.
+ */
+export function firstLineOf(text: string, max: number): string {
+  const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
@@ -2046,6 +2052,14 @@ async function watchOnce(
   } catch (err) {
     logger.warn("model input fills not read", { error: String(err) });
   }
+  // The run history (core's jobRuns.ts): failure streaks and counts gone to 0. A failed read
+  // judges nothing from it this run.
+  let history: Problem[] = [];
+  try {
+    history = findRunHistoryProblems(await recentJobRuns(RUN_HISTORY_PER_JOB, new Date(now)));
+  } catch (err) {
+    logger.warn("job run history not read", { error: String(err) });
+  }
   const [
     flows,
     jobs,
@@ -2135,6 +2149,7 @@ async function watchOnce(
     ...scanLatency.problems,
     ...training.problems,
     ...inputs.problems,
+    ...history,
   ];
   // Only the alert path's own problems are a stall: they alone start the clock towards the
   // visitors' banner and the scanner restart, neither of which a trainer job's problem or a

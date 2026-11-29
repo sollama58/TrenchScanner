@@ -1,4 +1,11 @@
-import { prisma, createLogger, Prisma, pruneCandleStore, type Env } from "@trenchscanner/core";
+import {
+  prisma,
+  createLogger,
+  Prisma,
+  pruneCandleStore,
+  JOB_RUN_RETENTION_DAYS,
+  type Env,
+} from "@trenchscanner/core";
 import { PartialJobFailure, type JobRunMeta } from "../scheduler.js";
 import { findInvalidIndexes, reindexBloated } from "./dbMaintenance.js";
 
@@ -801,6 +808,13 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
     }),
   );
 
+  // The worker jobs' run history (core's jobRuns.ts): a few hundred rows a day, kept two months.
+  const deletedJobRuns = await stage("jobRuns", { count: 0 }, () =>
+    prisma.jobRun.deleteMany({
+      where: { finishedAt: { lt: new Date(startedAt - JOB_RUN_RETENTION_DAYS * DAY_MS) } },
+    }),
+  );
+
   // The chart's candle store (core's candles/): 1 s and 15 s bars CANDLE_FINE_RETENTION_DAYS, minute
   // and wider ones for the coin's tracked life (while it is on Token) up to CANDLE_RETENTION_DAYS.
   const prunedCandles = await stage("candles", { chunks: 0, backfills: 0 }, () =>
@@ -1146,6 +1160,7 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
     strippedFeedbackScreenshots,
     deletedFeedbackReports: deletedFeedbackReports.count,
     deletedPricePaths: deletedPricePaths.count,
+    deletedJobRuns: deletedJobRuns.count,
     deletedCandleChunks: prunedCandles.chunks,
     deletedCandleBackfills: prunedCandles.backfills,
     deletedAiReviews: deletedAiReviews.count,
