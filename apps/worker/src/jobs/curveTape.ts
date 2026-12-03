@@ -260,6 +260,36 @@ const launchLabDone = new Set<string>();
 let launchLabWanted = new Map<string, { rank: number; bornAt: number; until: number }>();
 /** LaunchLab coins whose quote was handed to onLaunchLabQuote. */
 const quoteNoted = new Set<string>();
+/**
+ * How many pools this process has read on each quote. A LaunchLab creator pairs a coin with any
+ * coin, and the popular pairings move: on 2026-12-01 to 12-03, 69 of 90 decided Stonks coins had
+ * no pool on LAUNCHLAB_LIKELY_QUOTES (25 of 45 looked up were paired with one coin, QTC), so each
+ * took the 10-credit program scan, 42k credits on 12-02 against 3k a week before (Helius audit
+ * 2026-12-03). The quotes seen most here are tried by address with the likely ones, in the same
+ * one-credit read, before the scan (launchLabQuoteHints).
+ */
+const launchLabQuotes = new Map<string, number>();
+const MAX_LAUNCHLAB_QUOTES = 500;
+/** The learned quotes a lookup tries by address: one read holds 100 accounts, the likely ones included. */
+export const LAUNCHLAB_QUOTE_HINTS = 24;
+
+function noteLaunchLabQuote(quote: string): void {
+  if (!launchLabQuotes.has(quote) && launchLabQuotes.size >= MAX_LAUNCHLAB_QUOTES) {
+    // Full of one-off pairings: the rarest half goes, the popular ones keep their counts.
+    const kept = [...launchLabQuotes].sort((x, y) => y[1] - x[1]).slice(0, MAX_LAUNCHLAB_QUOTES / 2);
+    launchLabQuotes.clear();
+    for (const [q, n] of kept) launchLabQuotes.set(q, n);
+  }
+  launchLabQuotes.set(quote, (launchLabQuotes.get(quote) ?? 0) + 1);
+}
+
+/** The quotes most pools read so far were on, the commonest first. Visible for tests. */
+export function launchLabQuoteHints(): string[] {
+  return [...launchLabQuotes]
+    .sort((x, y) => y[1] - x[1])
+    .slice(0, LAUNCHLAB_QUOTE_HINTS)
+    .map(([quote]) => quote);
+}
 /** LaunchLab pool lookups a round makes at most (1 credit each, ~10 more when one needs the scan). */
 export const LAUNCHLAB_FINDS_PER_ROUND = 4;
 /** A failed lookup is tried again after this long. */
@@ -878,7 +908,7 @@ async function launchLabRound(now: number): Promise<void> {
     .sort((a, b) => a[1].rank - b[1].rank)
     .slice(0, LAUNCHLAB_FINDS_PER_ROUND);
   for (const [mint, w] of due) {
-    const pool = await find(mint);
+    const pool = await find(mint, launchLabQuoteHints());
     if (pool === "failed") {
       launchLabFailedAt.set(mint, now);
       continue;
@@ -1037,6 +1067,7 @@ export async function round(now = Date.now()): Promise<void> {
       if (f.launchLab && quote && !quoteNoted.has(mint)) {
         if (quoteNoted.size >= MAX_DONE) quoteNoted.clear();
         quoteNoted.add(mint);
+        noteLaunchLabQuote(quote);
         cfg?.onLaunchLabQuote?.(mint, quote);
       }
       // A seed on a covered stream: the tape runs on the stream from this read, rather than from
@@ -1257,6 +1288,7 @@ export function resetCurveTape(): void {
   launchLabDone.clear();
   launchLabWanted = new Map();
   quoteNoted.clear();
+  launchLabQuotes.clear();
   launchLabFailedAt.clear();
   verifiedSweepAt = -Infinity;
   paused = false;
