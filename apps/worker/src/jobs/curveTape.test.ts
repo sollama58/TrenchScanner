@@ -16,6 +16,7 @@ import {
   POOL_MISS_LIMIT,
   poolCurveState,
   overStreamPace,
+  launchLabQuoteHints,
   resetCurveTape,
   round,
   seedCurveStreamSpend,
@@ -323,6 +324,44 @@ describe("curve tape", () => {
     await round(NOW + 5_000);
     expect(curveTapeView.mints()).not.toContain(MINT);
     expect(vi.mocked(recordPricePath)).not.toHaveBeenCalled();
+  });
+
+  it("tries the quotes its pools were on by address before the next coin's program scan", async () => {
+    // Stonks creators pair with any coin: 69 of 90 decided Stonks coins had no pool on the likely
+    // quotes, and each took the 10-credit scan (Helius audit 2026-12-03).
+    const QTC = "Bn9oW3GVKQdgNJG5w5P53dbuZfUtAehwFAniZYry68T8";
+    const OTHER = "CoinFarmoonmoonmoonmoonmoonmoonmoonmoonpump";
+    const hints: (readonly string[] | undefined)[] = [];
+    const reader = {
+      getCurveStatesBatch: vi.fn(
+        async (curves: string[]) =>
+          new Map(curves.map((c) => [c, { ...state(2), quoteIsSol: false, quoteMint: QTC }] as const)),
+      ),
+      findLaunchLabPool: vi.fn(async (mint: string, quoteHints?: readonly string[]) => {
+        hints.push(quoteHints);
+        return `pool-${mint}`;
+      }),
+    };
+    const stream = { watch: vi.fn(), unwatch: vi.fn(), coveredSince: vi.fn(() => null) };
+    stop = startCurveTape(reader, stream, {
+      maxAgeMinutes: 15,
+      maxMints: 500,
+      streamCreditsPerDay: 100_000,
+      pollSeconds: 3_600,
+      pollMaxMints: 100,
+    });
+    const first = { ...young, launchpad: "stonks" };
+    followYoungCurves([first], NOW);
+    await round(NOW);
+    // Nothing read yet: the likely quotes alone.
+    expect(hints).toEqual([[]]);
+    expect(launchLabQuoteHints()).toEqual([QTC]);
+    followYoungCurves([first, { ...young, mintAddress: OTHER, launchpad: "stonks" }], NOW + 1_000);
+    await round(NOW + 2_000);
+    expect(reader.findLaunchLabPool).toHaveBeenLastCalledWith(OTHER, [QTC]);
+    // One count a coin, however often its pool is read again.
+    await round(NOW + 3_000);
+    expect(launchLabQuoteHints()).toEqual([QTC]);
   });
 
   it("polls the curves the stream doesn't cover, holds a young coin that left the watchlist, and drops it at the features' age", async () => {
