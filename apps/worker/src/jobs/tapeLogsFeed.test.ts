@@ -17,6 +17,7 @@ import {
   POOL_KEY_PREFIX,
   TapeLogsFeed,
 } from "./tapeLogsFeed.js";
+import type { TapeTxShadow } from "./tapeTxShadow.js";
 
 // Real 32-byte mints: the feed derives each coin's curve and pool from them.
 const MINT = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
@@ -55,6 +56,29 @@ describe("tape logs feed", () => {
     expect(stream.unwatch).toHaveBeenCalledWith(CURVE_KEY_PREFIX + MINT);
     expect(stream.unwatch).toHaveBeenCalledWith(POOL_KEY_PREFIX + MINT);
     expect(feed.takeStats(IDLE_MS + 1).logsCoins).toBe(1);
+  });
+
+  it("hands an attached shadow the coins it covers and each message it reads", () => {
+    const stream = fakeStream();
+    const shadow = { tick: vi.fn(), onLogs: vi.fn(), stats: vi.fn(() => ({ coins: 1 })) };
+    const feed = new TapeLogsFeed(stream, 10, shadow as unknown as TapeTxShadow);
+    feed.follow([MINT], 0);
+    expect(shadow.tick).toHaveBeenLastCalledWith([], 0);
+    stream.covered.set(CURVE_KEY_PREFIX + MINT, 0);
+    stream.covered.set(POOL_KEY_PREFIX + MINT, 0);
+    feed.follow([MINT], 1000);
+    expect(shadow.tick).toHaveBeenLastCalledWith(
+      [{ mint: MINT, curve: pumpCurveAddressOf(MINT), pool: pumpSwapPoolOf(MINT) }],
+      1000,
+    );
+
+    decoded.trades = [trade({ sol: 1 }), trade({ wallet: "w2", sol: 0.5 })];
+    feed.onLogs(CURVE_KEY_PREFIX + MINT, "sig1", ["a log"], 6000, 2000);
+    expect(shadow.onLogs).toHaveBeenLastCalledWith(MINT, "sig1", 6000, false, 1.5, 2000);
+    decoded.trades = [];
+    feed.onLogs(CURVE_KEY_PREFIX + MINT, "sig2", [], 5000, 3000);
+    expect(shadow.onLogs).toHaveBeenLastCalledWith(MINT, "sig2", 5000, true, null, 3000);
+    expect(feed.takeStats(3000).logsShadow).toEqual({ coins: 1 });
   });
 
   it("turns new coins away at its cap and counts them", () => {

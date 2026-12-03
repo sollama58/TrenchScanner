@@ -480,6 +480,12 @@ const envSchema = z.object({
   // audit 2026-12-03, owner decision). Only a contender with no page draws on it: about 2,000
   // pages a day (~20k credits), at most 3 x 10 x 1,440 = 43k. 0 turns it off.
   LIVE_TAPE_FIRST_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(3),
+  // A measurement, not a feed (worker's tapeTxShadow.ts; Helius audit 2026-12-03, owner decision
+  // "Reserve, plus test a cheaper stream"): one coin the logs feed covers is also followed on a
+  // transaction stream that leaves failed swaps out, to price that stream against the logs. This
+  // is all the credits it may spend, once, not a day; it also ends on its own on 2026-12-07. 0
+  // turns it off.
+  LIVE_TAPE_TX_SHADOW_CREDITS: z.coerce.number().int().nonnegative().default(2000),
   LIVE_TAPE_REFRESH_SECONDS: z.coerce.number().int().positive().default(180),
   // Which coins queue for a live-tape page: by default only those close to a call (a contender
   // past the event pre-gate, or an alert held for a wallet figure), the rest of the scored coins
