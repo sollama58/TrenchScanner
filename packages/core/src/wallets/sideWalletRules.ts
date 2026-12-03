@@ -69,8 +69,25 @@ export const POSSIBLE_SIDE_TIERS = [
 ] as const;
 export type SideTierHours = (typeof POSSIBLE_SIDE_TIERS)[number]["hours"];
 
-/** A possible-side label stays this many days past the last hourly run the wallet met any tier. */
+/**
+ * A possible-side label stays this many days past the last hourly run the wallet met any tier,
+ * unless it is high confidence (isHighConfidenceSide), which is never dropped for age.
+ */
 export const POSSIBLE_SIDE_HOLD_DAYS = 90;
+
+/**
+ * A high-confidence Probable Side (user ask 2026-12-03: a strong side wallet should not lose its
+ * label or KOL just because it went quiet): it bought alongside the KOL on at least this many coins,
+ * or a transfer tier tied it to the KOL. Only the 24-hour tier can earn a label on fewer coins (10),
+ * and that thinnest match is the one still dropped POSSIBLE_SIDE_HOLD_DAYS after it last qualified.
+ * Once a label is high confidence it stays so (KolPossibleSide.highConfidence), whatever later runs
+ * read. A bot read or a stricter rules version still removes it: those are not about age.
+ */
+export const HIGH_CONFIDENCE_SIDE_MIN_SHARED = 25;
+
+export function isHighConfidenceSide(label: { shared: number; transfers: number }): boolean {
+  return label.shared >= HIGH_CONFIDENCE_SIDE_MIN_SHARED || label.transfers > 0;
+}
 
 /**
  * The version of the label rules above (KolPossibleSide.rulesVersion). The hold keeps only labels
@@ -92,6 +109,8 @@ export interface SideWalletRules {
   likelyBot: { minKols: number; minPct: number; minShared: number; window: SideWindow; loyalPct: number };
   tiers: { hours: number; minPct: number; minShared: number }[];
   holdDays: number;
+  /** A label with this many shared coins, or a transfer tie, is high confidence and never expires. */
+  highConfidenceMinShared: number;
 }
 
 export function sideWalletRules(): SideWalletRules {
@@ -109,5 +128,6 @@ export function sideWalletRules(): SideWalletRules {
     },
     tiers: POSSIBLE_SIDE_TIERS.map((t) => ({ ...t })),
     holdDays: POSSIBLE_SIDE_HOLD_DAYS,
+    highConfidenceMinShared: HIGH_CONFIDENCE_SIDE_MIN_SHARED,
   };
 }

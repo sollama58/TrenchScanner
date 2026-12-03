@@ -17,6 +17,7 @@ import {
   TRANSFER_SIDE_INBOUND_TIERS,
   TRANSFER_SIDE_OUTBOUND_TIERS,
   isBot,
+  isHighConfidenceSide,
   inboundSideTier,
   transferSideTier,
   possibleSides,
@@ -62,7 +63,8 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 /**
  * A possible-side label stays this long after the last hourly run the wallet met a tier, then drops
- * (user decision 2026-10-14: 90 days). KolPossibleSide.computedAt is that last run.
+ * (user decision 2026-10-14: 90 days). KolPossibleSide.computedAt is that last run. A
+ * high-confidence label (core's isHighConfidenceSide) never drops for age (user ask 2026-12-03).
  */
 export const POSSIBLE_SIDE_HOLD_MS = POSSIBLE_SIDE_HOLD_DAYS * DAY_MS;
 /**
@@ -347,6 +349,7 @@ export async function runKolSideWalletsJob(
         computedAt: now,
         rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
         transfers: 0,
+        highConfidence: false,
       })),
   );
 
@@ -396,6 +399,7 @@ export async function runKolSideWalletsJob(
       transfers: tier.transfers,
       computedAt: now,
       rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
+      highConfidence: false,
     };
     possible.push(label);
     possibleByPair.set(`${t.side}:${t.kol}`, label);
@@ -408,12 +412,16 @@ export async function runKolSideWalletsJob(
     async (tx) => {
       ({ written } = await replaceRows(tx, KOL_SIDE_WALLETS_TABLE, data));
       // Labels that qualify this run are rewritten with this run's figures; the rest are kept until
-      // POSSIBLE_SIDE_HOLD_MS past the last run they qualified.
+      // POSSIBLE_SIDE_HOLD_MS past the last run they qualified, and a high-confidence one for good
+      // (user ask 2026-12-03: a strong side wallet keeps its KOL when it goes quiet).
       // Labels earned under older rules aren't held: they return only if they qualify again.
       await tx.kolPossibleSide.deleteMany({
         where: {
           OR: [
-            { computedAt: { lt: new Date(now.getTime() - POSSIBLE_SIDE_HOLD_MS) } },
+            {
+              computedAt: { lt: new Date(now.getTime() - POSSIBLE_SIDE_HOLD_MS) },
+              highConfidence: false,
+            },
             { rulesVersion: { not: POSSIBLE_SIDE_RULES_VERSION } },
           ],
         },
@@ -461,6 +469,17 @@ export async function runKolSideWalletsJob(
           ...withheld.map((r) => ({ ...r, reason: botReason(r.wallet)!, held: false })),
         ],
       });
+      // High confidence is sticky: a label that met it once keeps it through weaker later matches.
+      const wasHigh = new Set(
+        (
+          await tx.kolPossibleSide.findMany({
+            where: { highConfidence: true },
+            select: { wallet: true, kolWallet: true },
+          })
+        ).map((r) => `${r.wallet}:${r.kolWallet}`),
+      );
+      for (const p of possible)
+        p.highConfidence = isHighConfidenceSide(p) || wasHigh.has(`${p.wallet}:${p.kolWallet}`);
       for (let i = 0; i < possible.length; i += POSSIBLE_SIDE_DELETE_CHUNK) {
         const chunk = possible.slice(i, i + POSSIBLE_SIDE_DELETE_CHUNK);
         await tx.kolPossibleSide.deleteMany({

@@ -24,6 +24,7 @@ describe.skipIf(!dbAvailable)("kol-wallets job", () => {
   afterAll(async () => {
     if (!dbAvailable) return;
     await prisma.kolWallet.deleteMany({ where: { wallet: { startsWith: `Ko1${tag}` } } });
+    await prisma.kolPossibleSide.deleteMany({ where: { kolWallet: { startsWith: `Ko1${tag}` } } });
     await prisma.kolWallet.deleteMany({
       where: { wallet: { in: [...KOL_OVERRIDES.keys(), ...KOL_MAINS.map((m) => m.wallet)] } },
     });
@@ -53,6 +54,40 @@ describe.skipIf(!dbAvailable)("kol-wallets job", () => {
       ["Alpha", "alpha"],
       ["Beta", "beta"],
     ]);
+  });
+
+  it("keeps a KOL gone from the roster while a high-confidence side label points at it", async () => {
+    const side = (wallet: string, kolWallet: string, highConfidence: boolean) => ({
+      wallet,
+      kolWallet,
+      pct: 100,
+      shared: highConfidence ? 30 : 10,
+      kolCoins: 30,
+      hours: 24,
+      computedAt: new Date("2026-10-10T00:00:00Z"),
+      highConfidence,
+    });
+    const gone = new Date("2026-10-01T00:00:00Z");
+    await prisma.kolWallet.createMany({
+      data: [
+        { wallet: w("strong"), name: "Strong", seenAt: gone },
+        { wallet: w("weak"), name: "Weak", seenAt: gone },
+      ],
+    });
+    await prisma.kolPossibleSide.createMany({
+      data: [side(w("s1"), w("strong"), true), side(w("s2"), w("weak"), false)],
+    });
+    const meta = await runKolWalletsJob(
+      { kolPage: async () => ({ kols: [kol(w("a"), "Alpha")], nextCursor: null }) },
+      { now: () => Date.parse("2026-10-13T12:00:00Z"), pauseMs: 0 },
+    );
+    expect(meta).toMatchObject({ removed: 1 });
+    const left = await prisma.kolWallet.findMany({
+      where: { wallet: { in: [w("strong"), w("weak")] } },
+      select: { name: true },
+    });
+    expect(left.map((r) => r.name)).toEqual(["Strong"]);
+    await prisma.kolWallet.delete({ where: { wallet: w("strong") } });
   });
 
   it("keeps the table when the roster comes back empty", async () => {

@@ -485,6 +485,7 @@ describe.skipIf(!dbAvailable)("utility routes", () => {
         minPct: 50,
         bot: { minCoins: 200, minPct: 50 },
         holdDays: 90,
+        highConfidenceMinShared: 25,
       });
 
       const one = await app.inject({

@@ -287,6 +287,30 @@ describe.skipIf(!dbAvailable)("kol side wallets job", () => {
     expect(left.map((r) => r.wallet)).toEqual([recent]);
   });
 
+  it("never drops a high-confidence label for age", async () => {
+    const now = Date.now();
+    const kol = `${TAG}-strongkol`;
+    await prisma.kolWallet.create({ data: { wallet: kol, name: "Strong KOL", seenAt: new Date() } });
+    const row = (wallet: string, highConfidence: boolean) => ({
+      wallet,
+      kolWallet: kol,
+      pct: 100,
+      shared: highConfidence ? 30 : 10,
+      kolCoins: 30,
+      hours: 24,
+      computedAt: new Date(now - POSSIBLE_SIDE_HOLD_MS - 30 * 86_400_000),
+      rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
+      highConfidence,
+    });
+    await prisma.kolPossibleSide.createMany({
+      data: [row(`${TAG}-strong`, true), row(`${TAG}-weak`, false)],
+    });
+
+    await runKolSideWalletsJob({ now: () => now });
+    const left = await prisma.kolPossibleSide.findMany({ where: { kolWallet: kol } });
+    expect(left.map((r) => r.wallet)).toEqual([`${TAG}-strong`]);
+  });
+
   it("drops a held label earned under older rules, even inside the hold", async () => {
     const now = Date.now();
     const kol = `${TAG}-oldrules`;
