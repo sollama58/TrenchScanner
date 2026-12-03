@@ -364,10 +364,15 @@ export async function saveTradeTapeProgress(opts: { keepOthers?: boolean } = {})
  * may be busy then.
  */
 async function restoreProgress(waiting: TapeCoin[]): Promise<void> {
-  const rows = await prisma.tradeTapeProgress.findMany();
+  // The lanes' rows only. The hand-offs share the table and are kept LOOKBACK_MS (each up to a few
+  // hundred KB of trades, read one at a time by takeHandoff). Read with the lanes, every run, they
+  // filled the scanner's heap by ~600 MB every minute or two and took it over its memory limit
+  // (2026-12-03: restarts every 2-8 minutes, heap 750+ MB at each trade-tape run).
+  const rows = await prisma.tradeTapeProgress.findMany({
+    where: { NOT: { lane: { startsWith: HANDOFF_LANE_PREFIX } } },
+  });
   const done: string[] = [];
   for (const row of rows) {
-    if (row.lane.startsWith(HANDOFF_LANE_PREFIX)) continue;
     const saved = row.data as unknown as Progress;
     // A newest-first read saved from the one Helius slot before it had two.
     const lane = saved.newest && row.lane === "helius" ? "heliusNewest" : LANES.find((l) => l === row.lane);
