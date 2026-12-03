@@ -250,6 +250,13 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     note: "The second RPC Pro trades send through; on the scanner, the trade canary and paper trading.",
   },
   { key: "TRADING_BOT_ENABLED", group: "Trading", kind: "setting", on: { api: "expected" } },
+  {
+    key: "ASYL_ENABLED",
+    group: "Helius budgets",
+    kind: "setting",
+    on: { api: "optional" },
+    note: "Asyl, the wallet-link explorer. Off (every /asyl call answers 503) until set to true.",
+  },
   { key: "TRADING_KMS_KEY_ID", group: "Trading", kind: "secret", on: { api: "optional" } },
   { key: "TRADING_KMS_REGION", group: "Trading", kind: "setting", on: { api: "expected" } },
   { key: "TRADING_AWS_ACCESS_KEY_ID", group: "Trading", kind: "secret", on: { api: "optional" } },
