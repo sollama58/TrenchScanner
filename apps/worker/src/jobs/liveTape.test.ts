@@ -53,6 +53,10 @@ function fakeHelius() {
   };
 }
 
+/** The mints whose page was read, in order. */
+const readMints = (helius: ReturnType<typeof fakeHelius>): unknown[] =>
+  (helius.getMintTransactionsPage.mock.calls as unknown[][]).map((c) => c[0]);
+
 describe("live tape", () => {
   beforeEach(() => resetLiveTape());
   const lookup = (w: string) => (w === RISKY ? { score: 90, dumps: 0 } : undefined);
@@ -411,6 +415,38 @@ describe("live tape", () => {
       logs.covered = 5_000;
       await readLiveTape([MINT], helius, { ...opts, nowMs: 70_000 });
       expect(helius.getMintTransactionsPage).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads a contender's first page on the reserve when the logs have taken the budget", async () => {
+      const helius = fakeHelius();
+      const logs = { ...fakeLogs(null, []), takeCredits: vi.fn(() => 1_000) };
+      const opts = { maxPages: 4, refreshMs: 60_000, logs };
+      const first = { mints: new Set(["b", "c", "d", "e"]), pages: 2 };
+      // The logs alone are over the ceiling: no page off the shared budget. Of the four contenders
+      // with no page, the reserve reads two; "a" is not about to be decided on and waits.
+      await readLiveTape(["a", "b", "c", "d", "e"], helius, { ...opts, nowMs: 0, first });
+      expect(readMints(helius)).toEqual(["b", "c"]);
+      expect(takeLiveTapeStats()).toMatchObject({ pages: 2, firstPages: 2 });
+      // Half a minute refills one: the next contender without a page, never a re-read.
+      await readLiveTape(["a", "b", "c", "d", "e"], helius, { ...opts, nowMs: 30_000, first });
+      expect(readMints(helius)).toEqual(["b", "c", "d"]);
+      // Without the reserve, nothing more is read.
+      await readLiveTape(["a", "e"], helius, { ...opts, nowMs: 90_000 });
+      expect(helius.getMintTransactionsPage).toHaveBeenCalledTimes(3);
+    });
+
+    it("leaves the reserve alone while the shared budget reaches the contenders, and gives back an unbilled page", async () => {
+      const helius = fakeHelius();
+      const first = { mints: new Set(["a", "b", "c"]), pages: 1 };
+      await readLiveTape(["a", "b"], helius, { maxPages: 2, refreshMs: 60_000, nowMs: 0, first });
+      expect(takeLiveTapeStats()).toMatchObject({ pages: 2, firstPages: 0 });
+      // The shared budget is spent: "c" comes off the reserve, and a page Helius did not serve
+      // goes back to it for the next call.
+      helius.getMintTransactionsPage.mockResolvedValueOnce({ status: "failed" } as never);
+      await readLiveTape(["a", "b", "c"], helius, { maxPages: 2, refreshMs: 60_000, nowMs: 1, first });
+      expect(takeLiveTapeStats()).toMatchObject({ pages: 0, failed: 1, firstPages: 0 });
+      await readLiveTape(["a", "b", "c"], helius, { maxPages: 2, refreshMs: 60_000, nowMs: 2, first });
+      expect(takeLiveTapeStats()).toMatchObject({ pages: 1, firstPages: 1 });
     });
 
     it("pays the logs' credits out of the page budget, a page per 10 credits", async () => {

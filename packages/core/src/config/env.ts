@@ -473,6 +473,13 @@ const envSchema = z.object({
   // owner decision "Free fixes plus D and E": keep what production runs; the tape's readings were
   // already missing on about a quarter of entries at 10).
   LIVE_TAPE_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(10),
+  // First pages for coins about to be decided on that the budget above did not reach, a minute, on
+  // top of it (worker's liveTape.ts firstBudget). The logs feed below is charged to that budget
+  // and takes about nine tenths of it, so a new contender waited cycles for its first page: the
+  // tape's readings were missing on 22-35% of decisions from 2026-11-28, 14-18% before (Helius
+  // audit 2026-12-03, owner decision). Only a contender with no page draws on it: about 2,000
+  // pages a day (~20k credits), at most 3 x 10 x 1,440 = 43k. 0 turns it off.
+  LIVE_TAPE_FIRST_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(3),
   LIVE_TAPE_REFRESH_SECONDS: z.coerce.number().int().positive().default(180),
   // Which coins queue for a live-tape page: by default only those close to a call (a contender
   // past the event pre-gate, or an alert held for a wallet figure), the rest of the scored coins

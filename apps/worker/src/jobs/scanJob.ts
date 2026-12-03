@@ -949,6 +949,8 @@ function startLiveTapeStage(
   shared = true,
   /** A bonding coin's page off the trade stream, in place of a Helius page (liveTape.ts). */
   streamed?: (mint: string) => StreamTapePage | null,
+  /** The coins about to be decided on: their first page may come off the reserve (liveTape.ts). */
+  contenders?: ReadonlySet<string>,
 ): Promise<void> {
   if (env.LIVE_TAPE_PAGES_PER_CYCLE <= 0 || mints.length === 0) {
     return (shared && liveTapeInFlight) || Promise.resolve();
@@ -960,6 +962,7 @@ function startLiveTapeStage(
     solPrices,
     quietSince,
     streamed,
+    first: contenders ? { mints: contenders, pages: env.LIVE_TAPE_FIRST_PAGES_PER_CYCLE } : undefined,
   }).catch((err: unknown) => logger.warn("live tape reads failed", { error: String(err) }));
   if (!shared) return work;
   liveTapeInFlight = work;
@@ -2543,6 +2546,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
       deps.stream?.quietSince ? (mint, sinceMs) => deps.stream!.quietSince!(mint, sinceMs) : undefined,
       cycle,
       deps.stream?.recentTrades ? (mint) => deps.stream!.recentTrades!(mint) : undefined,
+      new Set(sniperGroups.filter((g) => g.contender).map((g) => g.mintAddress)),
     ),
   );
 

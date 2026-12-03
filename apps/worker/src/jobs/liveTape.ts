@@ -112,6 +112,34 @@ function chargeLogs(credits: number, perMinute: number, nowMs: number): void {
 function returnPage(perMinute: number): void {
   pageBudget.tokens = Math.min(perMinute, pageBudget.tokens + 1);
 }
+
+/**
+ * The first pages of the coins about to be decided on (LIVE_TAPE_FIRST_PAGES_PER_CYCLE): a bucket
+ * of its own, refilled at that many a minute, which the logs' credits are not charged to. The logs
+ * take about nine tenths of the shared budget (90 of its 100 credits in the cycle sampled on
+ * 2026-12-03: 70 coins queued, 10 on the logs, one page read), so a coin that turned contender
+ * waited cycles for its first page and was decided on without one: the tape's readings were
+ * missing on 22-35% of decisions from 2026-11-28, against 14-18% before the logs grew (Helius audit
+ * 2026-12-03). Only a contender with no page at all, that the shared budget did not reach this
+ * call, draws on it; re-reads stay on the shared budget.
+ */
+const firstBudget = { tokens: Number.NaN, atMs: 0 };
+
+function takeFirstPages(want: number, perMinute: number, nowMs: number): number {
+  if (!(perMinute > 0)) return 0;
+  if (Number.isNaN(firstBudget.tokens)) {
+    firstBudget.tokens = perMinute;
+    firstBudget.atMs = nowMs;
+  }
+  const elapsed = Math.max(0, nowMs - firstBudget.atMs);
+  firstBudget.tokens = Math.min(perMinute, firstBudget.tokens + (elapsed * perMinute) / 60_000);
+  firstBudget.atMs = Math.max(firstBudget.atMs, nowMs);
+  const got = Math.max(0, Math.min(want, Math.floor(firstBudget.tokens)));
+  firstBudget.tokens -= got;
+  return got;
+}
+/** Pages read on the first-page reserve since the last call. */
+let firstPagesRead = 0;
 let pagesFailed = 0;
 /** Coins whose page came off the trade stream since the last call: no Helius page for them. */
 let streamed = 0;
@@ -185,6 +213,8 @@ export function takeLiveTapeStats(): {
   coins: number;
   streamed: number;
   fromLogs: number;
+  /** Of `pages`, those read on the contenders' first-page reserve. */
+  firstPages: number;
   logsCoins?: number;
   logsCovered?: number;
   logsTrades?: number;
@@ -199,8 +229,10 @@ export function takeLiveTapeStats(): {
     coins: pages.size,
     streamed,
     fromLogs,
+    firstPages: firstPagesRead,
     ...logsFeed?.takeStats?.(),
   };
+  firstPagesRead = 0;
   pagesRead = 0;
   pagesFailed = 0;
   streamed = 0;
@@ -224,6 +256,7 @@ export function streamPageUsable(page: StreamTapePage, nowMs: number): boolean {
 export function resetLiveTape(): void {
   pages.clear();
   pageBudget.tokens = Number.NaN;
+  firstBudget.tokens = Number.NaN;
   logsFeed = null;
   takeLiveTapeStats();
 }
@@ -250,6 +283,11 @@ export async function readLiveTape(
     streamed?: (mint: string) => StreamTapePage | null | undefined;
     /** The chain's logs for these coins (tapeLogsFeed.ts); defaults to the one setLiveTapeLogs gave. */
     logs?: LogsTrades | null;
+    /**
+     * The coins about to be decided on, and how many first pages a minute they may take past the
+     * shared budget (firstBudget).
+     */
+    first?: { mints: ReadonlySet<string>; pages: number };
   },
 ): Promise<void> {
   if (opts.maxPages <= 0) return;
@@ -303,17 +341,26 @@ export async function readLiveTape(
   // reading fresher. Most decisions are a coin's first (2026-10-23 thread "Winners model signal").
   const queued = [...missing, ...stale];
   const due = queued.slice(0, takePages(queued.length, opts.maxPages, now));
+  // The contenders with no page that the shared budget left waiting: on the reserve.
+  const first = opts.first;
+  const waiting = first ? missing.slice(due.length).filter((m) => first.mints.has(m)) : [];
+  const reserved = new Set(waiting.slice(0, takeFirstPages(waiting.length, first?.pages ?? 0, now)));
+  const giveBack = (mint: string) => {
+    if (reserved.has(mint)) firstBudget.tokens = Math.min(first?.pages ?? 0, firstBudget.tokens + 1);
+    else returnPage(opts.maxPages);
+  };
   await Promise.all(
-    due.map(async (mint) => {
+    [...due, ...reserved].map(async (mint) => {
       let billed = false;
       try {
         const page = await helius.getMintTransactionsPage(mint, { newest: true });
         if (page.status !== "ok") {
           if (page.status === "failed") pagesFailed += 1;
-          returnPage(opts.maxPages);
+          giveBack(mint);
           return;
         }
         pagesRead += 1;
+        if (reserved.has(mint)) firstPagesRead += 1;
         billed = true;
         pages.delete(mint);
         const { trades } = await tradesFromChainTransactionsPriced(mint, page.txs, opts.solPrices);
@@ -324,7 +371,7 @@ export async function readLiveTape(
         }
       } catch (err) {
         pagesFailed += 1;
-        if (!billed) returnPage(opts.maxPages);
+        if (!billed) giveBack(mint);
         logger.warn("live tape page failed", { mint, error: String(err) });
       }
     }),
