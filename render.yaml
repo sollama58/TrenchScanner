@@ -307,6 +307,10 @@ services:
       # the dashboard here and on the trader. Not synced from here: see the header.
       - key: TRADING_BOT_ENABLED
         sync: false
+      # Asyl (apps/api/src/routes/asyl.ts): off ("false", the schema default) since 2026-12-03, when
+      # Helius spend went over its daily limit. Set "true" here to turn the routes back on.
+      - key: ASYL_ENABLED
+        sync: false
       - key: TRADING_KMS_KEY_ID
         sync: false
       - key: TRADING_KMS_REGION

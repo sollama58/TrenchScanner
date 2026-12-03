@@ -8,6 +8,7 @@ import { createSessionSigner, SESSION_COOKIE_NAME } from "../auth/session.js";
 import { resetContestStateCache } from "../contest.js";
 import { resetTrackedCache } from "../trackedWallets.js";
 import { MAP_BYTES_FREE } from "../asyl/maps.js";
+import { ASYL_DISABLED_CODE } from "./asyl.js";
 
 /**
  * A wallet address from a readable prefix (no 0, O, I or l): the first fill that lands on the
@@ -36,7 +37,7 @@ const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() =
 
 describe.skipIf(!dbAvailable)("asyl routes", () => {
   const env: Env = dbAvailable
-    ? { ...loadEnv(), ADMIN_WALLET_ADDRESSES: ADMIN, HELIUS_API_KEY: "" }
+    ? { ...loadEnv(), ADMIN_WALLET_ADDRESSES: ADMIN, HELIUS_API_KEY: "", ASYL_ENABLED: true }
     : (undefined as never);
   let app: FastifyInstance;
   const cookies: Record<string, string> = {};
@@ -377,5 +378,52 @@ describe.skipIf(!dbAvailable)("asyl routes", () => {
     expect((await as(PLAIN, "DELETE", `/asyl/maps/${id}/share`)).json()).toEqual({ unshared: true });
     expect((await prisma.asylMap.findUniqueOrThrow({ where: { id } })).sharedBytes).toBe(0);
     await as(PLAIN, "DELETE", `/asyl/maps/${id}`);
+  });
+});
+
+// Switched off (ASYL_ENABLED, user decision 2026-12-03): nothing but /asyl/status answers, so no
+// read can reach Helius, whoever asks.
+describe.skipIf(!dbAvailable)("asyl routes, switched off", () => {
+  let app: FastifyInstance;
+  let cookie = "";
+
+  beforeAll(async () => {
+    const env: Env = { ...loadEnv(), ADMIN_WALLET_ADDRESSES: ADMIN, HELIUS_API_KEY: "", ASYL_ENABLED: false };
+    const signer = createSessionSigner(env.JWT_SECRET, env.SESSION_TTL_HOURS);
+    // Never checked: with Asyl off no route asks for a session.
+    cookie = await signer.sign({ userId: "asyl-off", walletAddress: ADMIN });
+    app = await buildServer(env);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  it("says it is off", async () => {
+    const res = await app.inject({ method: "GET", url: "/asyl/status" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ enabled: false });
+  });
+
+  it("answers every other route 503, signed in or not", async () => {
+    const calls: Array<["GET" | "POST" | "PUT" | "DELETE", string]> = [
+      ["GET", "/asyl/me"],
+      ["GET", `/asyl/wallet/${A}`],
+      ["GET", `/asyl/wallet/${A}/chain`],
+      ["GET", `/asyl/token/${MINT1}`],
+      ["POST", `/asyl/token/${MINT1}/deployer`],
+      ["GET", "/asyl/maps"],
+      ["PUT", "/asyl/maps/x"],
+      ["DELETE", "/asyl/maps/x"],
+      ["GET", "/asyl/shared/abcdef"],
+      ["GET", "/asyl/admin/shared"],
+    ];
+    for (const [method, url] of calls) {
+      for (const cookies of [{}, { [SESSION_COOKIE_NAME]: cookie }] as Array<Record<string, string>>) {
+        const res = await app.inject({ method, url, cookies, payload: method === "GET" ? undefined : {} });
+        expect(res.statusCode, `${method} ${url}`).toBe(503);
+        expect(res.json()).toMatchObject({ code: ASYL_DISABLED_CODE });
+      }
+    }
   });
 });

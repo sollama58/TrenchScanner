@@ -393,6 +393,8 @@ const holderQuery = (q?: HolderQuery) => {
 };
 
 export const asylApi = {
+  /** Whether Asyl is switched on (ASYL_ENABLED); answers while every other call is off. */
+  status: () => api<{ enabled: boolean }>("/asyl/status"),
   me: () => api<AsylMe>("/asyl/me"),
   resolve: (address: string) =>
     api<{ kind: "wallet" | "token"; known: boolean; name?: string | null }>(`/asyl/resolve/${enc(address)}`),
