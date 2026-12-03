@@ -145,6 +145,7 @@ import {
 } from "./jobs/curveTape.js";
 import { setLiveTapeLogs } from "./jobs/liveTape.js";
 import { TapeLogsFeed } from "./jobs/tapeLogsFeed.js";
+import { SHADOW_ENDS_AT, SHADOW_KEY_PREFIX, TapeTxShadow } from "./jobs/tapeTxShadow.js";
 import { startPricePathRecorder } from "./jobs/pricePathRecorder.js";
 import { startCurveCandles } from "./jobs/curveCandles.js";
 import { seedCandleChainFillSpend, startCandleChainFill } from "./jobs/candleChainFill.js";
@@ -387,13 +388,17 @@ async function main() {
   // The live tape's trades off the chain's logs, on the same socket (tapeLogsFeed.ts).
   const tapeLogsOn = scans && env.LIVE_TAPE_LOGS_MAX_COINS > 0 && env.LIVE_TAPE_PAGES_PER_CYCLE > 0;
   let tapeLogs: TapeLogsFeed | null = null;
+  // One of those coins on a transaction stream too, to price that stream against the logs
+  // (tapeTxShadow.ts): a measurement with its own small budget that feeds nothing.
+  const tapeShadowOn = tapeLogsOn && env.LIVE_TAPE_TX_SHADOW_CREDITS > 0 && Date.now() < SHADOW_ENDS_AT;
+  let tapeShadow: TapeTxShadow | null = null;
   const heliusStream =
     (holderStreamOn || burnStreamOn || curveTapeOn || tapeLogsOn) && env.HELIUS_API_KEY
       ? new HeliusAccountStream(
           HeliusAccountStream.urlFor(env.HELIUS_API_KEY),
-          (key, signature, tx) => {
+          (key, signature, tx, bytes) => {
             if (key === BURN_STREAM_KEY) burnWake.wake();
-            else onHolderStreamTx(key, signature, tx);
+            else if (!tapeShadow?.onTx(key, signature, tx, bytes)) onHolderStreamTx(key, signature, tx);
           },
           undefined,
           (key, data, bytes, slot) => {
@@ -414,19 +419,37 @@ async function main() {
               : kind === "tx"
                 ? key === BURN_STREAM_KEY
                   ? "burns"
-                  : "holders"
+                  : key?.startsWith(SHADOW_KEY_PREFIX)
+                    ? "tape-shadow"
+                    : "holders"
                 : kind === "logs"
                   ? "tape-logs"
                   : kind === "slot"
                     ? "slots"
                     : "control",
           )
-          .maxTxKeys(env.HELIUS_HOLDER_STREAM_MAX_KEYS)
+          // One more than the holders' cap, so the tape's shadow key never takes a holder's place.
+          .maxTxKeys(env.HELIUS_HOLDER_STREAM_MAX_KEYS + (tapeShadowOn ? 1 : 0))
           // Two keys a coin: its curve and its pool.
           .maxLogsKeys(Math.max(1, env.LIVE_TAPE_LOGS_MAX_COINS * 2))
       : null;
   if (heliusStream && tapeLogsOn) {
-    tapeLogs = new TapeLogsFeed(heliusStream, env.LIVE_TAPE_LOGS_MAX_COINS);
+    if (tapeShadowOn) {
+      const shadow = new TapeTxShadow(heliusStream, env.LIVE_TAPE_TX_SHADOW_CREDITS);
+      tapeShadow = shadow;
+      // Its totals so far, from the last scan heartbeat: it follows nothing until they are read,
+      // so a deploy carries the budget on rather than starting it over.
+      void prisma.systemHeartbeat
+        .findUnique({ where: { job: "scan" }, select: { meta: true } })
+        .then((row) => {
+          const meta = row?.meta as { tapeShadow?: unknown } | null;
+          shadow.seed(meta?.tapeShadow);
+        })
+        .catch((err: unknown) =>
+          logger.warn("tape tx shadow: totals not read, left off", { error: String(err) }),
+        );
+    }
+    tapeLogs = new TapeLogsFeed(heliusStream, env.LIVE_TAPE_LOGS_MAX_COINS, tapeShadow);
     setLiveTapeLogs(tapeLogs);
   }
   heliusStream?.start();

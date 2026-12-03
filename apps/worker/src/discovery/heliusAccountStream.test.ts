@@ -118,7 +118,7 @@ describe("HeliusAccountStream", () => {
     // A notification for a subscription it doesn't hold is ignored.
     stream.handleMessage(note.replace('"subscription":5', '"subscription":6'));
     expect(onTx).toHaveBeenCalledTimes(1);
-    expect(onTx).toHaveBeenCalledWith("mint-1", "sig-1", { meta: { err: null } });
+    expect(onTx).toHaveBeenCalledWith("mint-1", "sig-1", { meta: { err: null } }, expect.any(Number));
     const stats = stream.takeStats();
     expect(stats.txs).toBe(1);
     expect(stats.connected).toBe(1);
