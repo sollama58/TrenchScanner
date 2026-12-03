@@ -21,14 +21,19 @@ const logger = createLogger("wallet-cohorts");
  * WalletCohort and WalletCohortPair from the trade tape already stored: no outside call. Read by
  * the scanner's cohortBook.ts for the recorded-only cohort inputs.
  *
- * Only the launch's first COHORT_EARLY_SEC of each read tape count, over the last COHORT_WINDOW_DAYS
- * (the tape rows' own retention, TWA_RETENTION_DAYS, bounds it anyway): a complete tape has them,
+ * Only the launch's first COHORT_EARLY_SEC of each read tape count, over the last COHORT_WINDOW_DAYS:
+ * a complete tape has them,
  * and a partial one has them since the launch side was kept with it (tradeTapeJob.ts, 2026-11-01).
  * The seeds are picked first, so the self-join over a coin's early buyers runs over the wallets
  * that could form a cohort and not over the crowd (the 2026-10-15 feasibility note's batching was
  * for the same reason, in Python).
  */
-export const COHORT_WINDOW_DAYS = 60;
+/**
+ * 30 days, what the cohorts have always read: the constant was 60, but TWA_RETENTION_DAYS kept only
+ * 30 days of tape rows. Pinned to 30 when the tape went to 90 days (user decision 2026-12-03), so
+ * the cohort book the scanner reads doesn't widen with it.
+ */
+export const COHORT_WINDOW_DAYS = 30;
 
 const WALLET_COHORT_TABLE: ReplaceRowsSpec = {
   table: "WalletCohort",
@@ -62,6 +67,11 @@ const WALLET_COHORT_PAIR_TABLE: ReplaceRowsSpec = {
 export async function runWalletCohortJob(opts: { now?: () => number } = {}): Promise<JobRunMeta> {
   const now = new Date((opts.now ?? Date.now)());
   const since = new Date(now.getTime() - COHORT_WINDOW_DAYS * 24 * 3_600_000);
+  // An indexed bound on the tapes (readAt) that drops none of the window's rows: a tape is read
+  // after its launch, and a counted buy is within COHORT_EARLY_SEC of the launch. The day's margin
+  // is slack. Without it the window's only bound is firstBuyAt, which no index serves over the
+  // whole table, and the table is three times the size since it is kept 90 days (2026-12-03).
+  const tapeSince = new Date(since.getTime() - 24 * 3_600_000);
   const readStarted = Date.now();
   // The seeds' pairs, each with the coins both first-bought within the gap, and each seed's own
   // early coin count. One statement: the early rows are read once into a materialized CTE.
@@ -82,6 +92,7 @@ export async function runWalletCohortJob(opts: { now?: () => number } = {}): Pro
       FROM "TokenWalletActivity" a
       JOIN "TokenTradeTape" t ON t."tokenId" = a."tokenId"
        AND t."status" IN ('done', 'partial') AND t."launchAt" IS NOT NULL
+       AND t."readAt" >= ${tapeSince}
       WHERE a."buys" > 0 AND a."firstBuyAt" IS NOT NULL
         AND a."firstBuyAt" >= ${since}
         AND a."firstBuyAt" >= t."launchAt"

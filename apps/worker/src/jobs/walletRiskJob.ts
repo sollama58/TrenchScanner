@@ -44,7 +44,17 @@ const logger = createLogger("wallet-risk");
  * The hidden Wallet Score (user ask 2026-10-16, core's wallets/walletScore.ts) is built from the
  * same rows against the market's rates: coins bought before the anchor that then made a clean 2x
  * or 4x within the hour (the call's outcome row), own trades at 2x or 4x, fast exits and dumps.
+ *
+ * Every figure reads the last WALLET_RISK_WINDOW_DAYS of rows only.
  */
+
+/**
+ * How far back the scores read the tape rows (TokenWalletActivity.createdAt). Until 2026-12-03
+ * this was every row kept, which TWA_RETENTION_DAYS held to 30 days; the tape is now kept 90 days
+ * (user decision 2026-12-03, for the coin simulator's history), and the scores stay on 30 so the
+ * Wallet Score and walletRiskTop10Max, model inputs, read what the models were trained on.
+ */
+export const WALLET_RISK_WINDOW_DAYS = 30;
 
 /**
  * A clean trade: no more tokens sold than bought on the tape, bought at a price a buy can be
@@ -239,6 +249,8 @@ interface Agg {
 
 export async function runWalletRiskJob(opts: { now?: () => number } = {}): Promise<JobRunMeta> {
   const now = new Date((opts.now ?? Date.now)());
+  const since = new Date(now.getTime() - WALLET_RISK_WINDOW_DAYS * 86_400_000);
+  const inWindowSql = Prisma.sql`a."createdAt" >= ${since}`;
   // The market's dump rate, over every wallet, the once-seen ones included.
   // The Wallet Score's market rates are over the same rows (bought), from the same SELECT list.
   const [totals] = await withLongReads(
@@ -252,7 +264,7 @@ export async function runWalletRiskJob(opts: { now?: () => number } = {}): Promi
            ${scoreCountsSql}
     FROM "TokenWalletActivity" a
     ${tapeOutcomesJoinSql}
-    WHERE ${traderSql}`,
+    WHERE ${traderSql} AND ${inWindowSql}`,
   );
   const appearances = Number(totals?.appearances ?? 0);
   // Kept to the Wallet Score's significant figures (user decision 2026-10-19, performance audit):
@@ -336,7 +348,7 @@ export async function runWalletRiskJob(opts: { now?: () => number } = {}): Promi
            MAX(COALESCE(a."firstBuyAt", a."createdAt")) AS "lastSeenAt"
     FROM "TokenWalletActivity" a
     ${tapeOutcomesJoinSql}
-    WHERE ${traderSql}
+    WHERE ${traderSql} AND ${inWindowSql}
     GROUP BY a."wallet"
     HAVING COUNT(*) >= ${MIN_APPEARANCES}`,
   );

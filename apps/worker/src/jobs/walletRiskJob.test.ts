@@ -2,7 +2,7 @@
 import "../bootstrap-env.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma, STONKS_FEE_WALLET } from "@trenchscanner/core";
-import { runWalletRiskJob } from "./walletRiskJob.js";
+import { runWalletRiskJob, WALLET_RISK_WINDOW_DAYS } from "./walletRiskJob.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
 const TAG = `wallet-risk-test-${Date.now()}`;
@@ -121,6 +121,33 @@ describe.skipIf(!dbAvailable)("wallet risk job", () => {
     const after = await prisma.walletRisk.findUnique({ where: { wallet: dumper } });
     expect(after).toMatchObject({ appearances: 4, dumps: 4, medianSupplyPct: 2.5 });
     expect(after!.computedAt.toISOString()).toBe("2026-10-14T12:00:00.000Z");
+  });
+
+  it("reads only the last WALLET_RISK_WINDOW_DAYS of tape rows, though the tape is kept longer", async () => {
+    const wallet = `${TAG}-window`;
+    const nowMs = Date.now();
+    const old = new Date(nowMs - (WALLET_RISK_WINDOW_DAYS + 1) * 86_400_000);
+    for (const [i, createdAt] of [old, old, new Date(nowMs)].entries()) {
+      const token = await prisma.token.create({ data: { mintAddress: `${TAG}-window-${i}` } });
+      await prisma.tokenTradeTape.create({
+        data: {
+          tokenId: token.id,
+          anchorAt: createdAt,
+          reason: "called",
+          status: "done",
+          windowEnd: createdAt,
+        },
+      });
+      await prisma.tokenWalletActivity.create({
+        data: { tokenId: token.id, wallet, buys: 1, solIn: 1, dumpedIntoStop: true, createdAt },
+      });
+    }
+    // Two of its three coins are past the window: one left is under MIN_APPEARANCES.
+    await runWalletRiskJob({ now: () => nowMs });
+    expect(await prisma.walletRisk.findUnique({ where: { wallet } })).toBeNull();
+    // A run from a day after the old rows were written reads all three.
+    await runWalletRiskJob({ now: () => old.getTime() + 86_400_000 });
+    expect(await prisma.walletRisk.findUnique({ where: { wallet } })).toMatchObject({ appearances: 3 });
   });
 
   it("counts a win on the wallet's own clean 2x trade, for 0.5 SOL of profit", async () => {

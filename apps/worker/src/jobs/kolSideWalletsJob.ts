@@ -90,13 +90,15 @@ const KOL_SIDE_WALLETS_TABLE: ReplaceRowsSpec = {
  * reads' statement bound. Past the bound the reads fail every hour and KolPossibleSide, the
  * tracked sides and kolBundledPct (a model input) freeze silently at their last rebuild; the pair
  * read took 323 s of the 600 at 4.9 M activity rows and the table is still growing toward its
- * 30-day plateau (audit 2026-10-27, DB-12 and SW-2).
+ * 30-day plateau (audit 2026-10-27, DB-12 and SW-2). The reads stay on 30 days now the table is
+ * kept 90 (2026-12-03): each is bounded by its window's firstBuyAt.
  */
 export const KOL_SIDE_READ_WARN_MS = Math.round(WALLET_BOOK_READ_TIMEOUT_MS * 0.7);
 /** Wallet pairs per delete when refreshing the labels that qualify again. */
 const POSSIBLE_SIDE_DELETE_CHUNK = 500;
 
-// The "30d" window reads what TWA_RETENTION_DAYS keeps of TokenWalletActivity (30 days).
+// The "30d" window is its own: TWA_RETENTION_DAYS keeps 90 days of TokenWalletActivity since
+// 2026-12-03 (30 before), and every read here is bounded by these.
 const WINDOW_MS: Record<SideWindow, number> = { "24h": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS };
 
 /**

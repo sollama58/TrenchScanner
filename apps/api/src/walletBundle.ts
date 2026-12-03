@@ -39,8 +39,8 @@ import { loadTransferCounts, type TransferCounts } from "./sideTransfers.js";
  */
 
 const DAY_MS = 86_400_000;
-// "30d" reaches back as far as TWA_RETENTION_DAYS keeps TokenWalletActivity (30 days); see
-// kolSideWalletsJob.ts.
+// The same windows as kolSideWalletsJob.ts. "30d" was once all that TWA_RETENTION_DAYS kept of
+// TokenWalletActivity; it keeps 90 days since 2026-12-03, and these stay on 30.
 const WINDOW_MS: Record<SideWindow, number> = { "24h": DAY_MS, "7d": 7 * DAY_MS, "30d": 30 * DAY_MS };
 /** How long one wallet's bundle is served before it is read again (user ask 2026-10-15: a day). */
 export const BUNDLE_TTL_MS = DAY_MS;
@@ -210,9 +210,9 @@ const JOB_TOTAL_MAX_AGE_MS = 3 * 3_600_000;
  * Every tracked coin in the last 30 days (for the bot rule), and the KOL job's likely bots. The
  * total is the one kol-side-wallets computed on its last run (its heartbeat's meta.totalCoins): it
  * is the job that defines the bot rule, with the same query, hourly. Counted here only when that
- * figure is missing or stale: the count reads nearly every row of TokenWalletActivity (30 days of
- * it, no index serves the predicate) on a request path, every ten minutes (database audit
- * 2026-10-16, F4).
+ * figure is missing or stale: the count reads nearly every row of TokenWalletActivity (no index
+ * serves the predicate, and the table holds 90 days since 2026-12-03) on a request path, every ten
+ * minutes (database audit 2026-10-16, F4).
  */
 function sharedFacts(now: number) {
   if (shared && now - shared.at < SHARED_TTL_MS) return shared.value;
