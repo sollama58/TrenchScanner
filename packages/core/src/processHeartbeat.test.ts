@@ -38,7 +38,11 @@ describe.skipIf(!dbAvailable)("startProcessHeartbeat", () => {
       expect(row?.rssMb).toBeGreaterThan(0);
       expect(row?.peakRssMb).toBeGreaterThanOrEqual(row?.rssMb ?? 0);
       expect(row?.stale).toBe(false);
-      expect(await prisma.processHeartbeat.findUnique({ where: { process: old } })).toBeNull();
+      // The prune runs after the write the poll above waits for, so it is waited for too
+      // (2026-12-03: CI read the old row between the two statements and failed).
+      await expect
+        .poll(async () => prisma.processHeartbeat.findUnique({ where: { process: old } }), { timeout: 5_000 })
+        .toBeNull();
       await prisma.processHeartbeat.delete({ where: { process: key } });
     } finally {
       stop();
