@@ -11,7 +11,7 @@ export const LOOP_STALL_LOG_MS = 3_000;
 const GC_PAUSE_LOG_MS = 1_000;
 
 /** What the process holds, in MB, so a stall line says whether memory was the pressure. */
-function memoryMb(): Record<string, number> {
+export function memoryMb(): Record<string, number> {
   const m = process.memoryUsage();
   const mb = (n: number) => Math.round(n / 1_048_576);
   return {
