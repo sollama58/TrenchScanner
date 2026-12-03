@@ -716,12 +716,14 @@ const envSchema = z.object({
   // The trade tape's per-wallet rows (TokenWalletActivity, ~1.2 KB a row at ~55k rows a day, the
   // second-largest table on 2026-10-16) and the per-coin tape reads (TokenTradeTape) are kept this
   // many days, on their own horizon since 2026-10-16 (database audit). 30, not the audit's 14
-  // (user decision 2026-10-16): the wallet risk score is built from every row kept here, and
-  // walletRiskTop10Max is a model input, so a shorter horizon would shift what the models read
-  // until a retrain. The KOL side-wallet windows (kolSideWalletsJob.ts, walletBundle.ts) read back
-  // up to "30d", and the tape job itself re-reads at most 10 days back (LOOKBACK_MS in
-  // tradeTapeJob.ts). 0 falls back to SNAPSHOT_RETENTION_DAYS.
-  TWA_RETENTION_DAYS: z.coerce.number().nonnegative().default(30),
+  // (user decision 2026-10-16), then 90 (user decision 2026-12-03: three months of wallet trade
+  // history for the coin simulator, ~210 MB a day, with the Postgres disk going from 40 to 50 GB).
+  // The readers that feed the models keep their own 30-day windows, so the longer horizon doesn't
+  // shift what the models read: the wallet scores (WALLET_RISK_WINDOW_DAYS in walletRiskJob.ts,
+  // walletRiskTop10Max is a model input), the cohorts (COHORT_WINDOW_DAYS) and the KOL side-wallet
+  // windows (kolSideWalletsJob.ts, walletBundle.ts, up to "30d"). The tape job itself re-reads at
+  // most 10 days back (LOOKBACK_MS in tradeTapeJob.ts). 0 falls back to SNAPSHOT_RETENTION_DAYS.
+  TWA_RETENTION_DAYS: z.coerce.number().nonnegative().default(90),
   // pipeline-watch tells the admins' private chats, and fails the strict health check, once the
   // database passes this size. A full disk stops every write at once (scans, alerts, outcomes,
   // the ledgers) and leaves no room to reclaim space in place; on 2026-10-16 the database was
