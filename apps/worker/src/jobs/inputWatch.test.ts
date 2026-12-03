@@ -83,6 +83,12 @@ describe("model input watch (logging review 2026-11-29)", () => {
     };
     const meta = inputWatchMeta(state);
     expect(meta).toEqual({ checkedAt: state.checkedAt, dead: "holderGrowthPct:30,jupHolderCount:84.5" });
+    const byKind = { checkedAt: state.checkedAt, dead: { "holderGrowthPct@hourly": 72.5 } };
+    expect(inputWatchMeta(byKind)).toEqual({
+      checkedAt: state.checkedAt,
+      dead: "holderGrowthPct@hourly:72.5",
+    });
+    expect(readInputWatchState(inputWatchMeta(byKind))).toEqual(byKind);
     expect(readInputWatchState(meta)).toEqual(state);
     expect(readInputWatchState(null)).toBeNull();
     expect(readInputWatchState({ dead: 3 })).toEqual({ checkedAt: null, dead: {} });
@@ -93,17 +99,64 @@ describe("model input watch (logging review 2026-11-29)", () => {
     const read = vi.fn(async (since: Date) =>
       // The recent window starts 6 h back; the reference a week and a day back.
       now - since.getTime() < 24 * 3_600_000
-        ? window(1_000, { jupHolderCount: [10] })
-        : window(4_000, { jupHolderCount: [3_400] }),
+        ? { hourly: window(1_000, { jupHolderCount: [10] }) }
+        : { hourly: window(4_000, { jupHolderCount: [3_400] }) },
     );
     const first = await checkInputs(null, now, { read });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(first.problems.map((p) => p.key)).toEqual(["input:jupHolderCount"]);
+    expect(first.problems.map((p) => p.key)).toEqual(["input:jupHolderCount@hourly"]);
+    expect(first.problems[0]!.text).toBe(
+      "jupHolderCount went dead: 1% of the last 6 h's rows against 85% a week ago (hourly rows)",
+    );
     const between = await checkInputs(first.state, now + INPUT_WATCH_EVERY_MS - 60_000, { read });
     expect(read).toHaveBeenCalledTimes(2);
-    expect(between.problems.map((p) => p.key)).toEqual(["input:jupHolderCount"]);
+    expect(between.problems.map((p) => p.key)).toEqual(["input:jupHolderCount@hourly"]);
+    expect(between.problems[0]!.text).toBe("jupHolderCount went dead on hourly rows (from 85% of them)");
     await checkInputs(first.state, now + INPUT_WATCH_EVERY_MS, { read });
     expect(read).toHaveBeenCalledTimes(4);
+  });
+
+  // 2026-11-29 to 12-03: holderGrowthPct sits on about 65% of hourly rows and 10% of decision
+  // rows. Read as one population it was told dead in the RugCheck gap against a week-old window
+  // that held hourly rows only (the Helius outage, 78.9%), and its usual 35-42% of all rows could
+  // never reach the 55% it then needed to recover.
+  it("judges each kind of row apart, so a change in the mix of rows neither kills nor keeps an input dead", async () => {
+    const now = Date.UTC(2026, 11, 3, 19);
+    const isRecent = (since: Date) => now - since.getTime() < 24 * 3_600_000;
+    // A week ago only hourly rows were banked; now decision and match rows are back beside them.
+    const mixShift = async (since: Date) =>
+      isRecent(since)
+        ? {
+            hourly: window(750, { holderGrowthPct: [465] }),
+            decision: window(260, { holderGrowthPct: [26] }),
+            match: window(500, { holderGrowthPct: [35] }),
+          }
+        : { hourly: window(4_000, { holderGrowthPct: [3_156] }) };
+    // All rows together: 35% against 78.9%, which reads as dead. Kind by kind: 62% against 78.9%.
+    expect((await checkInputs(null, now, { read: mixShift })).problems).toEqual([]);
+
+    // The notice the old measure left standing is dropped, and nothing replaces it.
+    const stuck = { checkedAt: "2026-12-03T17:00:00.000Z", dead: { holderGrowthPct: 78.9 } };
+    const cleared = await checkInputs(stuck, now, { read: mixShift });
+    expect(cleared.state.dead).toEqual({});
+    expect(cleared.problems).toEqual([]);
+
+    // A real break in one kind of row is still told, and stays told for that kind alone.
+    const broken = async (since: Date) =>
+      isRecent(since)
+        ? {
+            hourly: window(750, { holderGrowthPct: [30] }),
+            decision: window(260, { holderGrowthPct: [26] }),
+          }
+        : {
+            hourly: window(4_000, { holderGrowthPct: [2_600] }),
+            decision: window(1_100, { holderGrowthPct: [110] }),
+          };
+    const told = await checkInputs(null, now, { read: broken });
+    expect(told.state.dead).toEqual({ "holderGrowthPct@hourly": 65 });
+    expect(told.problems.map((p) => p.key)).toEqual(["input:holderGrowthPct@hourly"]);
+    const later = await checkInputs(told.state, now + INPUT_WATCH_EVERY_MS, { read: mixShift });
+    expect(later.state.dead).toEqual({});
   });
 });
 
@@ -147,10 +200,14 @@ describe.skipIf(!dbAvailable)("model input watch against the database", () => {
       ],
     });
     const { state, problems } = await checkInputs(null, NOW);
-    expect(problems.map((p) => p.key)).toEqual(["input:jupHolderCount"]);
+    // "event" rows are decision rows; the hourly and match kinds have no rows here and judge nothing.
+    expect(problems.map((p) => p.key)).toEqual(["input:jupHolderCount@decision"]);
     expect(problems[0]!.text).toBe(
-      "jupHolderCount went dead: 0% of the last 6 h's rows against 100% a week ago",
+      "jupHolderCount went dead: 0% of the last 6 h's rows against 100% a week ago (decision rows)",
     );
-    expect(state).toEqual({ checkedAt: new Date(NOW).toISOString(), dead: { jupHolderCount: 100 } });
+    expect(state).toEqual({
+      checkedAt: new Date(NOW).toISOString(),
+      dead: { "jupHolderCount@decision": 100 },
+    });
   });
 });

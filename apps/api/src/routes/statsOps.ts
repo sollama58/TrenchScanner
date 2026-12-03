@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest, RouteOptions } from "fastify";
 import { z } from "zod";
-import { prisma, redactUrl, type Env } from "@trenchscanner/core";
+import { prisma, readProcessHeartbeats, redactUrl, type Env } from "@trenchscanner/core";
 import type { RouteTimings } from "../routeTimings.js";
 import type { OnDemandLiveRefresher } from "../liveRefresh.js";
 import type { ReportCaches } from "./curated.js";
@@ -13,6 +13,15 @@ import { registerAdminEnvRoutes } from "./adminEnv.js";
 import { registerAdminJobRunRoutes } from "./adminJobRuns.js";
 import { registerAdminRetrainRoutes } from "./adminRetrain.js";
 import { registerFdsaRoutes } from "./fdsa.js";
+import {
+  accessReport,
+  buildDiagnostics,
+  buildFreshnessReport,
+  buildQueueReport,
+  buildSpendReport,
+  OPS_TOKEN_LIMIT_PER_MIN,
+  TokenRateLimit,
+} from "./statsDiagnostics.js";
 
 /**
  * /stats/ops: the Admin tab's operational reads for scripts and cloud sessions (user ask
@@ -36,6 +45,13 @@ import { registerFdsaRoutes } from "./fdsa.js";
 export const OPS_READS: readonly string[] = [
   // Ours (below): the endpoint list, recent errors everywhere, and the trainer's runs.
   "/",
+  // statsDiagnostics.ts (2026-12-03): the one-call summary and its sections.
+  "/diagnostics",
+  "/processes",
+  "/freshness",
+  "/spend",
+  "/queues",
+  "/access",
   "/errors",
   "/trainer",
   "/job-runs",
@@ -150,6 +166,8 @@ export function scrubSecrets(text: string): string {
       )
   );
 }
+
+const accessSchema = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
 
 const hoursSchema = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) });
 
@@ -356,6 +374,8 @@ export async function registerStatsOpsRoutes(
   // The operator's token only: a partner's (statsAccess.ts) is refused here like a wrong one.
   const auth = statsAuth(opts.env);
   const enabled = auth.operatorEnabled;
+  // Per token, across every address (statsDiagnostics.ts); the per-address limit applies as well.
+  const tokenLimit = new TokenRateLimit(OPS_TOKEN_LIMIT_PER_MIN);
 
   // Registration-time half of the read-only rule: a route that isn't an allowed read never gets
   // its own handler or hooks here, only a 404.
@@ -375,8 +395,14 @@ export async function registerStatsOpsRoutes(
     if (auth.identify(request.headers.authorization)?.kind !== "operator") {
       return reply.code(401).send({ error: "unauthorized" });
     }
+    request.statsCaller = { kind: "operator" };
     if (!isOpsRead(request.method, request.routeOptions.url ?? request.url.split("?")[0] ?? "")) {
       return reply.code(404).send({ error: "not_found" });
+    }
+    const wait = tokenLimit.take();
+    if (wait !== null) {
+      reply.header("retry-after", String(wait));
+      return reply.code(429).send({ error: "rate_limited", retryAfterSeconds: wait });
     }
     reply.header("cache-control", "no-store");
   });
@@ -387,7 +413,7 @@ export async function registerStatsOpsRoutes(
 
   /** What is here: every read, so a session can find the one it needs. */
   app.get("/", async () => ({
-    note: "Read-only operational reports (the dashboard Admin tab's reads). Bearer STATS_API_TOKEN.",
+    note: "Read-only operational reports (the dashboard Admin tab's reads). Bearer STATS_API_TOKEN. Start at /stats/ops/diagnostics.",
     reads: OPS_READS.filter((p) => p !== "/").map((p) => `${OPS_PREFIX}${p}`),
     alsoUnderStats: [
       "/stats/hit-rates",
@@ -403,6 +429,22 @@ export async function registerStatsOpsRoutes(
       "/stats/candles",
     ],
   }));
+
+  /** Everything at a glance: processes, jobs, failures, spend, freshness, queues. */
+  app.get("/diagnostics", async () => buildDiagnostics(opts.env));
+  /** Each process's memory and event-loop stalls (core's processHeartbeat.ts), stale rows included. */
+  app.get("/processes", async () => ({ processes: await readProcessHeartbeats() }));
+  app.get("/freshness", async () => buildFreshnessReport());
+  app.get("/spend", async () => buildSpendReport(opts.env));
+  app.get("/queues", async () => buildQueueReport());
+  /** Who called /stats on this API instance, newest first (the caller kind and a hashed address). */
+  app.get("/access", async (request, reply) => {
+    const parsed = accessSchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return accessReport(parsed.data.limit);
+  });
 
   app.get("/errors", async (request, reply) => {
     const parsed = hoursSchema.safeParse(request.query);

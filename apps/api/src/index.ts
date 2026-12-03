@@ -6,6 +6,7 @@ import {
   installApiUsageMeter,
   nameApiHost,
   startEventLoopWatch,
+  startProcessHeartbeat,
 } from "@trenchscanner/core";
 import { buildServer } from "./server.js";
 import { pauseRemovedPartnerWebhooks } from "./routes/statsWebhook.js";
@@ -32,6 +33,8 @@ async function main() {
   const stopApiUsageMeter = installApiUsageMeter({ processName: "api" });
   // A held event loop (every request waiting on one synchronous step) is logged with its length.
   startEventLoopWatch();
+  // Its memory and stalls, every minute, for GET /stats/ops/processes (core's processHeartbeat.ts).
+  startProcessHeartbeat({ name: "api", role: "api" });
 
   // The server wallet's secret belongs on the trader only: the api must never be able to spend.
   if (env.TRADING_SERVER_WALLET_SECRET_KEY) {
