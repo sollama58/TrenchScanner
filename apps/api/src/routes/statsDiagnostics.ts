@@ -308,42 +308,117 @@ export async function buildQueueReport() {
 }
 
 /**
+ * One job's line in the summary's `problems`, or null for a healthy job. A run that was lost with
+ * its process (a deploy or a kill: its lock is free) is named as that. /health reports it as hung
+ * so that a strict probe still fails on it, but it calls for nothing: the job runs again at its
+ * next slot. On 2026-12-03 four deploys in twelve minutes took a wallet-cohorts run with them and
+ * the first read of this summary sent a session after a hang that was not one.
+ */
+export function jobProblem(j: {
+  job: string;
+  hung: boolean;
+  orphaned: boolean;
+  stale: boolean;
+  failing: boolean;
+}): string | null {
+  if (j.orphaned) return `job ${j.job} lost its last run with its process (it runs again at its next slot)`;
+  if (j.hung) return `job ${j.job} is hung`;
+  if (j.stale) return `job ${j.job} is stale`;
+  if (j.failing) return `job ${j.job} is failing`;
+  return null;
+}
+
+/** The window FDSA's decides and revisions are judged over, and the fewest failures that count. */
+export const FDSA_FAIL_WINDOW_MS = 6 * HOUR_MS;
+export const FDSA_FAIL_MIN = 3;
+
+/**
+ * FDSA's line in `problems`: FDSA_FAIL_MIN or more of a stage's calls in the window failed, and
+ * they are at least half of them - pipeline-watch's own rule for its Telegram notice
+ * (findFdsaProblems in the worker). From 2026-12-01 02:41 to 12-03 17:03 UTC every decide failed
+ * on an invalid Anthropic key (52 shortlisted coins undecided), and this summary read `ok` on
+ * everything AI: it counted the reviewer's errors only, and the reviewer is switched off.
+ */
+export function fdsaProblem(
+  stage: string,
+  total: number,
+  failed: number,
+  lastError: string | null,
+): string | null {
+  if (failed < FDSA_FAIL_MIN || failed * 2 < total) return null;
+  const hours = Math.round(FDSA_FAIL_WINDOW_MS / HOUR_MS);
+  const flat = (lastError ?? "").replace(/\s+/g, " ").trim().slice(0, 90);
+  return `FDSA ${stage} is failing: ${failed} of ${total} calls in the last ${hours} h${flat ? ` (${flat})` : ""}`;
+}
+
+/**
  * Everything at a glance, in one call: the processes' memory, the jobs (stale, hung, failing),
  * failures in the last hour, spend, freshness and queues, with the reads to go deeper. Built for
  * a cloud session's first look; each section has its own route for the detail.
  */
 export async function buildDiagnostics(env: Env, now = Date.now()) {
   const hourAgo = new Date(now - HOUR_MS);
-  const [processes, heartbeats, heldLocks, freshness, spend, queues, apiErrors, aiErrors, champion] =
-    await Promise.all([
-      readProcessHeartbeats(now),
-      prisma.systemHeartbeat.findMany({ where: { job: { not: HELIUS_CREDITS_OUT_ROW } } }),
-      heldJobLocks(),
-      buildFreshnessReport(now),
-      buildSpendReport(env, now),
-      buildQueueReport(),
-      prisma.$queryRaw<{ provider: string; errors: bigint; rateLimited: bigint }[]>`
+  const [
+    processes,
+    heartbeats,
+    heldLocks,
+    freshness,
+    spend,
+    queues,
+    apiErrors,
+    aiErrors,
+    champion,
+    fdsaCalls,
+  ] = await Promise.all([
+    readProcessHeartbeats(now),
+    prisma.systemHeartbeat.findMany({ where: { job: { not: HELIUS_CREDITS_OUT_ROW } } }),
+    heldJobLocks(),
+    buildFreshnessReport(now),
+    buildSpendReport(env, now),
+    buildQueueReport(),
+    prisma.$queryRaw<{ provider: string; errors: bigint; rateLimited: bigint }[]>`
         SELECT "provider", sum("errors") AS errors, sum("rateLimited") AS "rateLimited"
         FROM "ApiUsage" WHERE "bucket" >= ${hourAgo}
         GROUP BY 1 HAVING sum("errors") > 0 OR sum("rateLimited") > 0
         ORDER BY sum("errors") + sum("rateLimited") DESC LIMIT 15`,
-      prisma.aiReview.count({ where: { createdAt: { gte: hourAgo }, error: { not: null } } }),
-      prisma.curatorChampion.findFirst({
-        orderBy: { chosenAt: "desc" },
-        select: { name: true, chosenAt: true },
-      }),
-    ]);
+    prisma.aiReview.count({ where: { createdAt: { gte: hourAgo }, error: { not: null } } }),
+    prisma.curatorChampion.findFirst({
+      orderBy: { chosenAt: "desc" },
+      select: { name: true, chosenAt: true },
+    }),
+    // The desk's AI calls (the screen is the scanner's own model and cannot fail this way).
+    prisma.fdsaReview.findMany({
+      where: {
+        stage: { in: ["decide", "revise"] },
+        createdAt: { gte: new Date(now - FDSA_FAIL_WINDOW_MS) },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { stage: true, error: true, createdAt: true },
+    }),
+  ]);
   const jobs = heartbeats.map((h) => summarizeHeartbeat(h, now, { fullError: true, heldLocks }));
   const live = processes.filter((p) => !p.stale);
   const problems: string[] = [];
   for (const j of jobs) {
-    if (j.hung) problems.push(`job ${j.job} is hung`);
-    else if (j.stale) problems.push(`job ${j.job} is stale`);
-    else if (j.failing) problems.push(`job ${j.job} is failing`);
+    const problem = jobProblem(j);
+    if (problem !== null) problems.push(problem);
   }
   for (const s of freshness.stale) problems.push(`data ${s} is stale`);
   if (live.length === 0) problems.push("no process has written a heartbeat in the last 3 minutes");
   if (spend.anthropic.today.stopped) problems.push("AI daily budget is spent");
+  const fdsaFailed = (d: { error: string | null }) => d.error !== null && d.error !== "";
+  const fdsa = (["decide", "revise"] as const).map((stage) => {
+    const calls = fdsaCalls.filter((c) => c.stage === stage);
+    const failed = calls.filter(fdsaFailed);
+    return { stage, calls: calls.length, failed: failed.length, lastError: failed[0]?.error ?? null };
+  });
+  for (const f of fdsa) {
+    const problem = fdsaProblem(f.stage, f.calls, f.failed, f.lastError);
+    if (problem !== null) problems.push(problem);
+  }
+  // Today's AI spend per ledger: the reviewer's cap and FDSA's are separate (AiSpend.ledger).
+  const today = new Date(now).toISOString().slice(0, 10);
+  const aiToday = spend.anthropic.byDay.filter((d) => d.day === today);
   return {
     at: new Date(now),
     ok: problems.length === 0,
@@ -361,7 +436,9 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     worker: {
       jobs: jobs.length,
       stale: jobs.filter((j) => j.stale).map((j) => j.job),
-      hung: jobs.filter((j) => j.hung).map((j) => j.job),
+      // Past its limit and still holding its lock. A run lost with its process is under lostRuns.
+      hung: jobs.filter((j) => j.hung && !j.orphaned).map((j) => j.job),
+      lostRuns: jobs.filter((j) => j.orphaned).map((j) => j.job),
       failing: jobs.filter((j) => j.failing).map((j) => j.job),
       erroredLastRun: jobs
         .filter((j) => j.lastError !== null)
@@ -374,11 +451,21 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
         rateLimited: Number(r.rateLimited),
       })),
       aiReviewErrors: aiErrors,
+      fdsaErrors: fdsaCalls.filter((c) => c.createdAt >= hourAgo && fdsaFailed(c)).length,
     },
+    // FDSA's decides and plan revisions over FDSA_FAIL_WINDOW_MS, with the newest error.
+    fdsa: fdsa.map((f) => ({ ...f, windowHours: Math.round(FDSA_FAIL_WINDOW_MS / HOUR_MS) })),
     spend: {
       heliusCreditsLast24h: spend.helius.creditsLast24h,
       heliusProjected30d: spend.helius.projected30d,
-      anthropicTodayUsd: spend.anthropic.today.spentUsd,
+      // Every ledger together. It was the reviewer's ledger alone, which read 0 on a day FDSA spent.
+      anthropicTodayUsd: Math.round(aiToday.reduce((sum, d) => sum + d.costUsd, 0) * 10_000) / 10_000,
+      anthropicTodayByLedger: aiToday.map((d) => ({
+        ledger: d.ledger,
+        costUsd: d.costUsd,
+        capUsd: d.capUsd,
+      })),
+      // The reviewer's cap; each ledger's own cap is in anthropicTodayByLedger.
       anthropicCapUsd: spend.anthropic.today.capUsd,
       anthropicLast7dUsd: spend.anthropic.last7dUsd,
     },

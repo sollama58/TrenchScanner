@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv, prisma, processKey, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer, routesOf } from "../server.js";
-import { clearStatsAccessLog, TokenRateLimit } from "./statsDiagnostics.js";
+import { clearStatsAccessLog, fdsaProblem, jobProblem, TokenRateLimit } from "./statsDiagnostics.js";
 
 const TOKEN = "stats-diag-test-token-0123456789abcdef01234567";
 
@@ -18,6 +18,33 @@ describe("TokenRateLimit", () => {
     expect(limit.take(t + 3)).toBe(60);
     // The oldest falls out of the window.
     expect(limit.take(t + 60_001)).toBeNull();
+  });
+});
+
+describe("the summary's problem lines (program review 2026-12-03)", () => {
+  const job = { job: "wallet-cohorts", hung: false, orphaned: false, stale: false, failing: false };
+
+  it("names a run lost with its process as that, not as a hang", () => {
+    // /health marks an orphaned run hung as well; the summary must not send anyone after a hang.
+    expect(jobProblem({ ...job, hung: true, orphaned: true })).toBe(
+      "job wallet-cohorts lost its last run with its process (it runs again at its next slot)",
+    );
+    expect(jobProblem({ ...job, hung: true })).toBe("job wallet-cohorts is hung");
+    expect(jobProblem({ ...job, stale: true, failing: true })).toBe("job wallet-cohorts is stale");
+    expect(jobProblem({ ...job, failing: true })).toBe("job wallet-cohorts is failing");
+    expect(jobProblem(job)).toBeNull();
+  });
+
+  it("tells FDSA calls that are failing, on pipeline-watch's rule", () => {
+    // 2026-12-01 to 12-03: every decide failed on the key for 63 hours.
+    expect(fdsaProblem("decide", 9, 9, "invalid ANTHROPIC_API_KEY")).toBe(
+      "FDSA decide is failing: 9 of 9 calls in the last 6 h (invalid ANTHROPIC_API_KEY)",
+    );
+    expect(fdsaProblem("revise", 6, 3, null)).toBe("FDSA revise is failing: 3 of 6 calls in the last 6 h");
+    // Under half, or too few to call an outage.
+    expect(fdsaProblem("decide", 10, 4, "rate limited")).toBeNull();
+    expect(fdsaProblem("decide", 2, 2, "rate limited")).toBeNull();
+    expect(fdsaProblem("decide", 0, 0, null)).toBeNull();
   });
 });
 
@@ -89,6 +116,50 @@ describe.skipIf(!dbAvailable)("/stats/ops diagnostics", () => {
       }
     } finally {
       await prisma.processHeartbeat.delete({ where: { process: process_ } });
+    }
+  });
+
+  it("counts FDSA's failed calls and every ledger's spend", async () => {
+    const tag = `diag-fdsa-${Date.now()}`;
+    const token = await prisma.token.create({ data: { mintAddress: `${tag}-t`, symbol: "T" } });
+    const today = new Date().toISOString().slice(0, 10);
+    const source = `${tag}-decide`;
+    await prisma.fdsaReview.createMany({
+      data: Array.from({ length: 4 }, () => ({
+        tokenId: token.id,
+        stage: "decide",
+        model: "test-model",
+        effort: "high",
+        promptVersion: "test",
+        error: "invalid ANTHROPIC_API_KEY",
+        latencyMs: 120,
+        alertAt: new Date(),
+        anchorPriceUsd: 0.00001,
+        anchorMcapUsd: 10_000,
+      })),
+    });
+    await prisma.aiSpend.create({
+      data: { day: today, source, ledger: "fdsa", costUsd: 1.25, calls: 4, capUsd: 20 },
+    });
+    try {
+      const body = (await get("/stats/ops/diagnostics")).json() as {
+        failuresLastHour: { fdsaErrors: number };
+        fdsa: { stage: string; calls: number; failed: number; lastError: string | null }[];
+        spend: { anthropicTodayUsd: number; anthropicTodayByLedger: { ledger: string; costUsd: number }[] };
+        worker: { hung: string[]; lostRuns: string[] };
+      };
+      expect(body.failuresLastHour.fdsaErrors).toBeGreaterThanOrEqual(4);
+      const decide = body.fdsa.find((f) => f.stage === "decide");
+      expect(decide?.failed).toBeGreaterThanOrEqual(4);
+      expect(decide?.lastError).toBe("invalid ANTHROPIC_API_KEY");
+      expect(body.spend.anthropicTodayUsd).toBeGreaterThanOrEqual(1.25);
+      expect(
+        body.spend.anthropicTodayByLedger.find((l) => l.ledger === "fdsa")?.costUsd,
+      ).toBeGreaterThanOrEqual(1.25);
+      expect(Array.isArray(body.worker.lostRuns)).toBe(true);
+    } finally {
+      await prisma.aiSpend.delete({ where: { day_source: { day: today, source } } });
+      await prisma.token.delete({ where: { id: token.id } });
     }
   });
 
