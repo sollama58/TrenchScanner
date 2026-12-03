@@ -10,7 +10,10 @@ export const LOOP_STALL_LOG_MS = 3_000;
 /** A single garbage collection this long is logged on its own, so a stall can be told apart from GC. */
 const GC_PAUSE_LOG_MS = 1_000;
 
-/** What the process holds, in MB, so a stall line says whether memory was the pressure. */
+/**
+ * What the process holds, in MB, so a stall line says whether memory was the pressure. The
+ * scanner's cycle record carries it too, so a climb shows in the job runs before the host's limit.
+ */
 export function memoryMb(): Record<string, number> {
   const m = process.memoryUsage();
   const mb = (n: number) => Math.round(n / 1_048_576);

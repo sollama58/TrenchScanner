@@ -12,6 +12,8 @@ import {
   liveWalletScoreOf,
   liveWalletScoreOn,
   liveWindowFlowOf,
+  livePageCount,
+  MAX_ENTRIES,
   readLiveTape,
   resetLiveTape,
   STREAM_COVERAGE_MS,
@@ -72,6 +74,32 @@ describe("live tape", () => {
     // Not due again yet: no call.
     await readLiveTape([MINT], helius, { maxPages: 2, refreshMs: 60_000, nowMs: 30_000 });
     expect(helius.getMintTransactionsPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("holds at most MAX_ENTRIES pages, and none not refreshed for an hour", async () => {
+    // 2026-12-03: pages off the stream and the logs never checked the cap and none aged out, so
+    // every coin ever queued kept its page and the scanner went over its memory limit.
+    const helius = { ...fakeHelius(), gtfaUsable: false };
+    const page: StreamTapePage = {
+      trades: [{ wallet: RISKY, side: "buy", sol: 1, tokens: 1, atMs: 500, tx: "s-1" }],
+      sinceMs: 0,
+      complete: true,
+      bonding: true,
+    };
+    const mints = Array.from({ length: MAX_ENTRIES + 100 }, (_, i) => `mint-${i}`);
+    const opts = { maxPages: 2, refreshMs: 60_000, streamed: () => page };
+    await readLiveTape(mints, helius, { ...opts, nowMs: 1000 });
+    expect(livePageCount()).toBe(MAX_ENTRIES);
+    // The newest kept, the first queued gone.
+    expect(livePageOf(mints.at(-1)!, 1000)).toBeDefined();
+    expect(livePageOf(mints[0]!, 1000)).toBeUndefined();
+
+    // Half an hour on, one coin still queued: the rest stay (a re-read when they come back).
+    await readLiveTape(["mint-2099"], helius, { ...opts, nowMs: 1000 + 30 * 60_000 });
+    expect(livePageCount()).toBe(MAX_ENTRIES);
+    // Past an hour without a refresh they go; the coin refreshed half an hour ago stays.
+    await readLiveTape(["fresh"], helius, { ...opts, nowMs: 1000 + 61 * 60_000 });
+    expect(livePageCount()).toBe(2);
   });
 
   it("takes a bonding coin's page off the trade stream, every cycle, and pays Helius only past graduation", async () => {
