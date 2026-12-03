@@ -676,10 +676,13 @@ export const LAUNCH_METADATA_GATEWAYS = [
 /**
  * Hosts that launch tools write a coin's metadata JSON to, read directly. From the URIs of 200
  * coins that reached a decision on 2026-10-25: after IPFS (80), metadata.j7tracker.io (52),
- * meta.uxento.io (20), md.sdfgsdfsdf.uk (19), m.rapidlaunch.io (10), then a few each.
+ * meta.uxento.io (20), md.sdfgsdfsdf.uk (19), m.rapidlaunch.io (10), then a few each. A sample of
+ * 28 streamed launches on 2026-12-03 added j7m.io, j7tracker's newer host (2 of 28; IPFS 16,
+ * meta.uxento.io 6). meta.sdfgsdfsdf.uk (2) was left out: it answered 404 for both.
  */
 export const LAUNCH_METADATA_HOSTS: ReadonlySet<string> = new Set([
   "metadata.j7tracker.io",
+  "j7m.io",
   "meta.uxento.io",
   "md.sdfgsdfsdf.uk",
   "m.rapidlaunch.io",
