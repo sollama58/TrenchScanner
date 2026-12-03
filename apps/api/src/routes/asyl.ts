@@ -270,6 +270,10 @@ export function pastHoldersNote(r: PastHoldersRead): string {
   return `${r.total} wallet${r.total === 1 ? "" : "s"} put ${min} or more into it, sold out or still holding${drawn}. ${upTo}.${partial}`;
 }
 
+/** What every /asyl call answers while Asyl is switched off (ASYL_ENABLED). */
+export const ASYL_DISABLED_CODE = "asyl-disabled";
+export const ASYL_DISABLED_MESSAGE = "Asyl has been temporarily disabled.";
+
 export async function registerAsylRoutes(
   app: FastifyInstance,
   opts: {
@@ -280,6 +284,29 @@ export async function registerAsylRoutes(
   },
 ) {
   const { env } = opts;
+
+  // Whether Asyl is on, for the site's "temporarily disabled" notice. Public: it reads no data.
+  app.get("/status", { config: { rateLimit: SHARED_LIMIT } }, async (_request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return { enabled: env.ASYL_ENABLED };
+  });
+
+  // Asyl switched off (ASYL_ENABLED, user decision 2026-12-03, Helius over its daily limit): none of
+  // the routes below is mounted, so no request can reach a handler that reads Helius or
+  // SolanaTracker. Every other /asyl call answers 503. OPTIONS is left to CORS preflight.
+  if (!env.ASYL_ENABLED) {
+    app.route({
+      method: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      url: "/*",
+      config: { rateLimit: SHARED_LIMIT },
+      handler: async (_request, reply) => {
+        reply.header("Cache-Control", "no-store");
+        return reply.code(503).send({ error: ASYL_DISABLED_MESSAGE, code: ASYL_DISABLED_CODE });
+      },
+    });
+    return;
+  }
+
   const tracker = env.SOLANA_TRACKER_API_KEY ? new SolanaTrackerClient(env.SOLANA_TRACKER_API_KEY) : null;
   const admins = adminWalletSet(env);
 

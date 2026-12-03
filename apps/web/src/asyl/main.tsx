@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { startVersionWatch } from "../version";
 import { AsylApp } from "./AsylApp";
+import { AsylGate } from "./AsylGate";
 import { SharedView } from "./SharedView";
 import { parseRoute } from "./route";
 import { paintWalls } from "./scrawl";
@@ -18,5 +19,7 @@ startVersionWatch();
 const route = parseRoute(location.pathname);
 
 createRoot(document.getElementById("root")!).render(
-  <StrictMode>{route.kind === "shared" ? <SharedView slug={route.slug} /> : <AsylApp />}</StrictMode>,
+  <StrictMode>
+    <AsylGate>{route.kind === "shared" ? <SharedView slug={route.slug} /> : <AsylApp />}</AsylGate>
+  </StrictMode>,
 );

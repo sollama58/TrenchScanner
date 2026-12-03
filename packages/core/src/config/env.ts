@@ -1623,6 +1623,15 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  // Asyl on or off (user decision 2026-12-03: switched off while Helius spend was over its 50k
+  // daily limit). "false", the default, mounts none of Asyl's routes: every /asyl call but
+  // /asyl/status answers 503 "asyl-disabled", so nothing there can reach Helius or SolanaTracker,
+  // and the Asyl site shows a "temporarily disabled" notice. Asyl has no background job. Set
+  // "true" on trenchscanner-api to turn it back on.
+  ASYL_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   // Asyl (asyl.trenchscanner.app, user decision 2026-10-24): the Helius credits a Pro user's
   // chain reads there may take in a UTC day, and all users' together. Stored-data maps cost none
   // and are open to every signed-in user. 0 turns Asyl's chain reads off.
