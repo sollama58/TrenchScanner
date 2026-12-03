@@ -67,6 +67,7 @@ describe("fillLaunchDetails", () => {
       fromMetadata: 1,
       fromDas: 0,
       missing: 1,
+      noLink: 1,
       dropped: 0,
       deferred: 0,
     });
@@ -108,6 +109,41 @@ describe("fillLaunchDetails", () => {
     await fillLaunchDetails([launch("x")], { coinDetails }, save);
     await fillLaunchDetails([launch("x"), launch("y")], { coinDetails }, save);
     expect(coinDetails.mock.calls.map((c) => c[0])).toEqual(["x", "y"]);
+  });
+
+  it("reads a mint again when a copy with the metadata link follows one without (Jupiter's, then the stream's)", async () => {
+    const coinDetails = vi.fn(async () =>
+      Promise.reject(new HttpError(403, "https://frontend-api-v3.pump.fun/coins-v3/j")),
+    );
+    const fetchMetadata = vi.fn(async (mint: string) => coin(mint, { description: "from ipfs" }));
+    const save = vi.fn(async () => {});
+    // Jupiter's newest coin: no link, nothing answers.
+    await fillLaunchDetails([launch("j")], { coinDetails }, save, fetchMetadata);
+    expect(takeLaunchDetailStats()).toMatchObject({ asked: 1, missing: 1, noLink: 1 });
+    // Jupiter shows it again: not asked again.
+    await fillLaunchDetails([launch("j")], { coinDetails }, save, fetchMetadata);
+    expect(coinDetails).toHaveBeenCalledTimes(1);
+    // The stream's copy carries the link: read.
+    const streamed = launch("j", { metadataUri: "https://ipfs.io/ipfs/j" });
+    await fillLaunchDetails([streamed], { coinDetails }, save, fetchMetadata);
+    expect(fetchMetadata.mock.calls.map((c) => c[0])).toEqual(["j"]);
+    expect(takeLaunchDetailStats()).toMatchObject({ asked: 1, fromMetadata: 1, missing: 0 });
+    // Once read with the link, no copy is read again.
+    await fillLaunchDetails([streamed, launch("j")], { coinDetails }, save, fetchMetadata);
+    expect(fetchMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it("prefers a launch's copy with the metadata link within one batch", async () => {
+    const coinDetails = vi.fn(async () => null);
+    const fetchMetadata = vi.fn(async (mint: string) => coin(mint, { description: "from ipfs" }));
+    const save = vi.fn(async () => {});
+    await fillLaunchDetails(
+      [launch("k", { metadataUri: "https://ipfs.io/ipfs/k" }), launch("k")],
+      { coinDetails },
+      save,
+      fetchMetadata,
+    );
+    expect(fetchMetadata.mock.calls.map((c) => c[0])).toEqual(["k"]);
   });
 
   it("does nothing for no launches", async () => {

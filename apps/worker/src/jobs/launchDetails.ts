@@ -32,6 +32,12 @@ export interface LaunchDetailStats {
   fromDas: number;
   /** Neither answered. */
   missing: number;
+  /**
+   * Of `missing`, launches with no metadata link to read: Jupiter's newest coins carry none, and
+   * with Pump.fun refusing us nothing else answers them. The stream's copy of the launch, which
+   * carries the link, is still read when it comes (see `asked`).
+   */
+  noLink: number;
   /** Not looked up: too many already in flight. */
   dropped: number;
   /**
@@ -48,6 +54,7 @@ const emptyStats = (): LaunchDetailStats => ({
   fromMetadata: 0,
   fromDas: 0,
   missing: 0,
+  noLink: 0,
   dropped: 0,
   deferred: 0,
 });
@@ -79,8 +86,16 @@ export function setLaunchDetailsClock(clock: () => number): void {
   now = clock;
 }
 
-/** Each mint is read once: the stream repeats, and Jupiter's lists show a young coin minute after minute. */
-const asked = new Set<string>();
+/**
+ * Each mint is read once: the stream repeats, and Jupiter's lists show a young coin minute after
+ * minute. The value says whether that read had the launch's metadata link. A mint first asked
+ * without one (Jupiter's newest coins, which the launch poller reads every 15 s, usually reach
+ * here before the stream's copy of the same launch) is asked once more when a copy with a link
+ * comes: from 2026-12-02, with Pump.fun's list gone (404) and its single-coin read refusing us,
+ * Jupiter's copy took the mint first and the stream's link was never read - 60 of 64 launches a
+ * cycle missing their description and socials while their metadata JSON answered in a second.
+ */
+const asked = new Map<string, boolean>();
 const ASKED_MAX = 20_000;
 
 /** Test hook. */
@@ -124,8 +139,15 @@ export async function fillLaunchDetails(
   viaRelay?: (mint: string) => Promise<DiscoveredCoin | null>,
 ): Promise<void> {
   const byMint = new Map<string, StreamEvent>();
-  for (const e of launches)
-    if (e.kind === "create" && !asked.has(e.mintAddress)) byMint.set(e.mintAddress, e);
+  for (const e of launches) {
+    if (e.kind !== "create") continue;
+    const before = asked.get(e.mintAddress);
+    // Read already, with a link or with none to offer now.
+    if (before === true || (before === false && !e.metadataUri)) continue;
+    // A copy with the link wins over one without, within the batch too.
+    if (!e.metadataUri && byMint.has(e.mintAddress)) continue;
+    byMint.set(e.mintAddress, e);
+  }
   let todo = [...byMint.values()];
   if (todo.length === 0) return;
   if (now() < pausedUntil) {
@@ -145,7 +167,7 @@ export async function fillLaunchDetails(
   }
   if (todo.length === 0) return;
   if (asked.size + todo.length > ASKED_MAX) asked.clear();
-  for (const launch of todo) asked.add(launch.mintAddress);
+  for (const launch of todo) asked.set(launch.mintAddress, Boolean(launch.metadataUri));
   inFlight += todo.length;
   stats.asked += todo.length;
   const found: DiscoveredCoin[] = [];
@@ -160,6 +182,7 @@ export async function fillLaunchDetails(
         } else {
           stats.missing += 1;
           if (coin === null) noteMiss();
+          else if (!launch.metadataUri) stats.noLink += 1;
         }
       } finally {
         inFlight -= 1;
