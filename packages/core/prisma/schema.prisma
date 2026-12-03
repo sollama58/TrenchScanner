@@ -3757,7 +3757,8 @@ model DataOutage {
 
 /// Solana Tracker's roster of known KOL wallets, read once a day by the worker's kol-wallets job
 /// (apps/worker/src/jobs/kolWalletsJob.ts). The dashboard labels these wallets as KOLs. A wallet
-/// that drops off the roster is removed once it has gone unseen for a week.
+/// that drops off the roster is removed once it has gone unseen for a week, unless a high-confidence
+/// side label (KolPossibleSide.highConfidence) points at it.
 model KolWallet {
   wallet         String    @id
   name           String?
@@ -3862,7 +3863,8 @@ model KolPossibleSide {
   kolCoins   Int
   /// The span the match was read over: 24, 36 or 48 hours (the tier it met).
   hours      Int      @default(24)
-  /// The last hourly run the wallet met a tier. The label is kept 90 days past it (POSSIBLE_SIDE_HOLD_MS).
+  /// The last hourly run the wallet met a tier. The label is kept 90 days past it (POSSIBLE_SIDE_HOLD_MS)
+  /// unless highConfidence.
   computedAt DateTime
   /// The label rules it was earned under (core's POSSIBLE_SIDE_RULES_VERSION); 0 is before versions.
   /// A label from older rules is dropped on the next run rather than held.
@@ -3871,6 +3873,9 @@ model KolPossibleSide {
   /// 2026-10-16: core's TRANSFER_SIDE_OUTBOUND_TIERS and TRANSFER_SIDE_INBOUND_TIERS), in the tier's
   /// span; 0 when buying alongside earned it alone. A transfer-only label has pct, shared and kolCoins 0.
   transfers    Int @default(0)
+  /// Met core's isHighConfidenceSide in some run (user ask 2026-12-03): never dropped for age, and
+  /// it keeps its KOL on the roster (kolWalletsJob.ts). Sticky: a weaker later match never clears it.
+  highConfidence Boolean @default(false)
 
   @@id([wallet, kolWallet])
   @@index([kolWallet])

@@ -70,6 +70,8 @@ export interface SideRules {
   likelyBot?: { minKols: number; minPct: number; minShared: number; window: SideWindow; loyalPct?: number };
   tiers: { hours: number; minPct: number; minShared: number }[];
   holdDays: number;
+  /** Absent from API builds before 2026-12-03, which dropped every label for age. */
+  highConfidenceMinShared?: number;
 }
 
 /** The cutoffs as of 2026-10-17, for an API build that doesn't send them yet. */
@@ -526,7 +528,11 @@ function SideRulesCard({ rules, labels }: { rules: SideRules; labels: SideLabels
         </ul>
         <p className="faint small">
           Any one tier. Shown on the wallet and the bubble map for {rules.holdDays} days after it last
-          qualifies. A wallet the KOL funded is labeled KOL Funded Wallet whatever its trades.
+          qualifies
+          {rules.highConfidenceMinShared != null
+            ? `, and for good once it shares ${rules.highConfidenceMinShared}+ coins or a transfer tier ties it to the KOL`
+            : ""}
+          . A wallet the KOL funded is labeled KOL Funded Wallet whatever its trades.
         </p>
       </div>
       <div className="side-rule">

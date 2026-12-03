@@ -17,7 +17,8 @@ const logger = createLogger("kol-wallets");
  *
  * The roster is paged 100 wallets a request. MAX_PAGES caps one run at a few hundred of the free
  * plan's 10,000 requests a month; the pause between pages keeps under its 3 a second. A wallet
- * that has gone unseen for STALE_AFTER_MS has dropped off the roster and is removed. A run that
+ * that has gone unseen for STALE_AFTER_MS has dropped off the roster and is removed, unless a
+ * high-confidence side label (KolPossibleSide.highConfidence) points at it. A run that
  * reads nothing removes nothing, so an outage never empties the table.
  *
  * The hand-named KOLs (KOL_OVERRIDES) are written on every run, roster read or not, with their
@@ -72,8 +73,18 @@ export async function runKolWalletsJob(
       });
     }),
   );
+  // A KOL a high-confidence side label points at stays (user ask 2026-12-03): dropping it would
+  // strip the KOL's name from that label and its KOL Funded Wallet ties with it.
+  const withStrongSides = await prisma.kolPossibleSide.findMany({
+    where: { highConfidence: true },
+    select: { kolWallet: true },
+    distinct: ["kolWallet"],
+  });
   const removed = await prisma.kolWallet.deleteMany({
-    where: { seenAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
+    where: {
+      seenAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) },
+      wallet: { notIn: withStrongSides.map((r) => r.kolWallet) },
+    },
   });
   const overrides = await applyKolOverrides(now);
   const knownSides = await applyKnownSides(now);
