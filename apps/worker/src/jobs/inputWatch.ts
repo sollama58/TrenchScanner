@@ -8,6 +8,14 @@ import { prisma, CANDIDATE_FEATURE_NAMES, TRADE_FLOW_FEATURES } from "@trenchsca
  * saying so until the daily check-in read the list by hand. Here each input's last few hours are
  * compared with the same inputs a week earlier: an input that is always dead is dead in both and
  * is never told, one that broke is told within the hour.
+ *
+ * Each kind of row is judged apart (INPUT_POPULATIONS, program review 2026-12-03). The first
+ * version read every row as one population, and an input's fill differs by the kind of row:
+ * holderGrowthPct is on about 65% of hourly rows and 10% of decision rows. It was told dead in the
+ * RugCheck gap of 11-29 against a reference from the Helius outage of 11-22, when nearly every row
+ * banked was an hourly one (78.9%). RugCheck came back on 11-30 and the input with it, to its usual
+ * 35-42% of all rows - under the 55% it needed to recover - so the notice stood for good and
+ * pipeline-watch had no clean run from then on. Within one kind of row the mix cannot move the fill.
  */
 
 /** How often the fills are read. One jsonb_each over the two windows' rows: kept off every minute. */
@@ -45,10 +53,34 @@ export interface InputWindow {
   fills: ReadonlyMap<string, InputFill>;
 }
 
+/**
+ * The kinds of row judged apart: the decision rows (event, entry, second and emission rows, too few
+ * each to judge alone), the hourly sample and the filter-match rows.
+ */
+export const INPUT_POPULATIONS = ["decision", "hourly", "match"] as const;
+export type InputPopulation = (typeof INPUT_POPULATIONS)[number];
+/** One window per kind of row; a kind with no rows in the span may be absent. */
+export type InputWindows = Readonly<Partial<Record<InputPopulation, InputWindow>>>;
+
+const EMPTY_WINDOW: InputWindow = { rows: 0, fills: new Map() };
+
 export interface InputWatchState {
   checkedAt: string | null;
-  /** The inputs told dead, with their reference fill (percent) when they died. */
+  /**
+   * The inputs told dead, as "input@population", with their reference fill (percent) when they
+   * died. A key with no population is from before the kinds were judged apart: dropped at the next
+   * read and judged afresh (see checkInputs).
+   */
   dead: Record<string, number>;
+}
+
+/** "holderGrowthPct@hourly" to its input and population; null for a key that carries no population. */
+function splitDeadKey(key: string): { feature: string; population: InputPopulation } | null {
+  const at = key.lastIndexOf("@");
+  if (at <= 0) return null;
+  const population = key.slice(at + 1);
+  if (!(INPUT_POPULATIONS as readonly string[]).includes(population)) return null;
+  return { feature: key.slice(0, at), population: population as InputPopulation };
 }
 
 export interface InputWatchProblem {
@@ -117,7 +149,7 @@ export function findDeadInputs(
   return { dead, texts };
 }
 
-/** The state as the heartbeat stores it: no arrays, so the dead inputs go as "name:pct,...". */
+/** The state as the heartbeat stores it: no arrays, so the dead inputs go as "name@population:pct,...". */
 export function inputWatchMeta(state: InputWatchState | null): Record<string, string | null> | null {
   if (state === null) return null;
   return {
@@ -141,38 +173,50 @@ export function readInputWatchState(m: Record<string, unknown> | null): InputWat
   return { checkedAt: typeof m.checkedAt === "string" ? m.checkedAt : null, dead };
 }
 
-/** Fills of every input on the rows banked in [since, until). */
-async function readWindow(since: Date, until: Date): Promise<InputWindow> {
-  const [count] = await prisma.$queryRaw<{ rows: bigint }[]>`
-    SELECT count(*) AS rows FROM "CandidateOutcome"
-    WHERE "anchorAt" >= ${since} AND "anchorAt" < ${until}`;
-  const fills = await prisma.$queryRaw<{ feature: string; present: bigint; zeros: bigint }[]>`
-    SELECT e.key AS feature,
+/** Fills of every input on the rows banked in [since, until), per kind of row (INPUT_POPULATIONS). */
+async function readWindows(since: Date, until: Date): Promise<InputWindows> {
+  const counts = await prisma.$queryRaw<{ population: string; rows: bigint }[]>`
+    SELECT CASE "sampleKind" WHEN 'hourly' THEN 'hourly' WHEN 'match' THEN 'match' ELSE 'decision' END AS population,
+           count(*) AS rows
+    FROM "CandidateOutcome"
+    WHERE "anchorAt" >= ${since} AND "anchorAt" < ${until}
+    GROUP BY 1`;
+  const fills = await prisma.$queryRaw<
+    { population: string; feature: string; present: bigint; zeros: bigint }[]
+  >`
+    SELECT CASE co."sampleKind" WHEN 'hourly' THEN 'hourly' WHEN 'match' THEN 'match' ELSE 'decision' END AS population,
+           e.key AS feature,
            count(*) FILTER (WHERE jsonb_typeof(e.value) = 'number') AS present,
            count(*) FILTER (WHERE jsonb_typeof(e.value) = 'number' AND (e.value #>> '{}')::float8 = 0) AS zeros
     FROM "CandidateOutcome" co
     CROSS JOIN LATERAL jsonb_each(co."features"::jsonb) e
     WHERE co."anchorAt" >= ${since} AND co."anchorAt" < ${until}
-    GROUP BY 1`;
-  return {
-    rows: Number(count?.rows ?? 0),
-    fills: new Map(
-      fills.map((f) => [
-        f.feature,
-        { feature: f.feature, present: Number(f.present), zeros: Number(f.zeros) },
-      ]),
-    ),
-  };
+    GROUP BY 1, 2`;
+  const out: Partial<Record<InputPopulation, InputWindow>> = {};
+  for (const population of INPUT_POPULATIONS) {
+    out[population] = {
+      rows: Number(counts.find((c) => c.population === population)?.rows ?? 0),
+      fills: new Map(
+        fills
+          .filter((f) => f.population === population)
+          .map((f) => [
+            f.feature,
+            { feature: f.feature, present: Number(f.present), zeros: Number(f.zeros) },
+          ]),
+      ),
+    };
+  }
+  return out;
 }
 
 export interface InputWatchDeps {
-  read?: (since: Date, until: Date) => Promise<InputWindow>;
+  read?: (since: Date, until: Date) => Promise<InputWindows>;
 }
 
 /**
- * Reads the fills once INPUT_WATCH_EVERY_MS has passed since the last read, and judges them;
- * between reads the dead inputs stay as last judged, so their notice is neither repeated nor
- * cleared. A failed read keeps the last state.
+ * Reads the fills once INPUT_WATCH_EVERY_MS has passed since the last read, and judges them, each
+ * kind of row against the same kind a week before; between reads the dead inputs stay as last
+ * judged, so their notice is neither repeated nor cleared. A failed read keeps the last state.
  */
 export async function checkInputs(
   prev: InputWatchState | null,
@@ -182,17 +226,45 @@ export async function checkInputs(
   const state = prev ?? { checkedAt: null, dead: {} };
   const last = state.checkedAt === null ? null : Date.parse(state.checkedAt);
   const problemsFor = (dead: Record<string, number>, texts: Record<string, string>) =>
-    Object.keys(dead).map((feature) => ({
-      key: `input:${feature}`,
-      text: texts[feature] ?? `${feature} went dead (from ${dead[feature]}% of rows)`,
-    }));
+    Object.keys(dead).map((key) => {
+      const split = splitDeadKey(key);
+      return {
+        key: `input:${key}`,
+        text:
+          texts[key] ??
+          (split
+            ? `${split.feature} went dead on ${split.population} rows (from ${dead[key]}% of them)`
+            : `${key} went dead (from ${dead[key]}% of rows)`),
+      };
+    });
   if (last !== null && Number.isFinite(last) && now - last < INPUT_WATCH_EVERY_MS) {
     return { state, problems: problemsFor(state.dead, {}) };
   }
-  const read = deps.read ?? readWindow;
+  const read = deps.read ?? readWindows;
   const recent = await read(new Date(now - INPUT_RECENT_MS), new Date(now));
   const refUntil = now - INPUT_REFERENCE_AGO_MS;
   const reference = await read(new Date(refUntil - INPUT_REFERENCE_MS), new Date(refUntil));
-  const { dead, texts } = findDeadInputs(recent, reference, state.dead);
+  const dead: Record<string, number> = {};
+  const texts: Record<string, string> = {};
+  for (const population of INPUT_POPULATIONS) {
+    // What this kind of row had dead. A key with no population was judged on every row at once
+    // and is not carried over: its reference fill is not a fill of any one kind.
+    const previous: Record<string, number> = {};
+    for (const [key, was] of Object.entries(state.dead)) {
+      const split = splitDeadKey(key);
+      if (split?.population === population) previous[split.feature] = was;
+    }
+    const judged = findDeadInputs(
+      recent[population] ?? EMPTY_WINDOW,
+      reference[population] ?? EMPTY_WINDOW,
+      previous,
+    );
+    for (const [feature, was] of Object.entries(judged.dead)) {
+      const key = `${feature}@${population}`;
+      dead[key] = was;
+      const text = judged.texts[feature];
+      if (text !== undefined) texts[key] = `${text} (${population} rows)`;
+    }
+  }
   return { state: { checkedAt: new Date(now).toISOString(), dead }, problems: problemsFor(dead, texts) };
 }

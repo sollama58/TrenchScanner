@@ -3,6 +3,7 @@ import {
   installApiUsageMeter,
   startEventLoopWatch,
   eventLoopReport,
+  startProcessHeartbeat,
   nameApiHost,
   loadEnv,
   setWinTargetRule,
@@ -345,6 +346,8 @@ async function main() {
   const stopApiUsageMeter = installApiUsageMeter({ processName: `worker-${role}` });
   // A held event loop is logged with the jobs that were running (see startEventLoopWatch).
   const stopLoopWatch = startEventLoopWatch({ context: () => runningJobsNow() });
+  // Its memory and stalls, every minute, for GET /stats/ops/processes (core's processHeartbeat.ts).
+  const stopProcessHeartbeat = startProcessHeartbeat({ name: `worker-${role}`, role });
   // The server wallet's secret belongs on the trader only: a scanner or trainer holding it would
   // put a spendable key on a process that has no need for one.
   if (env.TRADING_SERVER_WALLET_SECRET_KEY && role !== "trader" && role !== "all") {
@@ -1596,6 +1599,7 @@ async function main() {
     await pricePathsWritten;
     await curveCandlesWritten;
     stopLoopWatch();
+    stopProcessHeartbeat();
     await stopApiUsageMeter();
     await prisma.$disconnect().catch(() => {});
     process.exit(code);

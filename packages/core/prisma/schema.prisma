@@ -22,6 +22,27 @@ model SystemHeartbeat {
   updatedAt     DateTime  @updatedAt
 }
 
+/// One row per running process ("api@<host>", "worker-scanner@<host>", ...), upserted every minute
+/// with its memory and event-loop stalls (core's processHeartbeat.ts; diagnostics API 2026-12-03).
+/// Read by GET /stats/ops/processes and /stats/ops/diagnostics. Rows not written for a day are
+/// pruned by the writers themselves.
+model ProcessHeartbeat {
+  process      String   @id
+  role         String
+  startedAt    DateTime
+  updatedAt    DateTime
+  rssMb        Int
+  heapUsedMb   Int
+  heapTotalMb  Int
+  externalMb   Int
+  /// The highest rss this process has reported since it started.
+  peakRssMb    Int
+  loopStalls   Int      @default(0)
+  worstStallMs Int?
+
+  @@index([updatedAt])
+}
+
 /// One finished run of a worker job that runs every ten minutes or less often (core's jobRuns.ts;
 /// logging review 2026-11-29): SystemHeartbeat keeps only a job's latest run, so a stage that
 /// failed two nights running, a count that fell to zero or a run that grows longer each day could
