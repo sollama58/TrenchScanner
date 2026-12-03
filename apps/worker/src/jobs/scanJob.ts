@@ -10,6 +10,7 @@ import {
   recordRunProgress,
   withApiStages,
   prisma,
+  memoryMb,
   Prisma,
   DEX_INFO_RECHECK_MS,
   createLogger,
@@ -1755,6 +1756,9 @@ async function scanCycle(
     // Ready coins held back from a decision, by what held them: this cycle's and since boot.
     decisionHolds: holds.cycle,
     decisionHoldsSinceBoot: holds.sinceBoot,
+    // The process's memory at the cycle's end: on 2026-12-03 the scanner kept going over its
+    // memory limit and nothing recorded what it held on the way up (liveTape.coins is the tape's).
+    memory: memoryMb(),
   };
 }
 

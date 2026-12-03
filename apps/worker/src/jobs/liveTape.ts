@@ -67,10 +67,53 @@ export const STREAM_COVERAGE_MS = 15 * 60_000;
 const MAX_PAGE_AGE_MS = 15 * 60_000;
 /** What Helius bills for one getTransactionsForAddress page. */
 export const PAGE_CREDITS = 10;
-const MAX_ENTRIES = 2_000;
+/** Most coins a page is kept for; the least recently refreshed go first past it (putPage). */
+export const MAX_ENTRIES = 2_000;
+/**
+ * A page not refreshed for this long is dropped (prunePages). It says nothing about now after
+ * MAX_PAGE_AGE_MS already; an hour keeps a coin that steps out of the queue for a few cycles on
+ * its old page (a re-read, not a first read, when it comes back) without holding every coin ever
+ * queued.
+ */
+const PAGE_KEEP_MS = 4 * MAX_PAGE_AGE_MS;
 
-/** A coin's newest page: its trades, and whether they are its whole history (no older page). */
+/**
+ * A coin's newest page: its trades, and whether they are its whole history (no older page).
+ * Insertion-ordered by refresh (putPage), so the oldest are first.
+ */
 const pages = new Map<string, { atMs: number; trades: TapeTrade[]; complete: boolean }>();
+
+/**
+ * Keeps `mint`'s page as its newest, and drops the least recently refreshed past MAX_ENTRIES.
+ *
+ * Why: on 2026-12-03 the scanner kept going over its memory limit. Only a page read from Helius
+ * checked MAX_ENTRIES, and dropped one coin when it did; the pages taken from the trade stream and
+ * the chain's logs (most of them since 2026-11-24, every cycle for every queued coin, up to
+ * MAX_EXTENDED_TRADES trades each) never did, and no page was ever dropped for age, so every coin
+ * the tape ever queued kept its page for the life of the process.
+ */
+function putPage(mint: string, page: { atMs: number; trades: TapeTrade[]; complete: boolean }): void {
+  pages.delete(mint);
+  pages.set(mint, page);
+  while (pages.size > MAX_ENTRIES) {
+    const oldest = pages.keys().next().value;
+    if (oldest === undefined) break;
+    pages.delete(oldest);
+  }
+}
+
+/** Drops the pages not refreshed within PAGE_KEEP_MS (the map is in refresh order). */
+function prunePages(nowMs: number): void {
+  for (const [mint, page] of pages) {
+    if (nowMs - page.atMs <= PAGE_KEEP_MS) break;
+    pages.delete(mint);
+  }
+}
+
+/** How many coins the tape holds a page for. Visible for tests. */
+export function livePageCount(): number {
+  return pages.size;
+}
 let pagesRead = 0;
 /**
  * The page budget the cycle and the fast scans share: a bucket holding at most a minute's pages,
@@ -292,6 +335,7 @@ export async function readLiveTape(
 ): Promise<void> {
   if (opts.maxPages <= 0) return;
   const now = opts.nowMs ?? Date.now();
+  prunePages(now);
   const logs = opts.logs !== undefined ? opts.logs : logsFeed;
   // The page budget, in credits a minute, is the feed's ceiling too (DS-2).
   logs?.follow(mints, now, opts.maxPages * PAGE_CREDITS);
@@ -304,8 +348,7 @@ export async function readLiveTape(
     // through a Helius stand-down too, as nothing is asked of Helius for it.
     const fromStream = opts.streamed?.(m);
     if (fromStream && streamPageUsable(fromStream, now)) {
-      pages.delete(m);
-      pages.set(m, { atMs: now, trades: fromStream.trades, complete: fromStream.complete });
+      putPage(m, { atMs: now, trades: fromStream.trades, complete: fromStream.complete });
       streamed += 1;
       continue;
     }
@@ -316,15 +359,14 @@ export async function readLiveTape(
     const coveredSince = logs?.coveredSince(m, now) ?? null;
     if (logs && coveredSince !== null) {
       if (page && coveredSince <= page.atMs) {
-        pages.delete(m);
-        pages.set(m, extendPage(page, logs.tradesSince(m, page.atMs - LOGS_OVERLAP_MS), now));
+        putPage(m, extendPage(page, logs.tradesSince(m, page.atMs - LOGS_OVERLAP_MS), now));
         fromLogs += 1;
         continue;
       }
       if (!page) {
         const trades = logs.tradesSince(m, coveredSince);
         if (trades.length >= STREAM_PAGE_TRADES || now - coveredSince >= STREAM_COVERAGE_MS) {
-          pages.set(m, { atMs: now, trades: [...trades].sort((a, b) => a.atMs - b.atMs), complete: false });
+          putPage(m, { atMs: now, trades: [...trades].sort((a, b) => a.atMs - b.atMs), complete: false });
           fromLogs += 1;
           continue;
         }
@@ -334,7 +376,7 @@ export async function readLiveTape(
     if (!page) missing.push(m);
     else if (now - page.atMs < opts.refreshMs) continue;
     else if (!opts.quietSince?.(m, page.atMs)) stale.push(m);
-    else pages.set(m, { ...page, atMs: now });
+    else putPage(m, { ...page, atMs: now });
   }
   // A coin with no page yet goes before a re-read: without one its decision has no winner or
   // flagged-wallet reading at all (and the Winners seat skips it), where a re-read only makes a
@@ -364,11 +406,7 @@ export async function readLiveTape(
         billed = true;
         pages.delete(mint);
         const { trades } = await tradesFromChainTransactionsPriced(mint, page.txs, opts.solPrices);
-        pages.set(mint, { atMs: now, trades, complete: page.paginationToken === null });
-        if (pages.size > MAX_ENTRIES) {
-          const oldest = pages.keys().next().value;
-          if (oldest !== undefined) pages.delete(oldest);
-        }
+        putPage(mint, { atMs: now, trades, complete: page.paginationToken === null });
       } catch (err) {
         pagesFailed += 1;
         if (!billed) giveBack(mint);
