@@ -70,6 +70,7 @@ import { registerStatsRoutes } from "./routes/stats.js";
 import { registerStatsModelRoutes } from "./routes/statsModels.js";
 import { registerStatsWebhookRoutes } from "./routes/statsWebhook.js";
 import { registerStatsOpsRoutes } from "./routes/statsOps.js";
+import { recordStatsAccess } from "./routes/statsDiagnostics.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerWatchlistRoutes } from "./routes/watchlist.js";
 import { registerModelAlertKeyRoutes } from "./routes/modelAlertKeys.js";
@@ -160,6 +161,20 @@ const REQUEST_TIMEOUT_MS = 120_000;
 /** How often the api re-reads the mint supplies that have passed their TTL, all in one batch. */
 const SUPPLY_REFRESH_EVERY_MS = 30_000;
 
+export interface RegisteredRoute {
+  methods: string[];
+  url: string;
+  websocket: boolean;
+}
+const registeredRoutes = new WeakMap<FastifyInstance, RegisteredRoute[]>();
+/**
+ * Every route a built server registered (statsAccess.allRoutes.test.ts walks them to prove the
+ * STATS_API_TOKEN opens no write anywhere).
+ */
+export function routesOf(app: FastifyInstance): readonly RegisteredRoute[] {
+  return registeredRoutes.get(app) ?? [];
+}
+
 export async function buildServer(env: Env): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: fastifyLogger(),
@@ -188,7 +203,14 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   // Outside calls a route makes (a live price, a burn check, chart candles) are counted under the
   // route in Admin > API usage - see withApiFeature in core's apiUsage.ts. Added before any route
   // is registered, so every plugin's routes inherit it.
+  const routes: RegisteredRoute[] = [];
+  registeredRoutes.set(app, routes);
   app.addHook("onRoute", (route) => {
+    routes.push({
+      methods: Array.isArray(route.method) ? [...route.method] : [route.method],
+      url: route.url,
+      websocket: Boolean((route as { websocket?: boolean }).websocket),
+    });
     // The websocket handler is (socket, request), not (request, reply). Wrapping it would hand
     // the socket to withApiFeature as if it were a request. @fastify/websocket reads route.handler.
     if ((route as { websocket?: boolean }).websocket) return;
@@ -213,6 +235,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
     const route = routeKey(request);
     // Streams and the Model Alert socket stay open for the life of the connection. Timing them
     // would record that whole life as one slow request.
+    // Every answered /stats request is logged with its caller (statsDiagnostics.ts).
+    if (request.url.startsWith("/stats/") || request.url === "/stats") recordStatsAccess(request, reply);
     if (route.endsWith("/stream") || route.endsWith("/v1/model-alerts")) return;
     const ms = reply.elapsedTime;
     timings.record(route, ms, reply.statusCode);
