@@ -225,8 +225,9 @@ export const STRICT_WORKER_JOBS: readonly HeartbeatJob[] = [
 export function strictWorkerFailures(jobs: { job: string; stale: boolean; failing?: boolean }[]): string[] {
   return STRICT_WORKER_JOBS.filter((job) => {
     const row = jobs.find((j) => j.job === job);
-    // pipeline-watch's failed runs are its reports (a trainer job failing, a filling disk), not
-    // the watcher failing; only its silence counts here.
+    // pipeline-watch's failed runs are its verdict that the alert path stalled (its other reports,
+    // a trainer job failing or a filling disk, no longer fail the run: 2026-12-04), not the watcher
+    // failing; only its silence counts here.
     return !row || row.stale || (row.failing === true && job !== "pipeline-watch");
   });
 }
