@@ -92,6 +92,7 @@ const EVICT_INTERVAL_MS = 60_000;
 /** Silence after which the connection is presumed dead - see checkIdle. */
 const IDLE_TIMEOUT_MS = 90_000;
 const IDLE_CHECK_INTERVAL_MS = 15_000;
+const HOUR_MS = 60 * 60_000;
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
@@ -211,6 +212,16 @@ export class PumpPortalStream {
   private connects = 0;
   private lastLaunchAt = 0;
   private lastTradeAt = 0;
+  /**
+   * Launches, trades and traded mints counted by clock hour, for health(): the volume a funded
+   * PumpPortal key would be billed for (0.01 SOL per 10,000 trade events) and a stored trade
+   * stream would hold (coin simulator research 2026-12, step 1). Production ran with trades
+   * refused, so nobody had measured it.
+   */
+  private hourStart = 0;
+  private hourCounts = { launches: 0, trades: 0 };
+  private hourMints = new Set<string>();
+  private lastHour: { launches: number; trades: number; tradeMints: number } | null = null;
 
   constructor(
     private readonly url: string,
@@ -266,7 +277,9 @@ export class PumpPortalStream {
    * reconnects, and new launches then arrive from the other sources without the stream's
    * first-seconds inputs or its Mayhem flag. Numbers only, so /health/worker can carry it.
    * `launchAgeSec` counts from start() until the first launch arrives; `tradeAgeSec` is absent
-   * until a trade has (a refused trade subscription never delivers one).
+   * until a trade has (a refused trade subscription never delivers one). `tracked` is the trade
+   * book's size; `launchesLastHour`, `tradesLastHour` and `tradeMintsLastHour` count the last full
+   * clock hour (absent until one has passed since start), the volume a funded key is billed for.
    */
   health(now: number = Date.now()): Record<string, number> {
     return {
@@ -275,7 +288,37 @@ export class PumpPortalStream {
       launchAgeSec: Math.max(0, Math.round((now - (this.lastLaunchAt || this.startedAt || now)) / 1000)),
       ...(this.lastTradeAt ? { tradeAgeSec: Math.max(0, Math.round((now - this.lastTradeAt) / 1000)) } : {}),
       tradesRefused: this.tradesRefused ? 1 : 0,
+      ...(this.book ? { tracked: this.book.size } : {}),
+      ...(this.rollHour(now)
+        ? {
+            launchesLastHour: this.lastHour!.launches,
+            tradesLastHour: this.lastHour!.trades,
+            tradeMintsLastHour: this.lastHour!.tradeMints,
+          }
+        : {}),
     };
+  }
+
+  /**
+   * Moves the counters on to the clock hour `now` is in; true once a full hour has been counted.
+   * An hour with no message at all counts as zeros, and the hour the worker started in is never
+   * reported (it was only partly watched).
+   */
+  private rollHour(now: number): boolean {
+    const hour = now - (now % HOUR_MS);
+    if (hour === this.hourStart) return this.lastHour !== null;
+    const startHour = this.startedAt - (this.startedAt % HOUR_MS);
+    if (this.hourStart !== 0 && this.hourStart > startHour) {
+      // A gap of a whole hour or more had no message at all: the last full hour counted nothing.
+      this.lastHour =
+        hour - this.hourStart === HOUR_MS
+          ? { ...this.hourCounts, tradeMints: this.hourMints.size }
+          : { launches: 0, trades: 0, tradeMints: 0 };
+    }
+    this.hourStart = hour;
+    this.hourCounts = { launches: 0, trades: 0 };
+    this.hourMints = new Set();
+    return this.lastHour !== null;
   }
 
   /** Opens the connection. A no-op (logged once) when the runtime has no WebSocket. */
@@ -365,6 +408,9 @@ export class PumpPortalStream {
       if (flow && "trade" in flow) {
         this.book.trade(flow.trade);
         this.lastTradeAt = at;
+        this.rollHour(at);
+        this.hourCounts.trades += 1;
+        this.hourMints.add(flow.trade.mint);
         this.tradesConfirmed = true;
         this.tradesRefused = false;
         return;
@@ -373,7 +419,11 @@ export class PumpPortalStream {
     }
     const event = parsePumpPortalMessage(raw, new Date(at));
     if (!event) return;
-    if (event.kind === "create") this.lastLaunchAt = at;
+    if (event.kind === "create") {
+      this.lastLaunchAt = at;
+      this.rollHour(at);
+      this.hourCounts.launches += 1;
+    }
     if (event.isMayhemMode !== undefined && !this.mayhemFlags.has(event.mintAddress)) {
       this.mayhemFlags.set(event.mintAddress, event.isMayhemMode);
       // Insertion order: the oldest launches go first.

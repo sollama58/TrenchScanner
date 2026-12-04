@@ -660,7 +660,8 @@ function lastRunSummary(meta: unknown): Record<string, unknown> | null {
     "pumpRelay",
     "launchPoller",
     // PumpPortal's stream as the cycle found it: connected (1 or 0), connects since boot, seconds
-    // since its last launch and trade, tradesRefused (program audit 2026-11-28, FD-5).
+    // since its last launch and trade, tradesRefused (program audit 2026-11-28, FD-5); the trade
+    // book's size and the last full hour's launches, trades and traded mints (2026-12-04).
     "pumpPortal",
     "curveCandles",
     "candleBackfill",
