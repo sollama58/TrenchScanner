@@ -4,9 +4,35 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv, prisma, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer } from "../server.js";
-import { isOpsRead, OPS_READS, scrubSecrets } from "./statsOps.js";
+import { isOpsRead, maskActorWallets, OPS_READS, scrubSecrets } from "./statsOps.js";
 
 const TOKEN = "stats-ops-test-token-0123456789abcdef01234567";
+
+describe("maskActorWallets", () => {
+  // A made-up address of the right shape: never a real wallet in a test.
+  const wallet = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+
+  it("shortens an admin's wallet in the fields that record who acted", () => {
+    const out = maskActorWallets(
+      JSON.stringify({ desk: { updatedBy: wallet, mode: "paper" }, last: { requestedBy: wallet } }),
+    );
+    expect(out).not.toContain(wallet);
+    expect(JSON.parse(out)).toEqual({
+      desk: { updatedBy: "9xQe…VFin", mode: "paper" },
+      last: { requestedBy: "9xQe…VFin" },
+    });
+  });
+
+  it("leaves coin mints, other fields and non-wallet actors alone", () => {
+    const text = JSON.stringify({
+      mint: wallet,
+      graduatedMint: wallet,
+      updatedBy: null,
+      requestedBy: "system",
+    });
+    expect(maskActorWallets(text)).toBe(text);
+  });
+});
 
 describe("scrubSecrets", () => {
   it("redacts keyed URLs, userinfo and bare keys", () => {

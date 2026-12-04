@@ -167,6 +167,24 @@ export function scrubSecrets(text: string): string {
   );
 }
 
+/** The fields an admin's sign-in wallet is recorded in: who last changed a desk, who asked for a run. */
+const ACTOR_FIELDS = "updatedBy|requestedBy|createdBy|changedBy|resolvedBy";
+const ACTOR_WALLET = new RegExp(
+  `"(${ACTOR_FIELDS})":"([1-9A-HJ-NP-Za-km-z]{4})[1-9A-HJ-NP-Za-km-z]{24,36}([1-9A-HJ-NP-Za-km-z]{4})"`,
+  "g",
+);
+
+/**
+ * Shortens an admin's wallet in a serialized answer to its first and last four characters. The
+ * reads that list users' wallets are left out of /stats/ops, but the desk's `updatedBy` and the
+ * queued requests' `requestedBy` still carried an admin's whole sign-in wallet to every holder of
+ * the token (live audit 2026-12-04: fdsa, curator/retrain, jobs/run-now). Who acted stays
+ * recognisable to the owner; the address is not handed on. Coin mints are untouched.
+ */
+export function maskActorWallets(text: string): string {
+  return text.replace(ACTOR_WALLET, '"$1":"$2…$3"');
+}
+
 const accessSchema = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
 
 const hoursSchema = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) });
@@ -408,7 +426,7 @@ export async function registerStatsOpsRoutes(
   });
 
   app.addHook("onSend", async (_request, _reply, payload) =>
-    typeof payload === "string" ? scrubSecrets(payload) : payload,
+    typeof payload === "string" ? maskActorWallets(scrubSecrets(payload)) : payload,
   );
 
   /** What is here: every read, so a session can find the one it needs. */

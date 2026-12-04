@@ -252,7 +252,13 @@ export async function rechooseChampion(input: {
   rules: ChampionRules;
   targets: PrecisionTargets;
   now?: Date;
-}): Promise<{ champion: ChampionRecord; changed: boolean; pick: ChampionPick }> {
+}): Promise<{
+  champion: ChampionRecord;
+  changed: boolean;
+  pick: ChampionPick;
+  /** The pick's record over the rule's window as read on this run; null for a pick with none. */
+  standing: { graded: number; wins: number; lowerBound: number | null } | null;
+}> {
   const now = input.now ?? new Date();
   const ids = input.roster.map((c) => c.id);
   // Ending the grade lag before now, so every call in the window has been graded.
@@ -293,8 +299,11 @@ export async function rechooseChampion(input: {
     : (ids[0] ?? RULES_CONTESTANT);
   const pick = pickChampion(standings, incumbent?.contestant ?? null, input.rules, fallback);
   const chosen = standings.find((s) => s.id === pick.id);
+  const standing = chosen
+    ? { graded: chosen.graded, wins: chosen.wins, lowerBound: chosen.lowerBound ?? null }
+    : null;
   if (incumbent && incumbent.contestant === pick.id) {
-    return { champion: incumbent, changed: false, pick };
+    return { champion: incumbent, changed: false, pick, standing };
   }
   const champion = await prisma.curatorChampion.create({
     data: {
@@ -311,5 +320,5 @@ export async function rechooseChampion(input: {
     },
     select: CHAMPION_SELECT,
   });
-  return { champion, changed: true, pick };
+  return { champion, changed: true, pick, standing };
 }
