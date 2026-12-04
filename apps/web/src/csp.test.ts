@@ -83,9 +83,9 @@ describe("dashboard Content-Security-Policy", () => {
     expect(scripts.sort()).toEqual(["'self'", "https://challenges.cloudflare.com"]);
   });
 
-  it("keeps the HolDEX frame allowance and the lockdown directives", () => {
+  it("lets only this site frame the dashboard, and keeps the lockdown directives", () => {
     const csp = webCsp();
-    expect(csp.get("frame-ancestors")).toEqual(["'self'", "https://holdex.live", "https://www.holdex.live"]);
+    expect(csp.get("frame-ancestors")).toEqual(["'self'"]);
     expect(csp.get("object-src")).toEqual(["'none'"]);
     expect(csp.get("base-uri")).toEqual(["'none'"]);
   });
