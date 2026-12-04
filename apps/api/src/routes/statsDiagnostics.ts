@@ -375,30 +375,31 @@ export function endpointWarning(e: {
   return `${e.provider} ${e.endpoint} failed ${e.errors} of ${e.calls} calls in the last hour${refused}`;
 }
 
-/** The decides the trade line ranks against, as the worker's fdsa/review.ts (TRADE_LINE_MIN_SAMPLE, a day). */
+/** The decides the trade line ranks against, as the worker's fdsa/review.ts (TRADE_LINE_MIN_SAMPLE, a week). */
 export const FDSA_TRADE_LINE_MIN_DECIDES = 20;
+export const FDSA_TRADE_LINE_WINDOW_MS = 7 * DAY_MS;
 export const FDSA_IDLE_AFTER_MS = 2 * DAY_MS;
 
 /**
  * FDSA's lines in `warnings`: a desk that is switched on and running but cannot trade, or has not.
- * Its trade line is ranked on the last day's usable decides and falls back to the fixed
- * FDSA_TRADE_MIN_P2X bar (50%) under 20 of them; Opus's odds run 9-36%, so under that bar nothing
- * trades. From 2026-12-01 02:41 UTC a bad key failed every decide for 2.5 days, the day's usable
- * decides fell to none, and after the key was replaced the desk made about 12 a day: it had not
- * traded for three days with every other reading green (live audit 2026-12-04).
+ * Its trade line is ranked on the last day's usable decides, or the newest 20 of the last week on
+ * a thin day, and falls back to the fixed FDSA_TRADE_MIN_P2X bar (50%) under 20 in the week;
+ * Opus's odds run 9-36%, so under that bar nothing trades. From 2026-12-01 02:41 UTC a bad key
+ * failed every decide for 2.5 days and the desk, then ranking on the day alone, did not trade for
+ * three days with every other reading green (live audit 2026-12-04).
  */
 export function fdsaIdleWarnings(d: {
   running: boolean;
   tradeTopPct: number;
-  usableDecides24h: number;
+  usableDecides7d: number;
   lastOpenedAt: Date | null;
   now: number;
 }): string[] {
   if (!d.running) return [];
   const out: string[] = [];
-  if (d.tradeTopPct > 0 && d.usableDecides24h < FDSA_TRADE_LINE_MIN_DECIDES) {
+  if (d.tradeTopPct > 0 && d.usableDecides7d < FDSA_TRADE_LINE_MIN_DECIDES) {
     out.push(
-      `FDSA's trade line is not ranked: ${d.usableDecides24h} usable decides in the last 24 h, ` +
+      `FDSA's trade line is not ranked: ${d.usableDecides7d} usable decides in the last 7 days, ` +
         `under the ${FDSA_TRADE_LINE_MIN_DECIDES} it ranks on, so it trades only above the fixed bar`,
     );
   }
@@ -470,7 +471,7 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     prisma.fdsaReview.count({
       where: {
         stage: "decide",
-        createdAt: { gt: new Date(now - DAY_MS) },
+        createdAt: { gt: new Date(now - FDSA_TRADE_LINE_WINDOW_MS) },
         probability2x: { not: null },
         error: null,
       },
@@ -515,7 +516,7 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     ...fdsaIdleWarnings({
       running: fdsaDesk?.running ?? false,
       tradeTopPct: env.FDSA_TRADE_TOP_PCT,
-      usableDecides24h: fdsaUsableDecides,
+      usableDecides7d: fdsaUsableDecides,
       lastOpenedAt: fdsaLastPosition?.openedAt ?? null,
       now,
     }),
