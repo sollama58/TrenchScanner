@@ -326,6 +326,62 @@ describe("PumpPortalStream health (audit 2026-11-28, FD-5)", () => {
     }
   }
 
+  it("counts the launches, trades and traded mints of the last full clock hour", async () => {
+    vi.useFakeTimers();
+    try {
+      // Started 10 minutes into an hour: that hour is only partly watched and never reported.
+      vi.setSystemTime(Date.UTC(2026, 11, 4, 17, 10));
+      const stream = new PumpPortalStream(
+        "wss://example.invalid",
+        HandSocket as unknown as new (url: string) => WebSocket,
+      );
+      stream.start();
+      const socket = HandSocket.last!;
+      socket.opened();
+      const OTHER = "So11111111111111111111111111111111111111112";
+      const buy = (mint: string) =>
+        socket.message({
+          mint,
+          txType: "buy",
+          traderPublicKey: MINT,
+          solAmount: 1,
+          tokenAmount: 10,
+          pool: "pump",
+        });
+      socket.message({ mint: MINT, txType: "create", traderPublicKey: MINT, pool: "pump" });
+      buy(MINT);
+      expect(stream.health()).toMatchObject({ tracked: 1 });
+      await vi.advanceTimersByTimeAsync(55 * 60_000); // 18:05
+      expect(stream.health()).not.toHaveProperty("tradesLastHour");
+
+      // 18:05 to 19:00, the first full hour: one launch, three trades on two mints.
+      socket.message({ mint: OTHER, txType: "create", traderPublicKey: MINT, pool: "pump" });
+      buy(MINT);
+      buy(MINT);
+      buy(OTHER);
+      expect(stream.health()).not.toHaveProperty("tradesLastHour");
+      await vi.advanceTimersByTimeAsync(60 * 60_000); // 19:05
+      expect(stream.health()).toMatchObject({
+        launchesLastHour: 1,
+        tradesLastHour: 3,
+        tradeMintsLastHour: 2,
+      });
+
+      // Two hours with nothing at all: the last full hour read zero.
+      await vi.advanceTimersByTimeAsync(120 * 60_000); // 21:05
+      expect(stream.health()).toMatchObject({
+        launchesLastHour: 0,
+        tradesLastHour: 0,
+        tradeMintsLastHour: 0,
+      });
+      // Only numbers: /health/worker drops anything else.
+      expect(Object.values(stream.health()).every((v) => typeof v === "number")).toBe(true);
+      stream.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("says how long since a launch, with no trade time on a stream that sends launches only", async () => {
     vi.useFakeTimers();
     try {
