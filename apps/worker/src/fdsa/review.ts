@@ -276,6 +276,8 @@ export async function screenLine(
 // ── The decide's trade line ───────────────────────────────────────────────
 
 const TRADE_LINE_MIN_SAMPLE = 20;
+/** How far back a thin day reaches for its newest TRADE_LINE_MIN_SAMPLE decides. */
+const TRADE_LINE_THIN_DAY_WINDOW_MS = 7 * SCREEN_LINE_WINDOW_MS;
 let tradeLineCache: { at: number; line: number; ranked: boolean } | null = null;
 
 /**
@@ -285,6 +287,14 @@ let tradeLineCache: { at: number; line: number; ranked: boolean } | null = null;
  * probability2x whose trades come nearest to that share of the last day's usable decides (ties at
  * the line go whichever way is nearer, as the screen's line; see screenLineFrom). Fixed at FDSA_TRADE_MIN_P2X when the share is 0, or
  * while fewer than 20 decides are on record. Read at most every 5 minutes.
+ *
+ * A day with fewer than 20 usable decides ranks on the newest 20 of the last week instead (owner
+ * decision 2026-12-04). The fixed bar was meant for a desk with no record yet, but it also caught
+ * a desk with a long one: from 2026-12-01 02:41 to 12-03 17:03 UTC a bad key failed every decide,
+ * the day's usable decides fell to none, and after the key was replaced the desk made about 12 a
+ * day - under 20, so the line stayed at 50% against odds of 9-24% and nothing traded for three
+ * days with no way back (live audit 2026-12-04). Only a desk with under 20 usable decides in a
+ * week is on the fixed bar now.
  */
 export async function tradeLine(
   env: Pick<Env, "FDSA_TRADE_MIN_P2X" | "FDSA_TRADE_TOP_PCT">,
@@ -306,7 +316,24 @@ export async function tradeLine(
     r.probability2x === null ? [] : [{ score: r.probability2x, n: r._count._all }],
   );
   const total = counts.reduce((s, c) => s + c.n, 0);
-  const ranked = total >= TRADE_LINE_MIN_SAMPLE ? screenLineFrom(counts, env.FDSA_TRADE_TOP_PCT) : null;
+  let sample: readonly { score: number; n: number }[] | null = total >= TRADE_LINE_MIN_SAMPLE ? counts : null;
+  if (sample === null) {
+    const newest = await prisma.fdsaReview.findMany({
+      where: {
+        stage: "decide",
+        createdAt: { gt: new Date(Date.now() - TRADE_LINE_THIN_DAY_WINDOW_MS), lte: new Date() },
+        probability2x: { not: null },
+        error: null,
+      },
+      orderBy: { createdAt: "desc" },
+      take: TRADE_LINE_MIN_SAMPLE,
+      select: { probability2x: true },
+    });
+    if (newest.length >= TRADE_LINE_MIN_SAMPLE) {
+      sample = newest.flatMap((r) => (r.probability2x === null ? [] : [{ score: r.probability2x, n: 1 }]));
+    }
+  }
+  const ranked = sample === null ? null : screenLineFrom(sample, env.FDSA_TRADE_TOP_PCT);
   const state = ranked === null ? fixed : { line: ranked, ranked: true };
   tradeLineCache = { at: Date.now(), ...state };
   return state;
