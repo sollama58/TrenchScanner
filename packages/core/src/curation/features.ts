@@ -13,6 +13,7 @@ import { decisionAnchor, freshQuoteMcapUsd } from "./labels.js";
 import type { TextScores } from "./textFeatures.js";
 import { EMPTY_CURVE_PATH, type CurvePathFeatures } from "./curveTape.js";
 import { EMPTY_DEV_LAUNCH, type DevLaunchFeatures } from "../wallets/devLaunchScore.js";
+import { EMPTY_BUYER_MIX, type BuyerMixFeatures } from "../wallets/webs.js";
 import {
   EMPTY_MARKET_CONTEXT,
   EMPTY_PRICE_PATH,
@@ -508,6 +509,45 @@ export const TRADE_SHAPE_FEATURES = [
 ] as const satisfies readonly (keyof TradeShapeFeatures)[];
 
 /**
+ * Added 2026-12-04 (coin simulator study 2026-12-03, notes/coin-simulator-2026-12/README.md
+ * section 4 item 2; owner pick "Store stream and record buyer mix"): the buyer mix on the page of
+ * newest trades the live tape already holds (wallets/webs.ts buyerMixReading; no new read), read
+ * against the trainer's hourly web book (walletWebJob.ts): the % of supply each of twelve wallet
+ * groups holds (eight behaviour types, thin and new wallets, webs and creator-tied webs), the webs'
+ * totals, and the page's buyers and whether it is the coin's whole history. Null without a page or
+ * before the books load, and on every row banked before. Never backfilled.
+ *
+ * Recorded only (RETIRED_LEARNER_INPUTS). Offline, on 5,883 held-out coins, the mix added +0.017
+ * AUC over a replica of every model input (+0.009 to +0.024) and nothing at the top 5% of the
+ * ranking (+1.2 points, -2.7 to +5.1); the web readings alone added +0.002. The live types are a
+ * nearest-centre reading of the study's published medians, not its fit. They come in only if a
+ * week or more of live rows shows they separate runners.
+ */
+export const BUYER_MIX_FEATURES = [
+  "mixBagLaunchSniperPct",
+  "mixBagFastBotPct",
+  "mixBagRegularPct",
+  "mixBagQuickFlipperPct",
+  "mixBagSingleShotPct",
+  "mixBagLatecomerPct",
+  "mixBagSlowHolderPct",
+  "mixBagExitLiquidityPct",
+  "mixBagThinPct",
+  "mixBagNewWalletPct",
+  "mixBagWebPct",
+  "mixBagWebCreatorPct",
+  "mixWebBuyers",
+  "mixWebSolIn",
+  "mixWebSoldSol",
+  "mixWebCount",
+  "mixWebMaxWallets",
+  "mixFollowerBuyers",
+  "mixDevInWeb",
+  "mixPageBuyers",
+  "mixPageComplete",
+] as const satisfies readonly (keyof BuyerMixFeatures)[];
+
+/**
  * The feature vector recorded on every CandidateOutcome row, and the ONLY input contract the
  * curated-alerts learner is allowed to see. Names here are load-bearing: a trained model stores
  * a coefficient per name, so renaming one silently orphans the weight it learned. Add new
@@ -776,6 +816,7 @@ export const CANDIDATE_FEATURE_NAMES = [
   ...GROUP_HOLD_FEATURES,
   ...COHORT_FEATURES,
   ...TRADE_SHAPE_FEATURES,
+  ...BUYER_MIX_FEATURES,
 ] as const;
 
 export type CandidateFeatureName = (typeof CANDIDATE_FEATURE_NAMES)[number];
@@ -952,6 +993,9 @@ export const RETIRED_LEARNER_INPUTS: ReadonlySet<CandidateFeatureName> = new Set
   // The recurring-cohort readings (COHORT_FEATURES, added 2026-11-01, data-uses evaluation):
   // recorded first, on the same terms.
   ...COHORT_FEATURES,
+  // The buyer mix (BUYER_MIX_FEATURES, added 2026-12-04, coin simulator study): recorded only,
+  // the owner's terms. Offline it added +0.017 AUC and nothing at the top of the ranking.
+  ...BUYER_MIX_FEATURES,
   // The hidden Wallet Score of the newest buyers (added 2026-10-16, user ask): recorded first, on
   // the same terms (notes/wallet-score-2026-10-16/report.md).
   // The bonding-curve path of a young coin (added 2026-10-17, user ask): recorded first.
@@ -2069,6 +2113,27 @@ export const FRIENDLY_FEATURE_LABELS: Partial<Record<CandidateFeatureName, strin
   cohortRecentBuyersPct: "recent buyers in a recurring cohort",
   cohortRecentMaxSize: "largest recurring cohort among recent buyers",
   cohortCreatorLinked: "a recent buyers' cohort includes a creator",
+  mixBagLaunchSniperPct: "supply held by launch snipers (recent trades)",
+  mixBagFastBotPct: "supply held by fast bots (recent trades)",
+  mixBagRegularPct: "supply held by regular wallets (recent trades)",
+  mixBagQuickFlipperPct: "supply held by quick flippers (recent trades)",
+  mixBagSingleShotPct: "supply held by single-shot wallets (recent trades)",
+  mixBagLatecomerPct: "supply held by post-call latecomers (recent trades)",
+  mixBagSlowHolderPct: "supply held by slow holders (recent trades)",
+  mixBagExitLiquidityPct: "supply held by exit-liquidity wallets (recent trades)",
+  mixBagThinPct: "supply held by thin wallets, 1-4 coins (recent trades)",
+  mixBagNewWalletPct: "supply held by wallets new to the tape (recent trades)",
+  mixBagWebPct: "supply held by wallet webs (recent trades)",
+  mixBagWebCreatorPct: "supply held by creator-tied webs (recent trades)",
+  mixWebBuyers: "web wallets buying (recent trades)",
+  mixWebSolIn: "SOL bought by web wallets (recent trades)",
+  mixWebSoldSol: "SOL sold by web wallets (recent trades)",
+  mixWebCount: "webs buying (recent trades)",
+  mixWebMaxWallets: "most wallets of one web buying (recent trades)",
+  mixFollowerBuyers: "follower wallets buying (recent trades)",
+  mixDevInWeb: "the creator is in a wallet web",
+  mixPageBuyers: "wallets buying on the recent-trades page",
+  mixPageComplete: "the recent-trades page is the coin's whole history",
   sniperTopHoldersChecked: "top holders checked for snipers",
   top10WalletsChecked: "top-10 wallets checked",
   freshTopHolderCount: "fresh wallets among the top 25",
@@ -2205,6 +2270,9 @@ export function scoredFromFeatures(
     tradeShape: Object.fromEntries(
       TRADE_SHAPE_FEATURES.map((k) => [k, num(k) ?? null]),
     ) as unknown as TradeShapeFeatures,
+    buyerMix: Object.fromEntries(
+      BUYER_MIX_FEATURES.map((k) => [k, num(k) ?? null]),
+    ) as unknown as BuyerMixFeatures,
     devLaunch: Object.fromEntries(
       DEV_LAUNCH_FEATURES.map((k) => [k, num(k) ?? null]),
     ) as unknown as DevLaunchFeatures,
@@ -2513,6 +2581,9 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     ...(Object.fromEntries(
       TRADE_SHAPE_FEATURES.map((k) => [k, (scored.tradeShape ?? EMPTY_TRADE_SHAPE)[k]]),
     ) as Record<(typeof TRADE_SHAPE_FEATURES)[number], number | null>),
+    ...(Object.fromEntries(
+      BUYER_MIX_FEATURES.map((k) => [k, (scored.buyerMix ?? EMPTY_BUYER_MIX)[k]]),
+    ) as Record<(typeof BUYER_MIX_FEATURES)[number], number | null>),
     ...(Object.fromEntries(
       DEV_LAUNCH_FEATURES.map((k) => [k, (scored.devLaunch ?? EMPTY_DEV_LAUNCH)[k]]),
     ) as Record<(typeof DEV_LAUNCH_FEATURES)[number], number | null>),

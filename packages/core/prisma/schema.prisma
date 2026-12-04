@@ -3848,6 +3848,38 @@ model WalletCohortPair {
   @@index([b])
 }
 
+/// The wallet webs (core's wallets/webs.ts; coin simulator study 2026-12-03, owner pick "record buyer
+/// mix"): wallets whose first buys or first sells of the same coins fall within 3 seconds, on 3+
+/// coins that are a quarter of everything either did, joined into webs, and the followers that
+/// shadow a busier wallet. Rebuilt hourly by the trainer's walletWebJob.ts from TokenWalletActivity;
+/// read by the scanner's webBook.ts for the recorded-only buyer mix at each decision.
+model WalletWeb {
+  wallet      String   @id
+  /// The web's smallest wallet address; null for a follower.
+  webId       String?
+  /// Wallets in the web; 0 for a follower.
+  size        Int
+  /// A wallet of the web created a coin in the window.
+  creatorTied Boolean
+  /// The busier wallet a follower shadows; null for a web member.
+  leader      String?
+  /// Coins it first-bought in the window.
+  coins       Int
+  computedAt  DateTime
+
+  @@index([webId])
+}
+
+/// Each wallet's behaviour type (core's wallets/webs.ts behaviourTypeOf: launchSniper, fastBot,
+/// regular, quickFlipper, singleShot, latecomer, slowHolder, exitLiquidity), for wallets with 5+
+/// coins in the window. Rebuilt hourly beside WalletWeb; read by the scanner's webBook.ts.
+model WalletBehaviour {
+  wallet     String   @id
+  type       String
+  coins      Int
+  computedAt DateTime
+}
+
 /// Likely side wallets of a KOL (user ask 2026-10-14): a wallet that, over the last 24 hours, first
 /// bought more than POSSIBLE_SIDE_MIN_PCT of the KOL's tracked coins within a few minutes of it,
 /// on more than POSSIBLE_SIDE_MIN_SHARED coins (kolSideWalletsJob.ts). Rebuilt whole every hour.

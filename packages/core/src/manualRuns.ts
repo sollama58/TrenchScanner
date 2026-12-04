@@ -67,6 +67,11 @@ export const MANUAL_RUN_JOBS: readonly ManualRunJob[] = [
     heavy: false,
   },
   {
+    job: "wallet-webs",
+    does: "Rebuilds the wallet webs and behaviour types from the trade tape.",
+    heavy: false,
+  },
+  {
     job: "fdsa-exit-lab",
     does: "Replays FDSA exit plans over the recorded price paths and re-picks the tuned plan.",
     heavy: true,

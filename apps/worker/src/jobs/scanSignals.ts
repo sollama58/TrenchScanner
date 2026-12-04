@@ -23,6 +23,7 @@ import {
   type OwnTapeRow,
   type LiveFlagsReading,
   type LiveTraderCounts,
+  type BuyerMixFeatures,
   type CohortReading,
   type TradeShapeFeatures,
   type SameSizeGroupReading,
@@ -681,6 +682,8 @@ export interface LiveGroupReading {
   cohort?: CohortReading | null;
   /** The trade shape just before the decision (liveTape.ts liveTradeShapeOn); null without a recent page. */
   tradeShape?: TradeShapeFeatures | null;
+  /** The buyer mix on the page (liveTape.ts liveBuyerMixOn; recorded only); null without a page or the books. */
+  buyerMix?: BuyerMixFeatures | null;
 }
 
 /** The live flagged-wallet reading on the profile; unknown (left off) without one. Exported for tests. */
