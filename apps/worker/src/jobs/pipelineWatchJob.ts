@@ -17,7 +17,13 @@ import {
   type Env,
   type HeartbeatJob,
 } from "@trenchscanner/core";
-import { JobFailure, SHUTDOWN_INTERRUPTED_ERROR, STOPPED_ERROR, type JobRunMeta } from "../scheduler.js";
+import {
+  JobFailure,
+  PartialJobFailure,
+  SHUTDOWN_INTERRUPTED_ERROR,
+  STOPPED_ERROR,
+  type JobRunMeta,
+} from "../scheduler.js";
 import { exitForRestart } from "../processExit.js";
 import { findRunHistoryProblems, RUN_HISTORY_PER_JOB } from "./runHistoryWatch.js";
 import {
@@ -1971,8 +1977,9 @@ export async function runPipelineWatch(env: Env, deps: PipelineWatchDeps = {}): 
     await afterGoodRun(env, deps, watch, tell);
     return meta;
   } catch (err) {
-    // A JobFailure is the watch's own verdict (a stall), raised after its reads all answered.
-    if (err instanceof JobFailure) {
+    // A JobFailure is the watch's own verdict (a stall) and a PartialJobFailure its reports with
+    // no stall among them; both are raised after its reads all answered.
+    if (err instanceof JobFailure || err instanceof PartialJobFailure) {
       await afterGoodRun(env, deps, watch, tell);
       throw err;
     }
@@ -2224,6 +2231,7 @@ async function watchOnce(
 
   const meta: JobRunMeta = {
     stalled: problems.length,
+    stalls: stalls.length,
     notified,
     noticesUndelivered,
     noticesNoRecipient: noRecipient,
@@ -2238,9 +2246,18 @@ async function watchOnce(
     flows: Object.fromEntries(flows.map((f) => [f.key, f.recent])),
     tradeOutcomes: { ...trades },
   };
-  if (problems.length > 0) {
+  const text = problems.map((p) => p.text).join("; ");
+  if (stalls.length > 0) {
     logger.error("pipeline stalled", { problems: problems.map((p) => p.text) });
-    throw new JobFailure(problems.map((p) => p.text).join("; "), meta);
+    throw new JobFailure(text, meta);
+  }
+  // Only a stall fails the run. Until 2026-12-04 any problem did, so a standing report (a trainer
+  // alarm, a dead input, a slow fast path) kept the job red for days - last clean run 11-28 - and
+  // "failing" no longer said whether alerts were stalled (program review 2026-12-03, TS-TRAIN-1).
+  // The reports still reach the admins once each, and stay readable as the row's lastError.
+  if (problems.length > 0) {
+    logger.warn("pipeline reports", { problems: problems.map((p) => p.text) });
+    throw new PartialJobFailure(text, meta);
   }
   return meta;
 }

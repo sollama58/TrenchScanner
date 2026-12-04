@@ -3,7 +3,11 @@ import "../bootstrap-env.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 import { clearHeliusCreditsOut, meteredFetch, prisma, loadEnv, type Env } from "@trenchscanner/core";
-import { JobFailure, SHUTDOWN_INTERRUPTED_ERROR } from "../scheduler.js";
+import { JobFailure, PartialJobFailure, SHUTDOWN_INTERRUPTED_ERROR } from "../scheduler.js";
+
+/** The watch's verdict on a run whose reads answered: a stall (failed) or reports only (kept as lastError). */
+const isVerdict = (e: unknown): e is JobFailure | PartialJobFailure =>
+  e instanceof JobFailure || e instanceof PartialJobFailure;
 import {
   AGED_OUT_QUIET_MS,
   clearedKeys,
@@ -1289,7 +1293,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
     await prisma.announcement.deleteMany({ where: { createdBy: WATCH_ANNOUNCER } });
   });
 
-  it("fails the run naming the stalled flow, and stays quiet once it flows again", async () => {
+  it("names the quiet flow as the run's error without failing it, and stays quiet once it flows again", async () => {
     const now = Date.now();
     // A read stored an hour ago and none since: TokenSage reads have stopped.
     await prisma.tokenNarrative.create({
@@ -1303,7 +1307,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
     await jobsRanAt(now);
     const sendMessage = vi.fn();
     const err = await runPipelineWatch(env, { now, telegram: { sendMessage } }).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(JobFailure);
+    expect(err).toBeInstanceOf(PartialJobFailure);
     expect((err as JobFailure).message).toContain("TokenSage reads stored");
     expect((err as JobFailure).meta).toMatchObject({ stalledKeys: expect.stringContaining("tokensage") });
     // No admin wallets configured: nobody to tell.
@@ -1315,7 +1319,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
       data: { mintAddress: `${TAG}-f`, depth: "basic", status: "failed", checkedAt: new Date(now - MIN) },
     });
     const failing = await runPipelineWatch(env, { now, telegram: { sendMessage } }).catch((e: unknown) => e);
-    expect(failing).toBeInstanceOf(JobFailure);
+    expect(failing).toBeInstanceOf(PartialJobFailure);
     expect((failing as JobFailure).message).toContain("TokenSage answered 1 as failed");
     await prisma.tokenNarrative.deleteMany({ where: { mintAddress: `${TAG}-f` } });
 
@@ -1323,10 +1327,9 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
       data: { mintAddress: `${TAG}-b`, depth: "basic", status: "complete", checkedAt: new Date(now - MIN) },
     });
     const again = await runPipelineWatch(env, { now, telegram: { sendMessage } }).catch((e: unknown) => e);
-    const keys =
-      again instanceof JobFailure
-        ? String(again.meta.stalledKeys)
-        : String((again as { stalledKeys?: string }).stalledKeys);
+    const keys = isVerdict(again)
+      ? String(again.meta.stalledKeys)
+      : String((again as { stalledKeys?: string }).stalledKeys);
     expect(keys).not.toContain("tokensage");
   });
 
@@ -1354,7 +1357,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
       const err = await runPipelineWatch(env, { now, telegram: { sendMessage: vi.fn() } }).catch(
         (e: unknown) => e,
       );
-      expect(err).toBeInstanceOf(JobFailure);
+      expect(err).toBeInstanceOf(PartialJobFailure);
       expect((err as JobFailure).meta).toMatchObject({
         stalledKeys: expect.stringContaining("helius-errors"),
       });
@@ -1370,10 +1373,9 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
       const again = await runPipelineWatch(env, { now, telegram: { sendMessage: vi.fn() } }).catch(
         (e: unknown) => e,
       );
-      const keys =
-        again instanceof JobFailure
-          ? String(again.meta.stalledKeys)
-          : String((again as { stalledKeys?: string }).stalledKeys);
+      const keys = isVerdict(again)
+        ? String(again.meta.stalledKeys)
+        : String((again as { stalledKeys?: string }).stalledKeys);
       expect(keys).not.toContain("helius-errors");
     } finally {
       await prisma.apiUsage.deleteMany({ where: { process: TAG } });
@@ -1391,7 +1393,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
         telegram: { sendMessage: vi.fn() },
         solPrices,
       }).catch((e: unknown) => e);
-      return out instanceof JobFailure
+      return isVerdict(out)
         ? String(out.meta.stalledKeys)
         : String((out as { stalledKeys?: string }).stalledKeys);
     };
@@ -1444,7 +1446,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
         update: { meta: { stalledKeys: "tokensage", stalledSince: new Date(now - 6 * MIN).toISOString() } },
       });
       const err = await runPipelineWatch(env, { now, restart: vi.fn() }).catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(JobFailure);
+      expect(err).toBeInstanceOf(PartialJobFailure);
       expect((err as JobFailure).message).toContain("Helius credits exhausted");
       expect((err as JobFailure).meta.warned).toBe(0);
       const banners = await prisma.announcement.findMany({
@@ -1462,15 +1464,14 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
     const now = Date.now();
     await jobsRanAt(now);
     const over = await runPipelineWatch({ ...env, DB_DISK_ALERT_MB: 1 }, { now }).catch((e: unknown) => e);
-    expect(over).toBeInstanceOf(JobFailure);
+    expect(over).toBeInstanceOf(PartialJobFailure);
     expect((over as JobFailure).message).toContain("Database:");
     expect(String((over as JobFailure).meta.stalledKeys)).toContain("disk");
     expect((over as JobFailure).meta.databaseMb).toBeGreaterThanOrEqual(1);
     const off = await runPipelineWatch({ ...env, DB_DISK_ALERT_MB: 0 }, { now }).catch((e: unknown) => e);
-    const keys =
-      off instanceof JobFailure
-        ? String(off.meta.stalledKeys)
-        : String((off as { stalledKeys?: string }).stalledKeys);
+    const keys = isVerdict(off)
+      ? String(off.meta.stalledKeys)
+      : String((off as { stalledKeys?: string }).stalledKeys);
     expect(keys).not.toContain("disk");
   });
 
@@ -1661,7 +1662,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
           { ...env, ADMIN_WALLET_ADDRESSES: wallet },
           { now: at, telegram: { sendMessage }, restart },
         ).catch((e: unknown) => e);
-        const meta = out instanceof JobFailure ? out.meta : (out as Record<string, unknown>);
+        const meta = isVerdict(out) ? out.meta : (out as Record<string, unknown>);
         await prisma.systemHeartbeat.upsert({
           where: { job: "pipeline-watch" },
           create: { job: "pipeline-watch", lastRunAt: new Date(at), meta: meta as object },
@@ -1706,7 +1707,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
     for (const now of [t0, t0 + 5 * MIN, t0 + 11 * MIN]) {
       await jobsRanAt(now);
       const out = await runPipelineWatch(env, { now, restart }).catch((e: unknown) => e);
-      expect(out).toBeInstanceOf(JobFailure);
+      expect(out).toBeInstanceOf(PartialJobFailure);
       expect((out as JobFailure).message).toContain("TokenSage is not answering");
       expect((out as JobFailure).meta).toMatchObject({ warned: 0 });
       await prisma.systemHeartbeat.upsert({
@@ -1736,7 +1737,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
       await jobsRanAt(now);
       if (scanQuiet) await scanQuietAt(now);
       const out = await runPipelineWatch(env, { now, restart }).catch((e: unknown) => e);
-      const meta = out instanceof JobFailure ? out.meta : (out as Record<string, unknown>);
+      const meta = isVerdict(out) ? out.meta : (out as Record<string, unknown>);
       await prisma.systemHeartbeat.upsert({
         where: { job: "pipeline-watch" },
         create: { job: "pipeline-watch", lastRunAt: new Date(now), meta: meta as object },
@@ -1749,6 +1750,12 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
 
     await run(t0);
     expect(await banners()).toHaveLength(0);
+    // A stall of the alert path is what still fails the run (the reports alone do not).
+    await jobsRanAt(t0);
+    await scanQuietAt(t0);
+    const stalled = await runPipelineWatch(env, { now: t0, restart }).catch((e: unknown) => e);
+    expect(stalled).toBeInstanceOf(JobFailure);
+    expect((stalled as JobFailure).meta.stalls).toBeGreaterThan(0);
     await run(t0 + 5 * MIN);
     expect((await banners()).map((b) => b.message)).toEqual([expect.stringContaining("about 5 minutes")]);
     expect(restart).not.toHaveBeenCalled();
@@ -1816,7 +1823,7 @@ describe.skipIf(!dbAvailable)("pipeline watch against the database", () => {
           { ...env, ADMIN_WALLET_ADDRESSES: wallet },
           { now: at, telegram: { sendMessage }, restart },
         ).catch((e: unknown) => e);
-        const meta = out instanceof JobFailure ? out.meta : (out as Record<string, unknown>);
+        const meta = isVerdict(out) ? out.meta : (out as Record<string, unknown>);
         await prisma.systemHeartbeat.upsert({
           where: { job: "pipeline-watch" },
           create: { job: "pipeline-watch", lastRunAt: new Date(at), meta: meta as object },
@@ -1897,7 +1904,7 @@ describe.skipIf(!dbAvailable)("pipeline watch: the run-out warnings carry over b
         });
       }
       const out = await runPipelineWatch(env, { now: at, telegram: { sendMessage: vi.fn() } }).catch(
-        (e: unknown) => (e instanceof JobFailure ? e.meta : Promise.reject(e)),
+        (e: unknown) => (isVerdict(e) ? e.meta : Promise.reject(e)),
       );
       // The scheduler stores a run's meta on the job's heartbeat; the next run reads it back.
       await prisma.systemHeartbeat.upsert({
