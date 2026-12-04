@@ -1,6 +1,7 @@
 import type { LinkedCluster, SameTimeCluster } from "./wallets/linkedWallets.js";
 import type { FlaggedTrade } from "./wallets/liveFlags.js";
 import type { TradeFlowFeatures, TradeShapeFeatures } from "./curation/tradeFlow.js";
+import type { BuyerMixFeatures } from "./wallets/webs.js";
 import type { MarketContextFeatures, PricePathFeatures } from "./curation/pricePath.js";
 import type { CurvePathFeatures } from "./curation/curveTape.js";
 import type { DevLaunchFeatures } from "./wallets/devLaunchScore.js";
@@ -558,6 +559,11 @@ export interface EnrichedToken extends CandidateToken, Partial<Omit<OnChainProfi
   curvePath?: CurvePathFeatures;
   /** The second-level trade shape just before the decision, off the live tape's page (curation/tradeFlow.ts). */
   tradeShape?: TradeShapeFeatures;
+  /**
+   * The buyer mix off the live tape's page (wallets/webs.ts buyerMixReading; coin simulator study
+   * 2026-12-03): each wallet group's bag and the webs' totals. Recorded only.
+   */
+  buyerMix?: BuyerMixFeatures;
   /** How the creator's other launches went, and its funder's other creators' (wallets/devLaunchScore.ts). */
   devLaunch?: DevLaunchFeatures;
   /** What the market as a whole is doing right now, and the clock (curation/pricePath.ts). */

@@ -1,4 +1,5 @@
 import {
+  buyerMixReading,
   chainLaunchBags,
   chainTradeShape,
   chainWindowFlow,
@@ -12,6 +13,7 @@ import {
   tradesFromChainTransactionsPriced,
   walletScoreReading,
   winnerFollowReading,
+  type BuyerMixFeatures,
   type CohortReading,
   type CohortRow,
   type HeliusClient,
@@ -26,6 +28,7 @@ import {
   type TradeFlowFeatures,
   type TradeShapeFeatures,
   type WalletScoreReading,
+  type WebBookEntry,
   type WinnerFollowReading,
 } from "@trenchscanner/core";
 
@@ -538,6 +541,29 @@ export function liveCohortOn(
 ): CohortReading | null {
   if (!lookup || !page) return null;
   return cohortReading(page.trades, lookup, creator);
+}
+
+/**
+ * The buyer mix of a page's trades (core's buyerMixReading; coin simulator study 2026-12-03,
+ * recorded only): the bag each wallet group holds off the page and the webs' totals, read against
+ * the web book (webBook.ts) and the wallet book (a wallet on it with no type is thin, one off it is
+ * new). Null without the page or before either book's first load. `creator` is the coin's creator
+ * when known.
+ */
+export function liveBuyerMixOn(
+  page: LiveTapePage | undefined,
+  webLookup: ((wallet: string) => WebBookEntry | undefined) | undefined,
+  walletLookup: ((wallet: string) => unknown) | undefined,
+  creator: string | null | undefined,
+): BuyerMixFeatures | null {
+  if (!page || !webLookup || !walletLookup) return null;
+  return buyerMixReading(
+    page.trades,
+    webLookup,
+    (wallet) => walletLookup(wallet) !== undefined,
+    page.complete,
+    creator,
+  );
 }
 
 /**

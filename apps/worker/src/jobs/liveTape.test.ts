@@ -5,6 +5,7 @@ import {
   liveFlagsOf,
   liveLaunchBagsOf,
   livePageOf,
+  liveBuyerMixOn,
   liveCohortOn,
   liveRecentBuyersHoldOn,
   liveSameSizeGroupOn,
@@ -279,6 +280,24 @@ describe("live tape", () => {
     expect(liveCohortOn(page, cohorts, null)?.cohortCreatorLinked).toBe(0);
     expect(liveCohortOn(page, undefined, null)).toBeNull();
     expect(liveCohortOn(undefined, cohorts, null)).toBeNull();
+    // The buyer mix, against the web book and the wallet book: `a` is a web wallet, RISKY is on the
+    // wallet book untyped (thin), everyone else is new. Unknown without the page or either book.
+    const webs = (w: string) => (w === "a" || w === "dev" ? { webId: "a", creatorTied: false } : undefined);
+    const known = (w: string) => (w === RISKY ? {} : undefined);
+    const mix = liveBuyerMixOn(page, webs, known, "dev");
+    // (One token a buy here: the bags round to 0% of a Pump.fun supply.)
+    expect(mix).toMatchObject({
+      mixWebBuyers: 1,
+      mixWebSolIn: 0.25,
+      mixWebCount: 1,
+      mixDevInWeb: 1,
+      mixPageBuyers: 4,
+      mixPageComplete: 0,
+      mixBagWebPct: 0,
+    });
+    expect(liveBuyerMixOn(page, undefined, known, null)).toBeNull();
+    expect(liveBuyerMixOn(page, webs, undefined, null)).toBeNull();
+    expect(liveBuyerMixOn(undefined, webs, known, null)).toBeNull();
   });
 
   it("scores the page it was handed, whose buyers the own-tape read saw, when a newer page lands after", async () => {

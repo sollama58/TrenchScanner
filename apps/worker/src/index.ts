@@ -124,6 +124,7 @@ import { runWalletRiskJob } from "./jobs/walletRiskJob.js";
 import { runDevLaunchRiskJob } from "./jobs/devLaunchRiskJob.js";
 import { runKolSideWalletsJob } from "./jobs/kolSideWalletsJob.js";
 import { runWalletCohortJob } from "./jobs/walletCohortJob.js";
+import { runWalletWebJob } from "./jobs/walletWebJob.js";
 import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
@@ -1312,6 +1313,27 @@ async function main() {
             await lastSuccessfulRunAt("wallet-risk"),
             60 * 60_000,
             45 * 60_000,
+            Date.now(),
+          ),
+      },
+    ),
+  );
+  // The wallet webs and behaviour types (walletWebJob.ts; coin simulator study 2026-12-03), hourly,
+  // 22 minutes off wallet-risk's slot: the fifth whole-tape read, between dev-launch-risk (15) and
+  // kol-side-wallets (30), so it never starts on the same minute as another.
+  schedule("wallet-webs", () =>
+    scheduleInterval(
+      "wallet-webs",
+      takingRunNow("wallet-webs", () => withJobLock("wallet-webs", () => runWalletWebJob())),
+      60,
+      {
+        deadlineMinutes: 30,
+        runEarly: onRunNow("wallet-webs"),
+        firstRunDelayMs: async () =>
+          offsetCadenceDelayMs(
+            await lastSuccessfulRunAt("wallet-risk"),
+            60 * 60_000,
+            22 * 60_000,
             Date.now(),
           ),
       },

@@ -101,6 +101,7 @@ import { resolveEarliestActivity } from "./walletFreshness.js";
 import { launchBuyerFreshnessFromCache, resolveLaunchBuyerFreshness } from "./launchBuyerFreshness.js";
 import { ownTapesOf, refreshWalletRiskBook, walletRiskLookup, walletRiskScale } from "./walletRiskBook.js";
 import { cohortLookup, refreshCohortBook } from "./cohortBook.js";
+import { refreshWebBook, webBookLookup } from "./webBook.js";
 import { devLaunchReadings, refreshDevLaunchBook } from "./devLaunchBook.js";
 import { kolLookup, refreshKolWalletBook } from "./kolWalletBook.js";
 import { kolBundledByMint, type KolBundledReading } from "./kolBundled.js";
@@ -127,6 +128,7 @@ import {
   liveLaunchBagsOf,
   livePageOf,
   liveTradersOn,
+  liveBuyerMixOn,
   liveCohortOn,
   liveRecentBuyersHoldOn,
   liveSameSizeGroupOn,
@@ -1386,6 +1388,7 @@ async function scanCycle(
   // The wallet risk scores the decision moments record (background reload, never waited on).
   refreshWalletRiskBook();
   refreshCohortBook();
+  refreshWebBook();
   // The dev launch scores, the same way (devLaunchBook.ts).
   refreshDevLaunchBook();
   refreshKolWalletBook();
@@ -2887,6 +2890,14 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
                 cohortLookup(),
                 (onChainByMint.get(candidate.mintAddress) as { creator?: string } | undefined)?.creator,
               ),
+              // The buyer mix (coin simulator study, recorded only): the wallet book tells a thin
+              // wallet (on the tape, untyped) from a new one.
+              buyerMix: liveBuyerMixOn(
+                livePages.get(candidate.mintAddress),
+                webBookLookup(),
+                riskLookup,
+                (onChainByMint.get(candidate.mintAddress) as { creator?: string } | undefined)?.creator,
+              ),
               recentBuyersHoldMean:
                 ownTapes === null
                   ? null
@@ -3838,6 +3849,8 @@ async function processCandidate(
   scored.curvePath = curvePathOf(candidate.mintAddress);
   // The trade shape off the live page (card 4, 2026-11-28): unknown (left off) without a recent page.
   if (groups?.tradeShape) scored.tradeShape = groups.tradeShape;
+  // The buyer mix off the live page (coin simulator study, 2026-12-04): unknown (left off) without one.
+  if (groups?.buyerMix) scored.buyerMix = groups.buyerMix;
   if (devLaunch) scored.devLaunch = devLaunch;
   if (marketContext) scored.marketContext = marketContext;
   if (liveStreams) {

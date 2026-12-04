@@ -52,6 +52,7 @@ export * from "./wallets/liveFlags.js";
 export * from "./wallets/walletScore.js";
 export * from "./wallets/sameSizeGroups.js";
 export * from "./wallets/cohorts.js";
+export * from "./wallets/webs.js";
 export * from "./wallets/winnerFollow.js";
 export * from "./wallets/walletFlows.js";
 export * from "./wallets/deployer.js";
