@@ -4,7 +4,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv, prisma, processKey, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer, routesOf } from "../server.js";
-import { clearStatsAccessLog, fdsaProblem, jobProblem, TokenRateLimit } from "./statsDiagnostics.js";
+import {
+  clearStatsAccessLog,
+  endpointWarning,
+  fdsaIdleWarnings,
+  fdsaProblem,
+  jobProblem,
+  TokenRateLimit,
+} from "./statsDiagnostics.js";
 
 const TOKEN = "stats-diag-test-token-0123456789abcdef01234567";
 
@@ -45,6 +52,69 @@ describe("the summary's problem lines (program review 2026-12-03)", () => {
     expect(fdsaProblem("decide", 10, 4, "rate limited")).toBeNull();
     expect(fdsaProblem("decide", 2, 2, "rate limited")).toBeNull();
     expect(fdsaProblem("decide", 0, 0, null)).toBeNull();
+  });
+});
+
+describe("the summary's warning lines (live audit 2026-12-04)", () => {
+  it("names an endpoint that fails half its calls, inside a provider that mostly works", () => {
+    // 2026-12-04 17:10 UTC: Pump.fun's coin details, as the hour's usage rows read.
+    expect(
+      endpointWarning({
+        provider: "pumpfun",
+        endpoint: "GET /coins-v3/:id",
+        calls: 59,
+        errors: 59,
+        rateLimited: 0,
+      }),
+    ).toBe("pumpfun GET /coins-v3/:id failed 59 of 59 calls in the last hour");
+    expect(
+      endpointWarning({
+        provider: "geckoterminal",
+        endpoint: "GET /pools/:id/ohlcv/minute",
+        calls: 240,
+        errors: 128,
+        rateLimited: 82,
+      }),
+    ).toBe(
+      "geckoterminal GET /pools/:id/ohlcv/minute failed 128 of 240 calls in the last hour, 82 refused for rate",
+    );
+    // Under half, or too few calls to say.
+    expect(
+      endpointWarning({
+        provider: "jupiter",
+        endpoint: "GET /tokens/v2/search",
+        calls: 1544,
+        errors: 71,
+        rateLimited: 71,
+      }),
+    ).toBeNull();
+    expect(
+      endpointWarning({
+        provider: "ipfs.io",
+        endpoint: "GET /ipfs/:id",
+        calls: 3,
+        errors: 3,
+        rateLimited: 3,
+      }),
+    ).toBeNull();
+  });
+
+  it("tells a running desk that cannot trade, or has not", () => {
+    const now = Date.parse("2026-12-04T17:10:00Z");
+    const desk = { running: true, tradeTopPct: 20, usableDecides24h: 12, now };
+    // 12 usable decides in the day, the last position opened on 12-01.
+    expect(fdsaIdleWarnings({ ...desk, lastOpenedAt: new Date("2026-12-01T02:10:00Z") })).toEqual([
+      "FDSA's trade line is not ranked: 12 usable decides in the last 24 h, under the 20 it ranks on, so it trades only above the fixed bar",
+      "FDSA is running and has not opened a position for 3 days",
+    ]);
+    // Enough decides and a recent trade; a fixed line by choice; a paused desk.
+    expect(
+      fdsaIdleWarnings({ ...desk, usableDecides24h: 40, lastOpenedAt: new Date("2026-12-04T09:00:00Z") }),
+    ).toEqual([]);
+    expect(fdsaIdleWarnings({ ...desk, tradeTopPct: 0, lastOpenedAt: null })).toEqual([]);
+    expect(
+      fdsaIdleWarnings({ ...desk, running: false, lastOpenedAt: new Date("2026-11-01T00:00:00Z") }),
+    ).toEqual([]);
   });
 });
 
@@ -147,7 +217,9 @@ describe.skipIf(!dbAvailable)("/stats/ops diagnostics", () => {
         fdsa: { stage: string; calls: number; failed: number; lastError: string | null }[];
         spend: { anthropicTodayUsd: number; anthropicTodayByLedger: { ledger: string; costUsd: number }[] };
         worker: { hung: string[]; lostRuns: string[] };
+        warnings: string[];
       };
+      expect(Array.isArray(body.warnings)).toBe(true);
       expect(body.failuresLastHour.fdsaErrors).toBeGreaterThanOrEqual(4);
       const decide = body.fdsa.find((f) => f.stage === "decide");
       expect(decide?.failed).toBeGreaterThanOrEqual(4);

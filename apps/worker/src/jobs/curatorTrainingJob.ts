@@ -689,9 +689,16 @@ async function loadIncumbents() {
  * model (the leaderboard's best performer - curation/champion.ts) and logs a change. Also run once
  * at worker start when nothing has been chosen yet.
  */
-export async function rechooseDefaultModel(
-  env: Env,
-): Promise<{ model: string; changed: boolean; liveGraded: number; benched: string }> {
+export async function rechooseDefaultModel(env: Env): Promise<{
+  model: string;
+  changed: boolean;
+  liveGraded: number;
+  benched: string;
+  gradedNow: number | null;
+  winsNow: number | null;
+  lowerBoundNow: number | null;
+  reason: string;
+}> {
   const lanes = await loadCurrentLanes();
   const roster = withLanes(enabledContestants(env.CURATOR_CONTESTANTS), lanes);
   // The pass mark first (curation/passMark.ts): a seat it benches can't hold the default.
@@ -704,7 +711,7 @@ export async function rechooseDefaultModel(
       });
   }
   const benched = marks.verdicts.filter((v) => !v.calling).map((v) => v.contestant);
-  const { champion, changed, pick } = await rechooseChampion({
+  const { champion, changed, pick, standing } = await rechooseChampion({
     roster: withPassMark(roster, new Set(benched)),
     lanes,
     rules: championRules(env),
@@ -716,7 +723,21 @@ export async function rechooseDefaultModel(
     liveGraded: champion.liveGraded,
     reason: pick.reason,
   });
-  return { model: champion.contestant, changed, liveGraded: champion.liveGraded, benched: benched.join(",") };
+  return {
+    model: champion.contestant,
+    changed,
+    // The record the default was chosen on, which stays as stored until the default changes...
+    liveGraded: champion.liveGraded,
+    benched: benched.join(","),
+    // ...and its record on this run, with why it holds. Until 2026-12-04 the heartbeat showed the
+    // stored figure only: five days after Moonshot was chosen on "268 of 1055" the job still
+    // reported 1055, and whether the default still led could not be read anywhere (live audit).
+    gradedNow: standing?.graded ?? null,
+    winsNow: standing?.wins ?? null,
+    lowerBoundNow:
+      standing === null || standing.lowerBound === null ? null : Math.round(standing.lowerBound * 10) / 10,
+    reason: pick.reason,
+  };
 }
 
 /**

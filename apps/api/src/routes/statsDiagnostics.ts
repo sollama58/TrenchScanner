@@ -351,6 +351,64 @@ export function fdsaProblem(
   return `FDSA ${stage} is failing: ${failed} of ${total} calls in the last ${hours} h${flat ? ` (${flat})` : ""}`;
 }
 
+/** The fewest calls in the hour before an endpoint's failure share is judged, and the share that counts. */
+export const ENDPOINT_FAIL_MIN_CALLS = 30;
+export const ENDPOINT_FAIL_SHARE = 0.5;
+
+/**
+ * An outside endpoint's line in `warnings`: at least half of ENDPOINT_FAIL_MIN_CALLS or more calls
+ * in the last hour failed. The summary listed errors per provider only, so an endpoint that failed
+ * every call hid inside a provider that mostly worked: on 2026-12-04 Pump.fun's coin details failed
+ * 632 of 633 calls, GeckoTerminal's minute candles 53% and Jupiter's keyless price 58%, and the
+ * summary named none of them (live audit 2026-12-04). Pump.fun removed four routes on 2026-11-16
+ * and both programs kept calling them for twelve days for the same reason.
+ */
+export function endpointWarning(e: {
+  provider: string;
+  endpoint: string;
+  calls: number;
+  errors: number;
+  rateLimited: number;
+}): string | null {
+  if (e.calls < ENDPOINT_FAIL_MIN_CALLS || e.errors < e.calls * ENDPOINT_FAIL_SHARE) return null;
+  const refused = e.rateLimited > 0 ? `, ${e.rateLimited} refused for rate` : "";
+  return `${e.provider} ${e.endpoint} failed ${e.errors} of ${e.calls} calls in the last hour${refused}`;
+}
+
+/** The decides the trade line ranks against, as the worker's fdsa/review.ts (TRADE_LINE_MIN_SAMPLE, a day). */
+export const FDSA_TRADE_LINE_MIN_DECIDES = 20;
+export const FDSA_IDLE_AFTER_MS = 2 * DAY_MS;
+
+/**
+ * FDSA's lines in `warnings`: a desk that is switched on and running but cannot trade, or has not.
+ * Its trade line is ranked on the last day's usable decides and falls back to the fixed
+ * FDSA_TRADE_MIN_P2X bar (50%) under 20 of them; Opus's odds run 9-36%, so under that bar nothing
+ * trades. From 2026-12-01 02:41 UTC a bad key failed every decide for 2.5 days, the day's usable
+ * decides fell to none, and after the key was replaced the desk made about 12 a day: it had not
+ * traded for three days with every other reading green (live audit 2026-12-04).
+ */
+export function fdsaIdleWarnings(d: {
+  running: boolean;
+  tradeTopPct: number;
+  usableDecides24h: number;
+  lastOpenedAt: Date | null;
+  now: number;
+}): string[] {
+  if (!d.running) return [];
+  const out: string[] = [];
+  if (d.tradeTopPct > 0 && d.usableDecides24h < FDSA_TRADE_LINE_MIN_DECIDES) {
+    out.push(
+      `FDSA's trade line is not ranked: ${d.usableDecides24h} usable decides in the last 24 h, ` +
+        `under the ${FDSA_TRADE_LINE_MIN_DECIDES} it ranks on, so it trades only above the fixed bar`,
+    );
+  }
+  if (d.lastOpenedAt !== null && d.now - d.lastOpenedAt.getTime() > FDSA_IDLE_AFTER_MS) {
+    const days = Math.floor((d.now - d.lastOpenedAt.getTime()) / DAY_MS);
+    out.push(`FDSA is running and has not opened a position for ${days} days`);
+  }
+  return out;
+}
+
 /**
  * Everything at a glance, in one call: the processes' memory, the jobs (stale, hung, failing),
  * failures in the last hour, spend, freshness and queues, with the reads to go deeper. Built for
@@ -369,6 +427,10 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     aiErrors,
     champion,
     fdsaCalls,
+    endpointErrors,
+    fdsaDesk,
+    fdsaUsableDecides,
+    fdsaLastPosition,
   ] = await Promise.all([
     readProcessHeartbeats(now),
     prisma.systemHeartbeat.findMany({ where: { job: { not: HELIUS_CREDITS_OUT_ROW } } }),
@@ -395,6 +457,25 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
       orderBy: { createdAt: "desc" },
       select: { stage: true, error: true, createdAt: true },
     }),
+    // Per endpoint, for `warnings`: the per-provider sums above hide one dead endpoint.
+    prisma.$queryRaw<
+      { provider: string; endpoint: string; calls: bigint; errors: bigint; rateLimited: bigint }[]
+    >`
+        SELECT "provider", "endpoint", sum("requests") AS calls, sum("errors") AS errors,
+               sum("rateLimited") AS "rateLimited"
+        FROM "ApiUsage" WHERE "bucket" >= ${hourAgo}
+        GROUP BY 1, 2 HAVING sum("errors") > 0
+        ORDER BY sum("errors") DESC LIMIT 50`,
+    prisma.fdsaDesk.findFirst({ select: { running: true } }),
+    prisma.fdsaReview.count({
+      where: {
+        stage: "decide",
+        createdAt: { gt: new Date(now - DAY_MS) },
+        probability2x: { not: null },
+        error: null,
+      },
+    }),
+    prisma.fdsaPosition.findFirst({ orderBy: { openedAt: "desc" }, select: { openedAt: true } }),
   ]);
   const jobs = heartbeats.map((h) => summarizeHeartbeat(h, now, { fullError: true, heldLocks }));
   const live = processes.filter((p) => !p.stale);
@@ -416,6 +497,29 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     const problem = fdsaProblem(f.stage, f.calls, f.failed, f.lastError);
     if (problem !== null) problems.push(problem);
   }
+  // Not in `problems`, so `ok` keeps meaning "nothing is down": these are degraded, not broken,
+  // and some stay true for days (a provider that blocks a route). A reader still sees each one.
+  const warnings: string[] = [];
+  for (const e of endpointErrors) {
+    const warning = endpointWarning({
+      provider: e.provider,
+      endpoint: e.endpoint,
+      calls: Number(e.calls),
+      errors: Number(e.errors),
+      rateLimited: Number(e.rateLimited),
+    });
+    if (warning !== null) warnings.push(warning);
+  }
+  // The desk row's own switch: FDSA_ENABLED is set on the scanner only, so the api cannot read it.
+  warnings.push(
+    ...fdsaIdleWarnings({
+      running: fdsaDesk?.running ?? false,
+      tradeTopPct: env.FDSA_TRADE_TOP_PCT,
+      usableDecides24h: fdsaUsableDecides,
+      lastOpenedAt: fdsaLastPosition?.openedAt ?? null,
+      now,
+    }),
+  );
   // Today's AI spend per ledger: the reviewer's cap and FDSA's are separate (AiSpend.ledger).
   const today = new Date(now).toISOString().slice(0, 10);
   const aiToday = spend.anthropic.byDay.filter((d) => d.day === today);
@@ -423,6 +527,7 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     at: new Date(now),
     ok: problems.length === 0,
     problems,
+    warnings,
     processes: live.map((p) => ({
       process: p.process,
       role: p.role,
