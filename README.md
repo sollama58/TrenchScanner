@@ -12,10 +12,10 @@ TrenchScanner watches the Solana memecoin ecosystem for tokens sitting in the **
 
 ```
 Pump.fun (discovery) ──┐
-                        ├─► trenchscanner-worker ──► Postgres ◄── trenchscanner-api ──► holdex.live/trenches
+                        ├─► trenchscanner-worker ──► Postgres ◄── trenchscanner-api ──► trenchscanner.app
                         └─► trenchscanner-trainer ─┘  (same build, WORKER_ROLE=trainer: model training, AI judge, nightly sweeps)
-DexScreener (pricing) ──┤        (scan loop,                        (SIWS auth,          (dashboard, lives in
-                        │       rug screen,                          filters, matches)     the CultScreener repo)
+DexScreener (pricing) ──┤        (scan loop,                        (SIWS auth,          (dashboard,
+                        │       rug screen,                          filters, matches)     apps/web)
 RugCheck (on-chain) ────┘      scoring, alerts)
 ```
 
@@ -352,7 +352,7 @@ This repo includes a [Render Blueprint](https://render.com/docs/blueprint-spec) 
 2. Render reads `render.yaml` and shows you the services and the database it's about to create. Deploy.
 3. Once the first deploy finishes, set the secrets that can't be auto-generated (Render will prompt for these since they're marked `sync: false` in the blueprint):
    - **`HELIUS_API_KEY`** on both `trenchscanner-api` and `trenchscanner-worker` - get one free at [dev.helius.xyz](https://dev.helius.xyz).
-4. `CORS_ORIGINS` and `PUBLIC_APP_DOMAIN` (on the API) list every host a dashboard is served from: this repo's `apps/web` on `trenchscanner.app` (apex and www) and its old `trenchscanner-web.onrender.com` host, plus the [CultScreener/HolDEX](https://github.com/sollama58/CultScreener) `/trenches/` tab on `holdex.live` (apex and www). `render.yaml` has the exact values. If a dashboard's domain ever changes, update both to match - `PUBLIC_APP_DOMAIN` especially, since a mismatch there breaks sign-in entirely (wallets refuse to sign a message claiming a domain that doesn't match the page they're actually on).
+4. `CORS_ORIGINS` and `PUBLIC_APP_DOMAIN` (on the API) list every host a dashboard is served from: this repo's `apps/web` on `trenchscanner.app` (apex and www) and its old `trenchscanner-web.onrender.com` host. The [CultScreener/HolDEX](https://github.com/sollama58/CultScreener) site on `holdex.live` only links here since 2026-10-06 and is no longer listed. `render.yaml` has the exact values. If a dashboard's domain ever changes, update both to match - `PUBLIC_APP_DOMAIN` especially, since a mismatch there breaks sign-in entirely (wallets refuse to sign a message claiming a domain that doesn't match the page they're actually on).
 
 ### Custom domain and the session cookie
 
@@ -377,9 +377,7 @@ Setup, all on Render and at the DNS provider:
 3. At the DNS provider, add the records Render shows for each, and wait for the certificates.
 4. Set `CORS_ORIGINS` and `PUBLIC_APP_DOMAIN` on `trenchscanner-api` to the values in `render.yaml`.
 
-The old onrender.com hosts keep working throughout. The HolDEX site should keep calling
-`trenchscanner-api.onrender.com`: on `api.trenchscanner.app` its cookie would be `Lax`, which a
-page on `holdex.live` never sends.
+The old onrender.com hosts keep working throughout.
 
 Database migrations run automatically before every api, worker and trainer deploy via `preDeployCommand` - no manual step needed after the first setup. `npm run prisma:deploy` (`scripts/migrate-deploy.sh`) waits out a run another service already started and retries a migration that hit its `lock_timeout`. A new migration that locks a large table (Token, TokenSnapshot, Match, CandidateOutcome, CuratedAlert, User, ...) with an ALTER TABLE, a plain CREATE or DROP INDEX, an UPDATE backfill or a foreign key into it starts with `SET LOCAL lock_timeout = '5s';` so it gives up rather than stall the live services behind a long read; CI checks this (`scripts/check-migration-locks.sh`), and that no two migrations share a timestamp (`scripts/check-migration-timestamps.sh`).
 

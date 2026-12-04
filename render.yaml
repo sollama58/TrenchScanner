@@ -14,10 +14,12 @@
 # training run took the scanner down with it. GET /health/worker reports both, each job labelled
 # with the process that owns it.
 #
-# Two dashboards talk to the API: this repo's own apps/web on trenchscanner-web (custom domain
-# trenchscanner.app, with the API on api.trenchscanner.app), and the CultScreener/HolDEX site's
-# /trenches/ tab (https://github.com/sollama58/CultScreener) on holdex.live. That is why
-# CORS_ORIGINS and PUBLIC_APP_DOMAIN below list both, and the old onrender.com hosts too.
+# One dashboard talks to the API: this repo's own apps/web on trenchscanner-web (custom domain
+# trenchscanner.app, with the API on api.trenchscanner.app; its old onrender.com host still
+# answers). The CultScreener/HolDEX site's /trenches/ tab became a link to trenchscanner.app on
+# 2026-10-06, and holdex.live left CORS_ORIGINS, PUBLIC_APP_DOMAIN and the dashboard's
+# frame-ancestors on 2026-12-04 (program review 2026-12-03, TS-SEC-1): a page there could still
+# sign a wallet in and read back a session for an API it no longer calls.
 #
 # A literal `value:` here is re-applied by every Blueprint sync, so a dashboard edit to it is undone
 # by the next merge that touches this file, without notice (full audit 2026-11-02, FD-1 / DB-6:
@@ -259,11 +261,11 @@ services:
         generateValue: true
       - key: SESSION_TTL_HOURS
         value: "168"
-      # Every host a dashboard is served from - trenchscanner.app and the CultScreener/HolDEX site
-      # each answer on both apex and www, plus trenchscanner-web's own onrender.com host. An origin
-      # missing here is silently blocked by the browser.
+      # Every host a dashboard is served from - trenchscanner.app answers on both apex and www,
+      # plus trenchscanner-web's own onrender.com host. An origin missing here is silently blocked
+      # by the browser.
       - key: CORS_ORIGINS
-        value: https://trenchscanner.app,https://www.trenchscanner.app,https://holdex.live,https://www.holdex.live,https://trenchscanner-web.onrender.com,https://asyl.trenchscanner.app
+        value: https://trenchscanner.app,https://www.trenchscanner.app,https://trenchscanner-web.onrender.com,https://asyl.trenchscanner.app
       # Anti-phishing anchor for Sign-In With Solana - the canonical host of each dashboard, no
       # protocol, comma-separated. Each sign-in is bound to the listed host its request came from;
       # anything else gets the first entry, which its wallet refuses to sign. A missing host breaks
@@ -278,7 +280,7 @@ services:
       # and get SameSite=Lax automatically. See the comment above sessionCookieAttrs in
       # apps/api/src/routes/auth.ts.
       - key: PUBLIC_APP_DOMAIN
-        value: trenchscanner.app,www.trenchscanner.app,holdex.live,trenchscanner-web.onrender.com,asyl.trenchscanner.app
+        value: trenchscanner.app,www.trenchscanner.app,trenchscanner-web.onrender.com,asyl.trenchscanner.app
       # Comma-separated base58 wallet addresses allowed into the Admin Panel - set this to your
       # own wallet's address after the first deploy. Empty means the Admin Panel 403s everyone.
       - key: ADMIN_WALLET_ADDRESSES
@@ -832,8 +834,8 @@ services:
       - type: rewrite
         source: /tokensage/
         destination: /tokensage/index.html
-    # Clickjacking and sniffing guards for the dashboard. frame-ancestors still lets the HolDEX site
-    # frame it, in case its /trenches/ tab ever embeds this page rather than calling the API.
+    # Clickjacking and sniffing guards for the dashboard. frame-ancestors is this site alone: the
+    # HolDEX site's allowance went with its /trenches/ tab (2026-12-04, see the top of this file).
     #
     # The script policy is defence in depth for the session token src/session.ts can keep in
     # localStorage: only this site's own bundles run, plus the inline <script>s of index.html (theme
@@ -850,7 +852,7 @@ services:
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "script-src 'self' https://challenges.cloudflare.com 'sha256-5Z14paLArXMiYwxC/6ty5E5jlf45X+JMHFxkETVMbhE=' 'sha256-KYIyUYVTuGOUtwgz6C9xzns4oKDzv4LdZ6BVTGNVmlU=' 'sha256-IhmdgW+fbeqGynO6WpsUqzt+mNRPrunqFxB29x2a7W8=' 'sha256-eO6WnxT1VOAqTBWNmFSlQhMN2SWrCT/WzqtXBsogR0k='; connect-src 'self' https://api.trenchscanner.app https://trenchscanner-api.onrender.com https://auth.privy.io https://*.rpc.privy.systems wss://*.rpc.privy.systems https://api.relay.link https://api.dexscreener.com https://api.geckoterminal.com; frame-src https://auth.privy.io https://challenges.cloudflare.com; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self' https://holdex.live https://www.holdex.live"
+        value: "script-src 'self' https://challenges.cloudflare.com 'sha256-5Z14paLArXMiYwxC/6ty5E5jlf45X+JMHFxkETVMbhE=' 'sha256-KYIyUYVTuGOUtwgz6C9xzns4oKDzv4LdZ6BVTGNVmlU=' 'sha256-IhmdgW+fbeqGynO6WpsUqzt+mNRPrunqFxB29x2a7W8=' 'sha256-eO6WnxT1VOAqTBWNmFSlQhMN2SWrCT/WzqtXBsogR0k='; connect-src 'self' https://api.trenchscanner.app https://trenchscanner-api.onrender.com https://auth.privy.io https://*.rpc.privy.systems wss://*.rpc.privy.systems https://api.relay.link https://api.dexscreener.com https://api.geckoterminal.com; frame-src https://auth.privy.io https://challenges.cloudflare.com; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'"
       # HTTPS only from the first visit on. No includeSubDomains: only this host's own redirect is
       # certain here, and preload would lock that in for every subdomain.
       - path: /*

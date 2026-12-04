@@ -227,8 +227,9 @@ export const STRICT_WORKER_JOBS: readonly HeartbeatJob[] = [
 export function strictWorkerFailures(jobs: { job: string; stale: boolean; failing?: boolean }[]): string[] {
   return STRICT_WORKER_JOBS.filter((job) => {
     const row = jobs.find((j) => j.job === job);
-    // pipeline-watch's failed runs are its reports (a trainer job failing, a filling disk), not
-    // the watcher failing; only its silence counts here.
+    // pipeline-watch's failed runs are its verdict that the alert path stalled (its other reports,
+    // a trainer job failing or a filling disk, no longer fail the run: 2026-12-04), not the watcher
+    // failing; only its silence counts here.
     return !row || row.stale || (row.failing === true && job !== "pipeline-watch");
   });
 }
@@ -662,7 +663,8 @@ function lastRunSummary(meta: unknown): Record<string, unknown> | null {
     "pumpRelay",
     "launchPoller",
     // PumpPortal's stream as the cycle found it: connected (1 or 0), connects since boot, seconds
-    // since its last launch and trade, tradesRefused (program audit 2026-11-28, FD-5).
+    // since its last launch and trade, tradesRefused (program audit 2026-11-28, FD-5); the trade
+    // book's size and the last full hour's launches, trades and traded mints (2026-12-04).
     "pumpPortal",
     "curveCandles",
     "candleBackfill",

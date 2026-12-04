@@ -1448,7 +1448,7 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().positive().default(4000),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
 
-  // The dashboard's real, canonical host[:port] (no protocol) - e.g. "holdex.live"
+  // The dashboard's real, canonical host[:port] (no protocol) - e.g. "trenchscanner.app"
   // in production, "localhost:5173" for local dev. This is the anti-phishing anchor for Sign-In
   // With Solana: it's embedded in every sign-in message as the EIP-4361 `domain` field, which
   // Wallet-Standard-compliant wallets (Phantom, Solflare) cross-check against the page's actual
@@ -1456,8 +1456,8 @@ const envSchema = z.object({
   // this domain while running on a different one. Must be updated if the dashboard's real domain
   // changes (same caveat CORS_ORIGINS already has).
   //
-  // May be a comma-separated list when more than one dashboard is live at once - the
-  // CultScreener/HolDEX /trenches/ tab and this repo's own apps/web on trenchscanner.app. Each
+  // May be a comma-separated list when the dashboard answers on more than one host - apps/web on
+  // trenchscanner.app, www and its old onrender.com host (holdex.live was listed until 2026-12-04). Each
   // sign-in is bound to the listed host its request came from (see appDomainForOrigin); a request
   // from anywhere else is bound to the FIRST entry, which a wallet on that other page will refuse.
   PUBLIC_APP_DOMAIN: z.string().default("localhost:5173"),
