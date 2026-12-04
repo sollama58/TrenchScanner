@@ -101,15 +101,15 @@ describe("the summary's warning lines (live audit 2026-12-04)", () => {
 
   it("tells a running desk that cannot trade, or has not", () => {
     const now = Date.parse("2026-12-04T17:10:00Z");
-    const desk = { running: true, tradeTopPct: 20, usableDecides24h: 12, now };
-    // 12 usable decides in the day, the last position opened on 12-01.
+    const desk = { running: true, tradeTopPct: 20, usableDecides7d: 12, now };
+    // 12 usable decides in the week, the last position opened on 12-01.
     expect(fdsaIdleWarnings({ ...desk, lastOpenedAt: new Date("2026-12-01T02:10:00Z") })).toEqual([
-      "FDSA's trade line is not ranked: 12 usable decides in the last 24 h, under the 20 it ranks on, so it trades only above the fixed bar",
+      "FDSA's trade line is not ranked: 12 usable decides in the last 7 days, under the 20 it ranks on, so it trades only above the fixed bar",
       "FDSA is running and has not opened a position for 3 days",
     ]);
     // Enough decides and a recent trade; a fixed line by choice; a paused desk.
     expect(
-      fdsaIdleWarnings({ ...desk, usableDecides24h: 40, lastOpenedAt: new Date("2026-12-04T09:00:00Z") }),
+      fdsaIdleWarnings({ ...desk, usableDecides7d: 40, lastOpenedAt: new Date("2026-12-04T09:00:00Z") }),
     ).toEqual([]);
     expect(fdsaIdleWarnings({ ...desk, tradeTopPct: 0, lastOpenedAt: null })).toEqual([]);
     expect(

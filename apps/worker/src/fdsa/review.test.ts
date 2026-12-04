@@ -677,6 +677,86 @@ describe.skipIf(!dbAvailable)("FDSA review pipeline", () => {
       await prisma.fdsaReview.deleteMany({ where: { tokenId: seedToken.id } });
     }
   });
+
+  describe("FDSA trade line on a thin day (live audit 2026-12-04)", () => {
+    const decide = (
+      tokenId: string,
+      probability2x: number,
+      createdAt: Date,
+      error: string | null = null,
+    ) => ({
+      tokenId,
+      stage: "decide",
+      model: env.FDSA_DECIDE_MODEL,
+      effort: "medium",
+      promptVersion: FDSA_PROMPT_VERSIONS.decide,
+      decision: error === null ? "pass" : null,
+      probability2x: error === null ? probability2x : null,
+      error,
+      alertAt: createdAt,
+      anchorPriceUsd: 0.0001,
+      anchorMcapUsd: 85_000,
+      latencyMs: 1,
+      createdAt,
+    });
+    const HOUR = 3_600_000;
+
+    beforeEach(() => {
+      resetFdsaReviews();
+    });
+
+    it("ranks on the newest 20 decides of the week when the day has fewer", async () => {
+      const ranked: Env = { ...env, FDSA_TRADE_TOP_PCT: 20 };
+      const now = new Date("2001-04-20T12:00:00Z");
+      vi.setSystemTime(now);
+      const at = (hoursAgo: number) => new Date(now.getTime() - hoursAgo * HOUR);
+      const token = await prisma.token.create({ data: { mintAddress: `${TAG}-thin-day`, symbol: "S" } });
+      // 2026-12-04 as production stood: 12 usable decides in the day, a day and a half of failed
+      // ones before them, and the desk's ordinary decides before that.
+      await prisma.fdsaReview.createMany({
+        data: [
+          ...[0.24, 0.22, 0.18, 0.17, 0.17, 0.16, 0.16, 0.14, 0.12, 0.12, 0.12, 0.09].map((p, i) =>
+            decide(token.id, p, at(1 + i)),
+          ),
+          ...Array.from({ length: 6 }, (_, i) =>
+            decide(token.id, 0, at(30 + i), "invalid ANTHROPIC_API_KEY"),
+          ),
+          ...[0.31, 0.27, 0.23, 0.21, 0.2, 0.2, 0.18, 0.15, 0.12, 0.12].map((p, i) =>
+            decide(token.id, p, at(80 + i)),
+          ),
+          // Past the week: never counted.
+          ...Array.from({ length: 30 }, (_, i) => decide(token.id, 0.6, at(8 * 24 + i))),
+        ],
+      });
+      try {
+        // The newest 20 usable: the day's 12 and the 8 newest before the outage. A 20% share is 4:
+        // 0.31, 0.27, 0.24 and 0.23, so the line is 0.23 - not the fixed 50% nothing reached.
+        expect(await fdsaHeartbeat(ranked)).toMatchObject({ tradeLine: 0.23, tradeLineRanked: true });
+      } finally {
+        await prisma.fdsaReview.deleteMany({ where: { tokenId: token.id } });
+      }
+    });
+
+    it("stays on the fixed bar while the week has under 20 usable decides", async () => {
+      const ranked: Env = { ...env, FDSA_TRADE_TOP_PCT: 20 };
+      const now = new Date("2001-05-20T12:00:00Z");
+      vi.setSystemTime(now);
+      const token = await prisma.token.create({ data: { mintAddress: `${TAG}-new-desk`, symbol: "S" } });
+      await prisma.fdsaReview.createMany({
+        data: Array.from({ length: 19 }, (_, i) =>
+          decide(token.id, 0.2, new Date(now.getTime() - (1 + i * 6) * HOUR)),
+        ),
+      });
+      try {
+        expect(await fdsaHeartbeat(ranked)).toMatchObject({
+          tradeLine: env.FDSA_TRADE_MIN_P2X,
+          tradeLineRanked: false,
+        });
+      } finally {
+        await prisma.fdsaReview.deleteMany({ where: { tokenId: token.id } });
+      }
+    });
+  });
 });
 
 describe("FDSA screen line", () => {
