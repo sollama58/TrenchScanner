@@ -3880,6 +3880,23 @@ model WalletBehaviour {
   computedAt DateTime
 }
 
+/// The coin simulator's admin preview (core's sim/coinSim.ts; owner pick "Admin-only preview first",
+/// 2026-12-05): the direct model (knobs to calibrated odds of a 2x before the stop, of the stop
+/// first, and the 15-minute peak band) as `model` JSON, and the look-alike library (every training
+/// coin's out-of-fold reads, real 15-minute path and group flows) as gzip of JSON in `library`.
+/// Rebuilt hourly by the trainer's coinSimJob.ts, which keeps the newest few; read by the API's
+/// Admin > Coin simulator only. Nothing live reads it.
+model CoinSimModel {
+  id        String   @id @default(cuid())
+  trainedAt DateTime @default(now())
+  rows      Int
+  model     Json
+  library   Bytes
+  bytes     Int
+
+  @@index([trainedAt])
+}
+
 /// Likely side wallets of a KOL (user ask 2026-10-14): a wallet that, over the last 24 hours, first
 /// bought more than POSSIBLE_SIDE_MIN_PCT of the KOL's tracked coins within a few minutes of it,
 /// on more than POSSIBLE_SIDE_MIN_SHARED coins (kolSideWalletsJob.ts). Rebuilt whole every hour.

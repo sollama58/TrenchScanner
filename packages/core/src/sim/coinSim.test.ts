@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import { boostedMargin, prng, trainBoostedCurator, type BoostingRow } from "../curation/boosting.js";
+import { CANDIDATE_FEATURE_NAMES } from "../curation/features.js";
+import { BUYER_GROUPS } from "../wallets/webs.js";
+import {
+  applySimKnobs,
+  auc,
+  fitCoinSim,
+  SIM_INPUTS,
+  SIM_KNOBS,
+  SIM_LOOKALIKES,
+  SIM_PATH_POINTS,
+  SIM_TRAITS,
+  simBagInput,
+  simInputsOf,
+  simLabels,
+  simLookalikes,
+  simMixFromFeatures,
+  simPathOf,
+  simPeakRank,
+  simRead,
+  SimRangeError,
+  type SimMix,
+  type SimTrainingRow,
+} from "./coinSim.js";
+
+const T0 = Date.parse("2026-11-01T00:00:00Z");
+
+/** Synthetic coins where a big web bag lifts the 2x and a big dev buy lifts the stop. */
+function syntheticRows(n: number, seed = 7): SimTrainingRow[] {
+  const rand = prng(seed);
+  return Array.from({ length: n }, (_, i) => {
+    const web = rand() * 30;
+    const dev = rand() * 30;
+    const bag = Object.fromEntries(BUYER_GROUPS.map((g) => [g, rand() * 5])) as SimMix["bag"];
+    bag.web = web;
+    const mix: SimMix = {
+      bag,
+      preBuyers: Math.round(20 + web * 3),
+      webBuyers: Math.round(web),
+      webCount: 2,
+      webMaxWallets: 4,
+      devInWeb: 0,
+    };
+    const win = rand() < 0.05 + web / 40;
+    const stop = !win && rand() < 0.2 + dev / 40;
+    const peak = win ? 2 + rand() * 3 : 0.5 + rand();
+    const path = Array.from(
+      { length: SIM_PATH_POINTS },
+      (_, k) => 1 + ((peak - 1) * k) / (SIM_PATH_POINTS - 1),
+    );
+    return {
+      tokenId: `t${i}`,
+      mint: `m${i}`,
+      symbol: null,
+      anchorAt: new Date(T0 + i * 60_000),
+      inputs: simInputsOf(mix, { devBuySupplyPct: dev, mcapUsd: 15_000 + rand() * 10_000 }),
+      win,
+      stop,
+      peak: i % 5 === 0 ? null : peak,
+      path: i % 5 === 0 ? null : path,
+      solIn: BUYER_GROUPS.map((g) => (g === "web" ? web : 1)),
+      solOut: BUYER_GROUPS.map(() => 1),
+      buyers: BUYER_GROUPS.map((g) => (g === "web" ? Math.round(web * 2) : 3)),
+    };
+  });
+}
+
+describe("coin simulator inputs", () => {
+  it("reads only traits the decision rows record", () => {
+    const names = new Set<string>(CANDIDATE_FEATURE_NAMES);
+    expect(SIM_TRAITS.filter((t) => !names.has(t))).toEqual([]);
+    expect(new Set(SIM_INPUTS).size).toBe(SIM_INPUTS.length);
+    for (const k of SIM_KNOBS) expect(SIM_INPUTS).toContain(k);
+  });
+
+  it("takes the live mix off a decision row only when every bag is there", () => {
+    const features: Record<string, unknown> = {
+      mixBagLaunchSniperPct: 1,
+      mixBagFastBotPct: 2,
+      mixBagRegularPct: 3,
+      mixBagQuickFlipperPct: 0,
+      mixBagSingleShotPct: 0,
+      mixBagLatecomerPct: 0,
+      mixBagSlowHolderPct: 0,
+      mixBagExitLiquidityPct: 0,
+      mixBagThinPct: 0,
+      mixBagNewWalletPct: 4,
+      mixBagWebPct: 10,
+      mixBagWebCreatorPct: 2,
+      mixPageBuyers: 50,
+      mixWebBuyers: 8,
+      mixPageComplete: 1,
+    };
+    const live = simMixFromFeatures(features)!;
+    expect(live.complete).toBe(true);
+    expect(live.mix.bag.web).toBe(10);
+    expect(simInputsOf(live.mix, {}).simWebBag).toBe(12);
+    expect(simMixFromFeatures({ ...features, mixBagWebPct: null })).toBeNull();
+  });
+
+  it("labels a stop only inside the 15 minutes and never on a win", () => {
+    const anchorAt = new Date(T0);
+    expect(simLabels({ anchorAt, labelValue: 1, stoppedAt: new Date(T0 + 60_000) })).toEqual({
+      win: true,
+      stop: false,
+    });
+    expect(simLabels({ anchorAt, labelValue: 0, stoppedAt: new Date(T0 + 60_000) })).toEqual({
+      win: false,
+      stop: true,
+    });
+    expect(simLabels({ anchorAt, labelValue: 0, stoppedAt: new Date(T0 + 20 * 60_000) })).toEqual({
+      win: false,
+      stop: false,
+    });
+  });
+
+  it("reads the 15-minute path off a recorded price path, and refuses one that ends early", () => {
+    const startAt = new Date(T0);
+    const rows = [
+      { sec: 0, price: 1 },
+      { sec: 30, price: 2 },
+      { sec: 35, price: 3 },
+      { sec: 100, price: 2.5 },
+      { sec: 1000, price: 1 },
+    ];
+    const read = simPathOf(rows, startAt, new Date(T0 + 1_200_000), new Date(T0 + 30_000))!;
+    expect(read.path).toHaveLength(SIM_PATH_POINTS);
+    expect(read.path[0]).toBe(1);
+    expect(read.path[1]).toBe(1.5);
+    expect(read.peak).toBe(1.5);
+    expect(simPathOf(rows, startAt, new Date(T0 + 600_000), new Date(T0 + 30_000))).toBeNull();
+    expect(
+      simPathOf(rows, new Date(T0 + 60_000), new Date(T0 + 1_200_000), new Date(T0 + 30_000)),
+    ).toBeNull();
+  });
+
+  it("scores AUC with ties counted half", () => {
+    expect(auc([0.1, 0.4, 0.35, 0.8], [false, false, true, true])).toBeCloseTo(0.75);
+    expect(auc([1, 1], [true, false])).toBe(0.5);
+    expect(auc([1, 2], [true, true])).toBeNull();
+  });
+});
+
+describe("the quantile objective", () => {
+  it("fits a target's quantiles", async () => {
+    const rand = prng(3);
+    const rows: BoostingRow[] = Array.from({ length: 2_000 }, (_, i) => {
+      const x = rand();
+      return {
+        anchorAt: new Date(T0 + i * 1_000),
+        features: { x },
+        labelValue: 0,
+        target: x * 10 + rand() * 4,
+      };
+    });
+    const fit = (quantileAlpha: number) =>
+      trainBoostedCurator(rows, {
+        featureNames: ["x"],
+        objective: "quantile",
+        quantileAlpha,
+        learningRate: 0.1,
+        bagSeeds: 1,
+      });
+    const [q10, q50, q90] = await Promise.all([fit(0.1), fit(0.5), fit(0.9)]);
+    // At x = 0.5 the target is 5 plus uniform 0..4: quantiles about 5.4, 7 and 8.6.
+    expect(boostedMargin(q10, { x: 0.5 })).toBeGreaterThan(4.6);
+    expect(boostedMargin(q10, { x: 0.5 })).toBeLessThan(6.2);
+    expect(boostedMargin(q50, { x: 0.5 })).toBeGreaterThan(6.2);
+    expect(boostedMargin(q50, { x: 0.5 })).toBeLessThan(7.8);
+    expect(boostedMargin(q90, { x: 0.5 })).toBeGreaterThan(7.8);
+    expect(boostedMargin(q90, { x: 0.5 })).toBeLessThan(9.4);
+  });
+});
+
+describe("fitCoinSim", () => {
+  it("fits calibrated odds, ranges and a look-alike library, and refuses knobs out of range", async () => {
+    const rows = syntheticRows(800);
+    const { model, library } = await fitCoinSim(rows, new Date(T0 + 86_400_000));
+    expect(library).toHaveLength(800);
+    expect(model.oof.aucWin).toBeGreaterThan(0.6);
+    expect(model.ranges[simBagInput("web")]!.hi).toBeGreaterThan(25);
+    expect(model.buyersPerPct.web).toBeCloseTo(2, 0);
+
+    const coin = rows[400]!;
+    const low = applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 1 });
+    const high = applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 28 });
+    expect(high.simWebBag).toBeCloseTo(28 + (coin.inputs[simBagInput("webCreatorTied")] ?? 0));
+    expect(high.simPreBuyers!).toBeGreaterThan(low.simPreBuyers!);
+    const readLow = simRead(model, low);
+    const readHigh = simRead(model, high);
+    expect(readHigh.winPct!).toBeGreaterThan(readLow.winPct!);
+    expect(readHigh.peak.p10).toBeLessThanOrEqual(readHigh.peak.p50);
+    expect(readHigh.peak.p50).toBeLessThanOrEqual(readHigh.peak.p90);
+
+    expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
+    expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("slowHolder")]: 1 })).toThrow(/not a knob/);
+
+    const near = simLookalikes(
+      library,
+      { winRank: readHigh.winRank, stopRank: readHigh.stopRank, peakRank: simPeakRank(model, high) },
+      coin.mint,
+    );
+    expect(near.coins).toBe(SIM_LOOKALIKES);
+    expect(near.paths.every((p) => p.mint !== coin.mint)).toBe(true);
+    expect(near.band).toHaveLength(SIM_PATH_POINTS);
+    expect(near.band[0]!.p50).toBe(1);
+    expect(near.traded.map((t) => t.group)).toEqual([...BUYER_GROUPS]);
+    // The look-alikes of a high-odds reading won more than those of a low one.
+    const nearLow = simLookalikes(library, {
+      winRank: readLow.winRank,
+      stopRank: readLow.stopRank,
+      peakRank: simPeakRank(model, low),
+    });
+    expect(near.winShare).toBeGreaterThan(nearLow.winShare);
+  }, 120_000);
+
+  it("refuses too few rows", async () => {
+    await expect(fitCoinSim(syntheticRows(50))).rejects.toThrow(/too few rows/);
+  });
+});

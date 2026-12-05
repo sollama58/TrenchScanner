@@ -125,6 +125,7 @@ import { runDevLaunchRiskJob } from "./jobs/devLaunchRiskJob.js";
 import { runKolSideWalletsJob } from "./jobs/kolSideWalletsJob.js";
 import { runWalletCohortJob } from "./jobs/walletCohortJob.js";
 import { runWalletWebJob } from "./jobs/walletWebJob.js";
+import { runCoinSimJob } from "./jobs/coinSimJob.js";
 import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
@@ -1334,6 +1335,27 @@ async function main() {
             await lastSuccessfulRunAt("wallet-risk"),
             60 * 60_000,
             22 * 60_000,
+            Date.now(),
+          ),
+      },
+    ),
+  );
+  // The coin simulator's admin preview (coinSimJob.ts; owner pick 2026-12-05), hourly, 40 minutes
+  // off wallet-risk's slot: 18 minutes after the wallet webs it reads (22), and clear of the
+  // cohorts (45) and the side wallets (30).
+  schedule("coin-sim", () =>
+    scheduleInterval(
+      "coin-sim",
+      takingRunNow("coin-sim", () => withJobLock("coin-sim", () => runCoinSimJob())),
+      60,
+      {
+        deadlineMinutes: 30,
+        runEarly: onRunNow("coin-sim"),
+        firstRunDelayMs: async () =>
+          offsetCadenceDelayMs(
+            await lastSuccessfulRunAt("wallet-risk"),
+            60 * 60_000,
+            40 * 60_000,
             Date.now(),
           ),
       },

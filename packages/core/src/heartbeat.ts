@@ -31,6 +31,7 @@ export type HeartbeatJob =
   | "kol-side-wallets"
   | "wallet-cohorts"
   | "wallet-webs"
+  | "coin-sim"
   | "fdsa-exit-lab"
   | "fdsa-decide-replay"
   | "kol-wallets"
@@ -112,6 +113,9 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   "wallet-cohorts": "trainer",
   // Batch SQL and in-memory pairing over the trade tape (walletWebJob.ts).
   "wallet-webs": "trainer",
+  // Fits the coin simulator's admin preview from the trade tape and price paths (coinSimJob.ts):
+  // boosted trees, batch CPU, no outside call.
+  "coin-sim": "trainer",
   // Replays FDSA exit plans over the recorded price paths (fdsaExitLabJob.ts): batch CPU over
   // stored rows, no outside call.
   "fdsa-exit-lab": "trainer",
@@ -272,6 +276,7 @@ export const JOB_LOCKED_JOBS: readonly HeartbeatJob[] = [
   "dev-launch-risk",
   "wallet-cohorts",
   "wallet-webs",
+  "coin-sim",
 ];
 
 /**

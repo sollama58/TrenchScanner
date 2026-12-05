@@ -92,7 +92,7 @@ export interface BoostedCuratorParams {
  * fits a one-dimensional logistic map from that sum to the clean-2x label (Platt scaling) and
  * folds it into the trees, so every stored model still scores as a probability of a clean 2x.
  */
-export type BoostingObjective = "logistic" | "lambdarank" | "runSize" | "return" | "payoff";
+export type BoostingObjective = "logistic" | "lambdarank" | "runSize" | "return" | "payoff" | "quantile";
 
 /** Squared-error objectives: the trees fit a number per row (regressionTarget), not a class. */
 const isRegression = (objective: BoostingObjective) => objective === "runSize" || objective === "return";
@@ -112,6 +112,8 @@ export interface BoostingRow {
   returnPct?: number;
   crashed?: boolean;
   survived?: boolean;
+  /** The "quantile" objective's target (any real number, e.g. a log peak multiple). */
+  target?: number;
 }
 
 export interface BoostingOptions {
@@ -159,6 +161,12 @@ export interface BoostingOptions {
    * and with too few rows to hold out none is. See BoostedCuratorParams.offset.
    */
   offsetInput?: string;
+  /**
+   * The "quantile" objective's quantile, in (0, 1): the trees fit the alpha-quantile of each row's
+   * `target` by pinball loss, LightGBM's objective="quantile" (the coin simulator's peak band,
+   * sim/coinSim.ts). Default 0.5, the median.
+   */
+  quantileAlpha?: number;
 }
 
 /**
@@ -303,7 +311,12 @@ interface Split {
 export type ResolvedBoostingOptions = Required<
   Omit<
     BoostingOptions,
-    "recencyHalfLifeDays" | "legacyLabelWeight" | "runWeightPerDoubling" | "featureNames" | "offsetInput"
+    | "recencyHalfLifeDays"
+    | "legacyLabelWeight"
+    | "runWeightPerDoubling"
+    | "featureNames"
+    | "offsetInput"
+    | "quantileAlpha"
   >
 >;
 
@@ -611,7 +624,43 @@ export function payoffWeights(rows: BoostingRow[], base: Float64Array): Float64A
 }
 
 function regressionTarget(objective: BoostingObjective): ((row: BoostingRow) => number) | null {
-  return objective === "runSize" ? runSizeTarget : objective === "return" ? returnTarget : null;
+  return objective === "runSize"
+    ? runSizeTarget
+    : objective === "return"
+      ? returnTarget
+      : objective === "quantile"
+        ? quantileTarget
+        : null;
+}
+
+function quantileTarget(row: BoostingRow): number {
+  if (row.target === undefined || !Number.isFinite(row.target)) {
+    throw new Error('the "quantile" objective needs a finite target on every row');
+  }
+  return row.target;
+}
+
+/**
+ * The weighted alpha-quantile of `value` over `idx` (the smallest value whose cumulative weight
+ * reaches alpha of the total). 0 on no rows.
+ */
+export function weightedQuantile(
+  idx: number[],
+  value: (i: number) => number,
+  weight: (i: number) => number,
+  alpha: number,
+): number {
+  if (idx.length === 0) return 0;
+  const sorted = [...idx].sort((a, b) => value(a) - value(b));
+  let total = 0;
+  for (const i of sorted) total += weight(i);
+  const goal = alpha * total;
+  let acc = 0;
+  for (const i of sorted) {
+    acc += weight(i);
+    if (acc >= goal) return value(i);
+  }
+  return value(sorted[sorted.length - 1]!);
 }
 
 const TEN_X_LABEL = Math.log2(TEN_X_MULTIPLE);
@@ -734,6 +783,7 @@ async function boost(
   featureNames: string[],
   offsetInput: string | undefined,
   prepared?: PreparedBins,
+  quantileAlpha = 0.5,
 ): Promise<{
   baseScore: number;
   trees: BoostedTree[];
@@ -755,6 +805,7 @@ async function boost(
     return payoff ? payoffWeights(rs, w) : w;
   };
   const weights = weightsOf(fit);
+  const quantile = objective === "quantile";
   const target = regressionTarget(objective);
   const targets = target ? Float64Array.from(fit, target) : null;
   const gains = objective === "lambdarank" ? Float64Array.from(fit, (r) => 2 ** relevanceTier(r) - 1) : null;
@@ -767,7 +818,14 @@ async function boost(
     wPos += weights[i]! * (targets ? targets[i]! : ys[i]!);
   }
   let baseScore: number;
-  if (isRegression(objective)) {
+  if (quantile && targets) {
+    baseScore = weightedQuantile(
+      Array.from(targets.keys()),
+      (i) => targets[i]!,
+      (i) => weights[i]!,
+      quantileAlpha,
+    );
+  } else if (isRegression(objective)) {
     baseScore = wPos / wSum;
   } else if (objective === "lambdarank") {
     baseScore = 0;
@@ -832,6 +890,14 @@ async function boost(
       grad.fill(0);
       hess.fill(0);
       for (const g of groups) lambdaRankGroup(g, margin, gains, weights, grad, hess);
+    } else if (quantile && targets) {
+      // Pinball loss: the gradient is the side of the target a row's margin sits on. Its hessian is
+      // zero, so the split search runs on a unit hessian and each node's value is renewed to the
+      // alpha-quantile of its rows' residuals below (LightGBM's leaf renewal for this objective).
+      for (let i = 0; i < fit.length; i++) {
+        grad[i] = (margin[i]! > targets[i]! ? 1 - quantileAlpha : -quantileAlpha) * weights[i]!;
+        hess[i] = weights[i]!;
+      }
     } else if (targets) {
       for (let i = 0; i < fit.length; i++) {
         grad[i] = (margin[i]! - targets[i]!) * weights[i]!;
@@ -855,6 +921,17 @@ async function boost(
       hess,
       opts,
       features: features.length > 0 ? features : allFeatures,
+      ...(quantile && targets
+        ? {
+            nodeValue: (_g: number, _h: number, nodeRows: Uint32Array) =>
+              weightedQuantile(
+                Array.from(nodeRows),
+                (i) => targets[i]! - margin[i]!,
+                (i) => weights[i]!,
+                quantileAlpha,
+              ) * opts.learningRate,
+          }
+        : {}),
     });
     trees.push(tree);
     for (let i = 0; i < fit.length; i++) {
@@ -874,6 +951,11 @@ async function boost(
       let ndcg = 0;
       for (const g of validGroups) ndcg += lambdaRankGroup(g, validMargin, validGains, validW, null, null);
       loss = 1 - ndcg / Math.max(1, validGroups.length);
+    } else if (quantile && validTargets) {
+      for (let i = 0; i < valid.length; i++) {
+        const r = validTargets[i]! - validMargin[i]!;
+        loss += validW[i]! * (r >= 0 ? quantileAlpha * r : (quantileAlpha - 1) * r);
+      }
     } else if (validTargets) {
       for (let i = 0; i < valid.length; i++) loss += validW[i]! * (validMargin[i]! - validTargets[i]!) ** 2;
     } else {
@@ -1016,7 +1098,10 @@ export async function trainBoostedCurator(
   const valid = sorted.slice(cut);
   const validTokens = new Set(valid.flatMap((r) => (r.tokenId === undefined ? [] : [r.tokenId])));
   const fit = sorted.slice(0, cut).filter((r) => r.tokenId === undefined || !validTokens.has(r.tokenId));
-  const validWins = valid.filter((r) => isWin(r)).length;
+  // The quantile objective has no wins to count: any validation rows will do.
+  const validWins = opts.objective === "quantile" ? valid.length : valid.filter((r) => isWin(r)).length;
+  const quantileAlpha = options.quantileAlpha ?? 0.5;
+  if (!(quantileAlpha > 0 && quantileAlpha < 1)) throw new Error("quantileAlpha must be in (0, 1)");
   // Every bag bins the same two row sets the same way (only the seed differs), so each is binned
   // once and shared: a third of a 3-bag fit's input reading and binning, with identical bins.
   let fitBins: PreparedBins | undefined;
@@ -1045,6 +1130,7 @@ export async function trainBoostedCurator(
         featureNames,
         offsetInput,
         fitBins,
+        quantileAlpha,
       );
       // At least a handful: a forest that "stops" at 1-2 trees is barely more than the base rate.
       // On a given log-odds that start is the point, so as few as none are kept.
@@ -1062,6 +1148,7 @@ export async function trainBoostedCurator(
       featureNames,
       offsetInput,
       allBins,
+      quantileAlpha,
     );
     return final;
   };
@@ -1076,7 +1163,7 @@ export async function trainBoostedCurator(
     bags === 1
       ? final.trees
       : grown.flatMap((g) => g.trees.map((t) => ({ ...t, value: t.value.map((v) => v * k) })));
-  if (opts.objective !== "logistic") {
+  if (opts.objective !== "logistic" && opts.objective !== "quantile") {
     // The sum of the trees is an ordering, not a log-odds: map it onto the clean-2x label. The
     // final fit already binned exactly these rows, so its bins are reused rather than rebuilt.
     const binned = final.binned;
@@ -1156,6 +1243,20 @@ function offsetShift(
   if (params.offset === undefined) return 0;
   const v = features[params.offset.input];
   return v === null || v === undefined || !Number.isFinite(v) ? 0 : v - params.offset.centre;
+}
+
+/**
+ * The forest's raw sum for this candidate (the log-odds before the sigmoid; for the "quantile"
+ * objective, the predicted quantile of the target itself).
+ */
+export function boostedMargin(
+  params: Omit<BoostedCuratorParams, "threshold">,
+  features: Record<string, number | null | undefined>,
+): number {
+  const x = transformedVector(params, features);
+  let z = params.baseScore + offsetShift(params, features);
+  for (const tree of params.trees) z += tree.value[leafOf(tree, x)]!;
+  return z;
 }
 
 /** Predicted probability of a clean 2x-within-1-hour. */
