@@ -31,6 +31,8 @@ const logger = createLogger("pumpportal-stream");
 
 export interface StreamEvent {
   kind: "create" | "migrate";
+  /** Where the launch came from: PumpPortal (absent), or the chain's logs (heliusLaunchFeed.ts). */
+  source?: "helius";
   mintAddress: string;
   symbol?: string;
   name?: string;

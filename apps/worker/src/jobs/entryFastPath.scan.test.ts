@@ -329,6 +329,36 @@ describe.skipIf(!dbAvailable)("the entry fast path's first scan", () => {
     expect(await prisma.tokenSnapshot.count({ where: { tokenId: token.id } })).toBe(1);
   }, 60_000);
 
+  it("records a launch buffered on the chain's launch feed, as the feed's (2026-12-05)", async () => {
+    const env: Env = { ...loadEnv(), TOKENSAGE_ENABLED: false };
+    const mint = address("pump");
+    created.push(mint);
+    const market = new Map([[mint, reading(mint)]]);
+    const deps: ScanDeps = {
+      ...fakeDeps(market, new Map([[mint, Array.from({ length: 10 }, () => address())]])),
+      stream: { drain: () => [], pendingLaunch: () => undefined },
+      launchFeed: {
+        drain: () => [],
+        pendingLaunch: (m) =>
+          m === mint
+            ? {
+                kind: "create",
+                source: "helius",
+                mintAddress: mint,
+                symbol: "NEW",
+                name: "New",
+                launchpad: "pumpfun",
+                at: new Date(),
+              }
+            : undefined,
+      },
+    };
+    const result = await runEntryScan(deps, env, mint);
+    expect(result.skipped).toBeUndefined();
+    const token = await prisma.token.findUniqueOrThrow({ where: { mintAddress: mint } });
+    expect(token.discoverySource).toBe("helius");
+  }, 60_000);
+
   it("scans nothing for a coin it has no row or launch for", async () => {
     const env: Env = { ...loadEnv(), TOKENSAGE_ENABLED: false };
     const deps = fakeDeps(new Map(), new Map());

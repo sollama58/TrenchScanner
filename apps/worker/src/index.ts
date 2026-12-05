@@ -158,6 +158,7 @@ import { coinbaseSolNow, SolUsdHistory } from "./jobs/solUsdHistory.js";
 import { startCandleBackfill } from "./jobs/candleBackfill.js";
 import { onHolderStreamTx, setHolderTransferStream } from "./jobs/holderTransfers.js";
 import { JupiterLaunchPoller } from "./discovery/jupiterLaunchPoller.js";
+import { HeliusLaunchFeed, LAUNCH_FEED_KEY } from "./discovery/heliusLaunchFeed.js";
 import { LaunchScreen } from "./jobs/launchScreen.js";
 import {
   knownMayhem,
@@ -393,8 +394,11 @@ async function main() {
   // The live tape's trades off the chain's logs, on the same socket (tapeLogsFeed.ts).
   const tapeLogsOn = scans && env.LIVE_TAPE_LOGS_MAX_COINS > 0 && env.LIVE_TAPE_PAGES_PER_CYCLE > 0;
   let tapeLogs: TapeLogsFeed | null = null;
+  // Every Pump.fun launch off the chain's logs, on the same socket (heliusLaunchFeed.ts).
+  const launchFeedOn = scans && env.HELIUS_LAUNCH_FEED;
+  let launchFeed: HeliusLaunchFeed | undefined;
   const heliusStream =
-    (holderStreamOn || burnStreamOn || curveTapeOn || tapeLogsOn) && env.HELIUS_API_KEY
+    (holderStreamOn || burnStreamOn || curveTapeOn || tapeLogsOn || launchFeedOn) && env.HELIUS_API_KEY
       ? new HeliusAccountStream(
           HeliusAccountStream.urlFor(env.HELIUS_API_KEY),
           (key, signature, tx) => {
@@ -406,7 +410,10 @@ async function main() {
             if (key.startsWith(CURVE_STREAM_KEY_PREFIX)) onCurveStreamUpdate(key, data, bytes, slot);
             else if (key.startsWith(POOL_STREAM_KEY_PREFIX)) onPoolStreamUpdate(key, data, bytes, slot);
           },
-          (key, signature, logs, bytes) => void tapeLogs?.onLogs(key, signature, logs, bytes),
+          (key, signature, logs, bytes) => {
+            if (key === LAUNCH_FEED_KEY) launchFeed?.onLogs(signature, logs, bytes);
+            else void tapeLogs?.onLogs(key, signature, logs, bytes);
+          },
         )
           // Filed by stream, so each reads apart in Admin > API usage (Helius efficiency audit
           // 2026-11-21): the feature stays the prefix, so its old total is the sum of these.
@@ -422,20 +429,26 @@ async function main() {
                   ? "burns"
                   : "holders"
                 : kind === "logs"
-                  ? "tape-logs"
+                  ? key === LAUNCH_FEED_KEY
+                    ? "launches"
+                    : "tape-logs"
                   : kind === "slot"
                     ? "slots"
                     : "control",
           )
           .maxTxKeys(env.HELIUS_HOLDER_STREAM_MAX_KEYS)
-          // Two keys a coin: its curve and its pool.
-          .maxLogsKeys(Math.max(1, env.LIVE_TAPE_LOGS_MAX_COINS * 2))
+          // Two keys a coin: its curve and its pool; and the launch feed's one.
+          .maxLogsKeys(Math.max(1, env.LIVE_TAPE_LOGS_MAX_COINS * 2 + (launchFeedOn ? 1 : 0)))
       : null;
   if (heliusStream && tapeLogsOn) {
     tapeLogs = new TapeLogsFeed(heliusStream, env.LIVE_TAPE_LOGS_MAX_COINS);
     setLiveTapeLogs(tapeLogs);
   }
   heliusStream?.start();
+  if (heliusStream && launchFeedOn) {
+    launchFeed = new HeliusLaunchFeed(heliusStream);
+    launchFeed.start();
+  }
   if (heliusStream && burnStreamOn) heliusStream.watch(BURN_STREAM_KEY, [SUBSCRIPTION_MINT]);
   setHolderTransferStream(holderStreamOn ? heliusStream : null);
   // TokenSage requests queued by the scan are re-sent between cycles too - see
@@ -491,9 +504,13 @@ async function main() {
   // scanned, so never followed on the curve tape (which screens the rest first) nor given a fast
   // scan (the entry watch takes only the ones confirmed not Mayhem).
   const newLaunches = () =>
-    [...new Set([...(stream?.pendingLaunches() ?? []), ...(launchPoller?.pendingLaunches() ?? [])])].filter(
-      (mint) => !knownMayhem(mint),
-    );
+    [
+      ...new Set([
+        ...(stream?.pendingLaunches() ?? []),
+        ...(launchFeed?.pendingLaunches() ?? []),
+        ...(launchPoller?.pendingLaunches() ?? []),
+      ]),
+    ].filter((mint) => !knownMayhem(mint));
   const deps = {
     pumpFun: new PumpFunClient({ baseUrl: env.PUMPFUN_BASE_URL }),
     dexScreener,
@@ -532,6 +549,7 @@ async function main() {
     screenBackup: screenBackupFor(env, (rpcUrl) => new HeliusClient({ rpcUrl })),
     pumpLaunchBackups: pumpLaunchBackups(env),
     stream,
+    launchFeed,
     launchPoller,
     pricePath,
     // Puts the last hour of that tape back from the scan's snapshots after a deploy.
@@ -1592,6 +1610,7 @@ async function main() {
     );
     stopCandleBackfill?.();
     stopCandleChainFill?.();
+    launchFeed?.stop();
     heliusStream?.stop();
     launchPoller?.stop();
     stopNarrativePolling?.();

@@ -665,6 +665,10 @@ function lastRunSummary(meta: unknown): Record<string, unknown> | null {
     // since its last launch and trade, tradesRefused (program audit 2026-11-28, FD-5); the trade
     // book's size and the last full hour's launches, trades and traded mints (2026-12-04).
     "pumpPortal",
+    // Every Pump.fun launch off the chain's logs (worker heliusLaunchFeed.ts, user decision
+    // 2026-12-05): covered (1 or 0), seconds since its last launch, and the cycle's launches,
+    // transactions and credits.
+    "launchFeed",
     "curveCandles",
     "candleBackfill",
     "candleChainFill",
