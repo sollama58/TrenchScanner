@@ -21,6 +21,8 @@ import {
   simPeakRank,
   simRead,
   SimRangeError,
+  simKnobBounds,
+  simKnobPcts,
   type SimMix,
   type SimTrainingRow,
 } from "./coinSim.js";
@@ -196,6 +198,24 @@ describe("fitCoinSim", () => {
 
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
 
+    // Each knob reaches from its 0th to its 100th percentile (owner ask 2026-12-05), not only 2nd to 98th.
+    const web = model.ranges[simBagInput("web")]!;
+    expect(web.pcts).toHaveLength(101);
+    expect(web.pcts![0]).toBeLessThanOrEqual(web.lo);
+    expect(web.pcts![2]).toBeCloseTo(web.lo, 2);
+    expect(web.pcts![50]).toBeCloseTo(web.mid, 2);
+    expect(web.pcts![100]).toBeGreaterThanOrEqual(web.hi);
+    expect(web.pcts!.every((v, i, a) => i === 0 || v >= a[i - 1]!)).toBe(true);
+    expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: web.pcts![100]! })).not.toThrow();
+    expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: web.pcts![0]! })).not.toThrow();
+    expect(simKnobBounds(web)).toEqual({ min: web.pcts![0], max: web.pcts![100] });
+    // A model stored before the table existed: straight lines through lo, mid and hi.
+    const legacy = simKnobPcts({ lo: 2, mid: 10, hi: 50, filled: 1 });
+    expect(legacy).toHaveLength(101);
+    expect([legacy[0], legacy[2], legacy[26], legacy[50], legacy[98], legacy[100]]).toEqual([
+      2, 2, 6, 10, 50, 50,
+    ]);
+
     // The generic coin: every input at its median, sparse ones unknown, knobs moving it as any coin.
     const generic = simBaseline(model);
     expect(generic[simBagInput("web")]).toBeCloseTo(model.ranges[simBagInput("web")]!.mid, 1);
@@ -220,6 +240,9 @@ describe("fitCoinSim", () => {
     expect(near.paths.every((p) => p.mint !== coin.mint)).toBe(true);
     expect(near.band).toHaveLength(SIM_PATH_POINTS);
     expect(near.band[0]!.p50).toBe(1);
+    expect(near.band.every((b) => b.p10 <= b.p25 && b.p25 <= b.p50 && b.p50 <= b.p75 && b.p75 <= b.p90)).toBe(
+      true,
+    );
     expect(near.traded.map((t) => t.group)).toEqual([...BUYER_GROUPS]);
     // The look-alikes of a high-odds reading won more than those of a low one.
     const nearLow = simLookalikes(library, {

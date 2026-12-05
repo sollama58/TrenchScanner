@@ -45,6 +45,7 @@ import {
   TAB_DATA,
   loadAdminTab,
   loadFdsaTab,
+  loadSimulatorTab,
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
@@ -94,6 +95,7 @@ const LazyFiltersTab = lazy(() => loadFiltersTab().then((m) => ({ default: m.Fil
 const LazySettingsTab = lazy(() => loadSettingsTab().then((m) => ({ default: m.SettingsTab })));
 const LazyAdminTab = lazy(() => loadAdminTab().then((m) => ({ default: m.AdminTab })));
 const LazyFdsaTab = lazy(() => loadFdsaTab().then((m) => ({ default: m.FdsaTab })));
+const LazySimulatorTab = lazy(() => loadSimulatorTab().then((m) => ({ default: m.SimulatorTab })));
 const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.SignIn })));
 // The burn button (and its transaction builder) only matters to someone without access.
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
@@ -143,6 +145,8 @@ const PORTFOLIO_TAB = { id: "portfolio" as Tab, label: "Portfolio", Icon: Wallet
 const ADMIN_TAB = { id: "admin" as Tab, label: "Admin", Icon: ShieldIcon };
 /** FDSA, the AI desk's page (user ask 2026-11-01): unlinked, so never in the tab bar; #fdsa opens it. */
 const FDSA_TAB = { id: "fdsa" as Tab, label: "FDSA" };
+/** The coin simulator (user ask 2026-12-05): its own page, linked from Utilities rather than the tab bar. */
+const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
 /** Asyl, the wallet-link explorer: the tab bar's "Intel" opens it (user ask 2026-10-24). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
@@ -466,6 +470,7 @@ export function App() {
   const SettingsTab = loaded.settings?.SettingsTab ?? LazySettingsTab;
   const AdminTab = loaded.admin?.AdminTab ?? LazyAdminTab;
   const FdsaTab = loaded.fdsa?.FdsaTab ?? LazyFdsaTab;
+  const SimulatorTab = loaded.simulator?.SimulatorTab ?? LazySimulatorTab;
   const SignIn = loaded.signin?.SignIn ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
@@ -558,7 +563,8 @@ export function App() {
   const tab: Tab = resolveTab(wantedTab, { isAdmin, portfolioOn });
   // A new tab, or signing in or out, is a new page: its load gets the full loader.
   useEffect(markNavigation, [tab, session.state]);
-  const tabLabel = [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB].find((t) => t.id === tab)?.label ?? "";
+  const tabLabel =
+    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB].find((t) => t.id === tab)?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
       ? `Loading ${tabLabel || "TrenchScanner"}`
@@ -742,7 +748,7 @@ export function App() {
                 </Suspense>
               ) : (
                 <GuestLocked
-                  label={[...TABS, FDSA_TAB].find((t) => t.id === tab)?.label ?? "this"}
+                  label={[...TABS, FDSA_TAB, SIMULATOR_TAB].find((t) => t.id === tab)?.label ?? "this"}
                   onConnect={connectWallet}
                 />
               )}
@@ -780,6 +786,7 @@ export function App() {
                   {tab === "settings" && <SettingsTab goTo={goTo} />}
                   {tab === "admin" && <AdminTab goTo={goTo} />}
                   {tab === "fdsa" && <FdsaTab />}
+                  {tab === "simulator" && <SimulatorTab />}
                 </Suspense>
               </SectionBoundary>
             </div>

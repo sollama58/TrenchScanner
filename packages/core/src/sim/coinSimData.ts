@@ -7,7 +7,7 @@ import { SIM_TRAITS, type CoinSimParams, type SimLibraryCoin, type SimMix } from
 /**
  * The coin simulator's reads (sim/coinSim.ts): each coin's buyer mix at its decision off the
  * stored tape, its decision row's traits, and the stored model. Shared by the trainer's
- * coinSimJob.ts and the API's adminCoinSim.ts so the coin a reading asks about is read exactly as
+ * coinSimJob.ts and, for a real coin's reading, whatever serves one, so a coin is read exactly as
  * the training coins were.
  */
 

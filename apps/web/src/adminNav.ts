@@ -44,12 +44,6 @@ export const ADMIN_SECTIONS = [
     group: "Scanning",
     blurb: "Hit rate and coverage for a mix of models and filters.",
   },
-  {
-    id: "coinsim",
-    label: "Coin simulator",
-    group: "Scanning",
-    blurb: "Preview: move a coin's knobs and read its odds and look-alike coins.",
-  },
   { id: "users", label: "Users", group: "People", blurb: "Accounts and when they were last seen." },
   { id: "access", label: "Access", group: "People", blurb: "Subscriptions, grants and the whitelist." },
   { id: "credits", label: "Burn Credits", group: "People", blurb: "Prices, grants and the ledger." },
