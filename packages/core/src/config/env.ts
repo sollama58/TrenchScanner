@@ -711,7 +711,7 @@ const envSchema = z.object({
   // second-largest table on 2026-10-16) and the per-coin tape reads (TokenTradeTape) are kept this
   // many days, on their own horizon since 2026-10-16 (database audit). 30, not the audit's 14
   // (user decision 2026-10-16), then 90 (user decision 2026-12-03: three months of wallet trade
-  // history for the coin simulator, ~210 MB a day, with the Postgres disk going from 40 to 50 GB).
+  // history for the coin simulator, ~210 MB a day, with the Postgres disk kept at 40 GB until DB_DISK_ALERT_MB warns).
   // The readers that feed the models keep their own 30-day windows, so the longer horizon doesn't
   // shift what the models read: the wallet scores (WALLET_RISK_WINDOW_DAYS in walletRiskJob.ts,
   // walletRiskTop10Max is a model input), the cohorts (COHORT_WINDOW_DAYS) and the KOL side-wallet
@@ -723,10 +723,10 @@ const envSchema = z.object({
   // the ledgers) and leaves no room to reclaim space in place; on 2026-10-16 the database was
   // growing 1.3 GB a day toward a 15 GB disk with nothing watching. Keep it about 3 GB under the
   // Postgres disk on Render (the database -> Info) and raise both together; 0 turns it off.
-  // 47 GB from 2026-12-04, for the 50 GB disk the 90-day TWA_RETENTION_DAYS needs (user decision:
-  // raised before the disk itself, which the owner resizes on Render; until then this line sits
-  // above the 40 GB disk and can't warn). 37 GB from 2026-11-02 (40 GB disk), 27 from 2026-10-16.
-  DB_DISK_ALERT_MB: z.coerce.number().min(0).default(47_000),
+  // 37 GB for the 40 GB disk (since 2026-11-02; 27 while it was 30 GB, from 2026-10-16). It was 47
+  // for a day ahead of a resize to 50 GB for the 90-day TWA_RETENTION_DAYS; the owner kept the 40 GB
+  // disk on 2026-12-05 (about half full) until this warns, so it went back to 37.
+  DB_DISK_ALERT_MB: z.coerce.number().min(0).default(37_000),
   // The short horizon for snapshots of tokens nothing else points at - no CandidateOutcome, Match,
   // curated or shadow call, or AI verdict (see untrackedTokenIds in cleanupJob.ts). Those are
   // almost all launches that failed the rug screen on every scan, and they write most of the

@@ -530,11 +530,11 @@ services:
       - key: MATCH_ARCHIVE_HIT_RETENTION_DAYS
         value: "180"
       # pipeline-watch's warning line for the database's size: about 3 GB under the Postgres disk
-      # (40 GB since 2026-11-02; 30 from 2026-10-16), raised together with it. 47 GB from
-      # 2026-12-04 for the 50 GB disk, set ahead of the resize (user decision). See DB_DISK_ALERT_MB
+      # (40 GB since 2026-11-02; 30 from 2026-10-16), raised together with it. The disk stays
+      # 40 GB with the 90-day trade tape until this warns (owner, 2026-12-05). See DB_DISK_ALERT_MB
       # in packages/core/src/config/env.ts and "When the database disk is nearly full" in the README.
       - key: DB_DISK_ALERT_MB
-        value: "47000"
+        value: "37000"
       - key: OUTCOME_TRACKING_HOUR_UTC
         value: "5"
       - key: ACTIVE_VIEW_WINDOW_MINUTES
@@ -962,8 +962,8 @@ databases:
     # filling it, and Render suspends a database that outgrows its disk. 40 GB since 2026-11-02
     # (audit DB-2, owner decision): at 17.5 GB and ~0.5 GB a day the 30 GB disk would have filled
     # between 12-21 and 01-08; the extra 10 GB is about $10 a month and keeps today's retention.
-    # DB_DISK_ALERT_MB above warns 3 GB under this; raise both together. It is 47 GB from 2026-12-04,
-    # ahead of the owner's resize to 50 GB (90-day TWA_RETENTION_DAYS): set 50 here once that is done.
+    # DB_DISK_ALERT_MB above warns 3 GB under this; raise both together. Kept at 40 with the 90-day
+    # TWA_RETENTION_DAYS (owner, 2026-12-05: about half full) until the warning says to raise it.
     diskSizeGB: 40
     databaseName: trenchscanner
     user: trenchscanner
