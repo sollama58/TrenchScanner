@@ -12,6 +12,7 @@ import {
   SIM_PATH_POINTS,
   SIM_TRAITS,
   simBagInput,
+  simBaseline,
   simInputsOf,
   simLabels,
   simLookalikes,
@@ -194,6 +195,20 @@ describe("fitCoinSim", () => {
     expect(readHigh.peak.p50).toBeLessThanOrEqual(readHigh.peak.p90);
 
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
+
+    // The generic coin: every input at its median, sparse ones unknown, knobs moving it as any coin.
+    const generic = simBaseline(model);
+    expect(generic[simBagInput("web")]).toBeCloseTo(model.ranges[simBagInput("web")]!.mid, 1);
+    expect(generic.devBuySupplyPct).toBeCloseTo(model.ranges.devBuySupplyPct!.mid, 1);
+    expect(generic.nsXFit).toBeNull();
+    expect(Number.isInteger(generic.simPreBuyers)).toBe(true);
+    const genericHigh = simRead(model, applySimKnobs(model, generic, { [simBagInput("web")]: 28 }));
+    const genericLow = simRead(model, applySimKnobs(model, generic, { [simBagInput("web")]: 1 }));
+    expect(genericHigh.winPct!).toBeGreaterThan(genericLow.winPct!);
+    // A model stored before baselines existed falls back to the knobs' range medians.
+    const old = simBaseline({ ranges: model.ranges });
+    expect(old[simBagInput("web")]).toBe(model.ranges[simBagInput("web")]!.mid);
+    expect(old.devHolding).toBeNull();
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("slowHolder")]: 1 })).toThrow(/not a knob/);
 
     const near = simLookalikes(

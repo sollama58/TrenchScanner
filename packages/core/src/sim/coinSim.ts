@@ -322,6 +322,13 @@ export interface CoinSimParams {
   /** Rate by out-of-fold rank (curation/calibration.ts fitIsotonicRanks). */
   calibration: { win: CalibrationKnot[]; stop: CalibrationKnot[] };
   ranges: Record<string, SimRange>;
+  /**
+   * The generic coin the admin page starts from (owner ask 2026-12-05: "assume a generic coin and
+   * let the user adjust the factors"): every input at its median over the training rows, or null
+   * (unknown, as the trees read a missing value) where fewer than half the rows have it. Absent on
+   * models fitted before it existed; simBaseline fills in from the ranges then.
+   */
+  baseline?: SimInputs;
   /** Per bag knob: median wallets per % of supply held, so moving a bag moves its buyers too. */
   buyersPerPct: Record<string, number>;
   /** Out-of-fold separation on the training rows (time folds): the honest size of the reading. */
@@ -429,6 +436,43 @@ export function simRanges(rows: readonly SimTrainingRow[]): Record<string, SimRa
       filled: round(vals.length / rows.length),
     };
   }
+  return out;
+}
+
+/**
+ * The typical coin: each input's median over the rows that have it, or null where fewer than half
+ * do (a sparse narrative read is more honestly unknown than a made-up middle value). Integer-like
+ * inputs (counts, 0/1 flags) are rounded so the generic coin is one that could exist.
+ */
+export function simBaselineOf(rows: readonly SimTrainingRow[]): SimInputs {
+  const out: SimInputs = {};
+  for (const k of SIM_INPUTS) {
+    const vals = rows
+      .map((r) => r.inputs[k])
+      .filter((v): v is number => typeof v === "number" && Number.isFinite(v))
+      .sort((a, b) => a - b);
+    if (vals.length < rows.length / 2) {
+      out[k] = null;
+      continue;
+    }
+    const mid = percentile(vals, 0.5);
+    out[k] = vals.every((v) => Number.isInteger(v)) ? Math.round(mid) : Math.round(mid * 1000) / 1000;
+  }
+  // The web totals follow from the bags, as applySimKnobs keeps them.
+  out.simWebBag =
+    Math.round(((out[simBagInput("web")] ?? 0) + (out[simBagInput("webCreatorTied")] ?? 0)) * 1000) / 1000;
+  return out;
+}
+
+/**
+ * The generic coin of a stored model: its baseline, or on a model fitted before baselines were
+ * stored, each knob at its range's median and every other input unknown.
+ */
+export function simBaseline(model: Pick<CoinSimParams, "baseline" | "ranges">): SimInputs {
+  if (model.baseline) return { ...model.baseline };
+  const out: SimInputs = Object.fromEntries(SIM_INPUTS.map((k) => [k, null]));
+  for (const k of SIM_KNOBS) if (model.ranges[k]) out[k] = model.ranges[k].mid;
+  out.simWebBag = (out[simBagInput("web")] ?? 0) + (out[simBagInput("webCreatorTied")] ?? 0);
   return out;
 }
 
@@ -543,6 +587,7 @@ export async function fitCoinSim(
       stop: fitIsotonicRanks(rStop.map((rank, i) => ({ rank, won: stops[i] ? 1 : 0 }))),
     },
     ranges: simRanges(rows),
+    baseline: simBaselineOf(rows),
     buyersPerPct: buyersPerPctOf(rows),
     oof: {
       aucWin: auc(oofWin, wins),

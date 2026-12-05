@@ -56,7 +56,11 @@ interface BandPoint {
 
 interface CoinReading {
   trainedAt: string;
-  coin: {
+  /** The generic coin's bags and buyers with the knobs set (absent on a real coin's reading). */
+  bags?: { group: string; pct: number }[];
+  preBuyers?: number | null;
+  /** A real coin (absent on the generic coin's reading). */
+  coin?: {
     mint: string;
     symbol: string | null;
     name: string | null;
@@ -95,7 +99,7 @@ interface CoinReading {
   };
 }
 
-const SOURCE_NOTE: Record<CoinReading["coin"]["mixSource"], string> = {
+const SOURCE_NOTE: Record<NonNullable<CoinReading["coin"]>["mixSource"], string> = {
   live: "the live mix recorded at the decision (its page was the coin's whole history)",
   tape: "the stored tape at the decision",
   "tape-partial": "a partial tape: the launch's buyers are missing, so the early bags read low",
@@ -110,23 +114,26 @@ const MINT_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 export function CoinSimAdmin() {
   const summary = usePolling<Summary>("/admin/coin-sim", 300_000);
   const [draft, setDraft] = useState("");
-  const [mint, setMint] = useState("");
+  // Null: the generic coin. A mint: start from that real coin instead.
+  const [mint, setMint] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, number>>({});
   const [applied, setApplied] = useState<Record<string, number>>({});
 
-  const open = () => {
-    const m = draft.trim();
-    if (!MINT_RE.test(m)) return;
+  const start = (m: string | null) => {
     setMint(m);
     setEdits({});
     setApplied({});
+  };
+  const open = () => {
+    const m = draft.trim();
+    if (MINT_RE.test(m)) start(m);
   };
 
   return (
     <>
       <Panel
         title="Coin simulator"
-        note="Admin preview. Move a coin's knobs and read the calibrated odds of a 2x within 15 minutes before the -50% stop, of the stop first, and what the 150 most similar earlier coins really did. A reading aid, not a pick: the odds the data supports run from about 2% to 30%, and a knob moved alone moves them less than it really does."
+        note="Admin preview. Start from a generic coin (every factor at the median of the coins the model was fitted on), move its knobs and read the calibrated odds of a 2x within 15 minutes before the -50% stop, of the stop first, and what the 150 most similar earlier coins really did. A reading aid, not a pick: the odds the data supports run from about 2% to 30%, and a knob moved alone moves them less than it really does."
       >
         <Load q={summary}>
           {(s) =>
@@ -175,6 +182,7 @@ export function CoinSimAdmin() {
             open();
           }}
         >
+          <span className="muted small">Or start from a real coin:</span>
           <input
             type="text"
             placeholder="Coin mint"
@@ -186,10 +194,16 @@ export function CoinSimAdmin() {
           <button type="submit" disabled={!MINT_RE.test(draft.trim())}>
             Read coin
           </button>
+          {mint !== null && (
+            <button type="button" className="ghost" onClick={() => start(null)}>
+              Back to the generic coin
+            </button>
+          )}
         </form>
       </Panel>
-      {mint && (
+      {summary.data?.model && (
         <CoinView
+          key={mint ?? "generic"}
           mint={mint}
           edits={edits}
           setEdits={setEdits}
@@ -199,7 +213,7 @@ export function CoinSimAdmin() {
             setEdits({});
             setApplied({});
           }}
-          groups={summary.data?.groups ?? []}
+          groups={summary.data.groups ?? []}
         />
       )}
     </>
@@ -215,7 +229,7 @@ function CoinView({
   reset,
   groups,
 }: {
-  mint: string;
+  mint: string | null;
   edits: Record<string, number>;
   setEdits: (e: Record<string, number>) => void;
   applied: Record<string, number>;
@@ -228,7 +242,9 @@ function CoinView({
     .map(([k, v]) => `${k}:${v}`)
     .join(",");
   const q = usePolling<CoinReading>(
-    `/admin/coin-sim/coin?mint=${mint}${set ? `&set=${encodeURIComponent(set)}` : ""}`,
+    mint === null
+      ? `/admin/coin-sim/generic${set ? `?set=${encodeURIComponent(set)}` : ""}`
+      : `/admin/coin-sim/coin?mint=${mint}${set ? `&set=${encodeURIComponent(set)}` : ""}`,
     600_000,
   );
   const label = (g: string) => groups.find((x) => x.group === g)?.label ?? g;
@@ -239,14 +255,24 @@ function CoinView({
       {(r) => (
         <>
           <Panel
-            title={`${r.coin.symbol ?? "Coin"} at its decision`}
-            note={`Decision at ${when(r.coin.decisionAt)}. Buyer mix from ${SOURCE_NOTE[r.coin.mixSource]}.${r.coin.inLibrary ? " This coin is one of the model's training coins." : ""}`}
+            title={r.coin ? `${r.coin.symbol ?? "Coin"} at its decision` : "Generic coin"}
+            note={
+              r.coin
+                ? `Decision at ${when(r.coin.decisionAt)}. Buyer mix from ${SOURCE_NOTE[r.coin.mixSource]}.${r.coin.inLibrary ? " This coin is one of the model's training coins." : ""}`
+                : "A typical coin at its decision: every factor at the median of the coins the model was fitted on, and sparse reads (narrative, KOLs) unknown until you set them. Move the knobs below to build the coin you want to test."
+            }
           >
             <div className="kpis">
               <Kpi
                 label="2x before the stop"
                 value={odds(r.withKnobs.winPct)}
-                sub={Object.keys(r.settings).length > 0 ? `as it was ${odds(r.asIs.winPct)}` : "as it was"}
+                sub={
+                  Object.keys(r.settings).length > 0
+                    ? `${r.coin ? "as it was" : "untouched"} ${odds(r.asIs.winPct)}`
+                    : r.coin
+                      ? "as it was"
+                      : "untouched"
+                }
                 tone={
                   r.withKnobs.winPct !== null && r.asIs.winPct !== null && r.withKnobs.winPct > r.asIs.winPct
                     ? "ok"
@@ -256,7 +282,13 @@ function CoinView({
               <Kpi
                 label="Stop first"
                 value={odds(r.withKnobs.stopPct)}
-                sub={Object.keys(r.settings).length > 0 ? `as it was ${odds(r.asIs.stopPct)}` : "as it was"}
+                sub={
+                  Object.keys(r.settings).length > 0
+                    ? `${r.coin ? "as it was" : "untouched"} ${odds(r.asIs.stopPct)}`
+                    : r.coin
+                      ? "as it was"
+                      : "untouched"
+                }
               />
               <Kpi
                 label="15-minute peak"
@@ -269,7 +301,7 @@ function CoinView({
                 sub={`${pct(r.withKnobs.lookalikes.stopShare * 100, 0)} stopped first, of ${n(r.withKnobs.lookalikes.coins)}`}
               />
             </div>
-            {r.coin.outcome && (
+            {r.coin?.outcome && (
               <p className="small">
                 What really happened:{" "}
                 {r.coin.outcome.win ? (
@@ -341,22 +373,28 @@ function CoinView({
           </Panel>
           <Panel
             title="Who traded"
-            note="The coin's bags at its decision, and what each wallet group did in the look-alike coins over their stored tapes (mean SOL in and out a coin, and the share of coins the group bought)."
+            note="The coin's bags at its decision (with the knobs set), and what each wallet group did in the look-alike coins over their stored tapes (mean SOL in and out a coin, and the share of coins the group bought)."
           >
             <Table
               head={["Group", "Coin's bag", "Look-alikes: SOL in", "SOL out", "Bought in"]}
               rows={r.withKnobs.lookalikes.traded.map((t) => [
                 label(t.group),
-                pct(r.coin.bags.find((b) => b.group === t.group)?.pct ?? 0, 1),
+                pct((r.coin?.bags ?? r.bags ?? []).find((b) => b.group === t.group)?.pct ?? 0, 1),
                 sol(t.solIn),
                 sol(t.solOut),
                 pct(t.boughtShare * 100, 0),
               ])}
             />
             <p className="faint small">
-              {n(r.coin.preBuyers)} wallets bought before the decision, {n(r.coin.webBuyers)} of them in{" "}
-              {n(r.coin.webCount)} web{r.coin.webCount === 1 ? "" : "s"}.
-              {r.coin.devInWeb === 1 ? " The creator is in a web." : ""}
+              {r.coin ? (
+                <>
+                  {n(r.coin.preBuyers)} wallets bought before the decision, {n(r.coin.webBuyers)} of them in{" "}
+                  {n(r.coin.webCount)} web{r.coin.webCount === 1 ? "" : "s"}.
+                  {r.coin.devInWeb === 1 ? " The creator is in a web." : ""}
+                </>
+              ) : (
+                <>About {n(r.preBuyers)} wallets bought before the decision, moving with the bags you set.</>
+              )}
             </p>
           </Panel>
         </>
@@ -405,7 +443,7 @@ function PathChart({ reading }: { reading: CoinReading }) {
       .join(" ") +
     " Z";
   const knobbed = Object.keys(reading.settings).length > 0;
-  const own = reading.coin.outcome?.path ?? null;
+  const own = reading.coin?.outcome?.path ?? null;
   return (
     <div className="model-chart" ref={boxRef}>
       <svg

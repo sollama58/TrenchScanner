@@ -17,6 +17,7 @@ import {
   simLookalikes,
   simMixFromFeatures,
   simPeakRank,
+  simBaseline,
   simRead,
   SimRangeError,
   simTapeMixes,
@@ -40,29 +41,35 @@ import {
 const mintRe = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /** `set=knob:value,knob:value`, at most one value per knob. */
+const settingsSchema = z
+  .string()
+  .max(2_000)
+  .optional()
+  .transform((v, ctx) => {
+    const out: Record<string, number> = {};
+    for (const part of (v ?? "").split(",").filter(Boolean)) {
+      const [knob, raw, extra] = part.split(":");
+      const value = Number(raw);
+      if (!knob || raw === undefined || raw === "" || extra !== undefined || !Number.isFinite(value)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `bad setting "${part}" (knob:value)` });
+        return z.NEVER;
+      }
+      if (!SIM_KNOBS.includes(knob)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${knob} is not a knob` });
+        return z.NEVER;
+      }
+      out[knob] = value;
+    }
+    return out;
+  });
+
+/** The generic coin: knob settings only. */
+export const genericSimQuerySchema = z.object({ set: settingsSchema });
+
+/** A real coin: its mint and knob settings. */
 export const coinSimQuerySchema = z.object({
   mint: z.string().regex(mintRe, "not a valid mint"),
-  set: z
-    .string()
-    .max(2_000)
-    .optional()
-    .transform((v, ctx) => {
-      const out: Record<string, number> = {};
-      for (const part of (v ?? "").split(",").filter(Boolean)) {
-        const [knob, raw, extra] = part.split(":");
-        const value = Number(raw);
-        if (!knob || raw === undefined || raw === "" || extra !== undefined || !Number.isFinite(value)) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `bad setting "${part}" (knob:value)` });
-          return z.NEVER;
-        }
-        if (!SIM_KNOBS.includes(knob)) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: `${knob} is not a knob` });
-          return z.NEVER;
-        }
-        out[knob] = value;
-      }
-      return out;
-    }),
+  set: settingsSchema,
 });
 
 /** The newest stored model, kept while it stays the newest. */
@@ -117,6 +124,56 @@ export async function registerAdminCoinSimRoutes(app: FastifyInstance) {
       },
       knobs: knobList(model),
       groups: BUYER_GROUPS.map((g) => ({ group: g, label: SIM_GROUP_LABELS[g] })),
+    };
+  });
+
+  // The generic coin (owner ask 2026-12-05): every input at the training coins' median, with the
+  // knobs set. "As it was" is the generic coin untouched.
+  app.get("/coin-sim/generic", async (request, reply) => {
+    const parsed = genericSimQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    const m = await currentModel();
+    if (!m)
+      return reply.code(503).send({ error: "no coin simulator model yet: the trainer fits one hourly" });
+    const { model, library } = m;
+    const base = simBaseline(model);
+    let knobbed;
+    try {
+      knobbed = applySimKnobs(model, base, parsed.data.set);
+    } catch (err) {
+      if (err instanceof SimRangeError)
+        return reply.code(400).send({ error: err.message, knob: err.knob, range: err.range ?? null });
+      throw err;
+    }
+    const asIs = simRead(model, base);
+    const withKnobs = simRead(model, knobbed);
+    const near = (reading: typeof asIs, x: typeof base) =>
+      simLookalikes(library, {
+        winRank: reading.winRank,
+        stopRank: reading.stopRank,
+        peakRank: simPeakRank(model, x),
+      });
+    const nearAsIs = near(asIs, base);
+    return {
+      modelId: m.id,
+      trainedAt: model.trainedAt,
+      settings: parsed.data.set,
+      knobs: knobList(model).map((k) => ({ ...k, value: base[k.knob] ?? null })),
+      bags: BUYER_GROUPS.map((g) => ({ group: g, pct: knobbed[simBagInput(g)] ?? 0 })),
+      preBuyers: knobbed.simPreBuyers ?? null,
+      asIs: {
+        ...asIs,
+        lookalikes: {
+          winShare: nearAsIs.winShare,
+          stopShare: nearAsIs.stopShare,
+          withPath: nearAsIs.withPath,
+          band: nearAsIs.band,
+          peak: nearAsIs.peak,
+        },
+      },
+      withKnobs: { ...withKnobs, lookalikes: near(withKnobs, knobbed) },
     };
   });
 
