@@ -51,6 +51,7 @@ const MAX_BUFFERED = 5_000;
 const MAX_MAYHEM_FLAGS = 20_000;
 const MIN_BACKOFF_MS = 2_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
+const HOUR_MS = 60 * 60_000;
 
 /** The subset of a PumpPortal message this reads. Field names are PumpPortal's own. */
 interface PumpPortalMessage {
@@ -85,6 +86,23 @@ export function isTradeSubscriptionRefusal(msg: PumpPortalMessage): boolean {
   );
 }
 
+/**
+ * PumpPortal's own text that isn't data: anything with a `message` (or `errors`) and no mint, other
+ * than the subscription acks it sends on every connect. A ban, timeout or outage notice lands here;
+ * until 2026-12-05 they were dropped unread, so a stream that went quiet for hours left no trace of
+ * why. Null for data and for the routine acks.
+ */
+export function pumpPortalNotice(msg: PumpPortalMessage & { errors?: unknown }): string | null {
+  if (typeof msg.mint === "string") return null;
+  const text =
+    typeof msg.message === "string" ? msg.message : typeof msg.errors === "string" ? msg.errors : null;
+  if (text === null || /^(successfully )?subscribed to /i.test(text.trim())) return null;
+  return text.slice(0, 200);
+}
+
+/** A notice text is logged at most once per this long (a refused subscribe repeats it per key list). */
+const NOTICE_LOG_INTERVAL_MS = HOUR_MS;
+
 /** Subscription batches - PumpPortal takes a key list per subscribe message. */
 const SUBSCRIBE_CHUNK = 100;
 const FLUSH_INTERVAL_MS = 2_000;
@@ -92,7 +110,6 @@ const EVICT_INTERVAL_MS = 60_000;
 /** Silence after which the connection is presumed dead - see checkIdle. */
 const IDLE_TIMEOUT_MS = 90_000;
 const IDLE_CHECK_INTERVAL_MS = 15_000;
-const HOUR_MS = 60 * 60_000;
 
 const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
@@ -222,6 +239,18 @@ export class PumpPortalStream {
   private hourCounts = { launches: 0, trades: 0 };
   private hourMints = new Set<string>();
   private lastHour: { launches: number; trades: number; tradeMints: number } | null = null;
+  /**
+   * Why connections ended, for health() (PumpPortal stream investigation 2026-12-05). Production
+   * reconnected 6 times in 10 hours and nothing said whether PumpPortal closed us (and with what
+   * code) or checkIdle gave up on a silent socket, so a 2-hour gap on 12-04 could not be read back.
+   */
+  private serverCloses = 0;
+  private idleDrops = 0;
+  private lastCloseCode = 0;
+  private notices = 0;
+  /** When the current outage began: the socket closed or went silent. 0 while delivering. */
+  private downSince = 0;
+  private readonly noticeLoggedAt = new Map<string, number>();
 
   constructor(
     private readonly url: string,
@@ -280,6 +309,10 @@ export class PumpPortalStream {
    * until a trade has (a refused trade subscription never delivers one). `tracked` is the trade
    * book's size; `launchesLastHour`, `tradesLastHour` and `tradeMintsLastHour` count the last full
    * clock hour (absent until one has passed since start), the volume a funded key is billed for.
+   * `serverCloses`, `idleDrops` and `lastCloseCode` say how connections have ended since boot (the
+   * server closing us, or checkIdle giving up on a silent socket); `notices` counts PumpPortal's
+   * non-data texts (see pumpPortalNotice); `downSec` is present while no data is arriving after a
+   * drop, counting from the drop.
    */
   health(now: number = Date.now()): Record<string, number> {
     return {
@@ -288,6 +321,11 @@ export class PumpPortalStream {
       launchAgeSec: Math.max(0, Math.round((now - (this.lastLaunchAt || this.startedAt || now)) / 1000)),
       ...(this.lastTradeAt ? { tradeAgeSec: Math.max(0, Math.round((now - this.lastTradeAt) / 1000)) } : {}),
       tradesRefused: this.tradesRefused ? 1 : 0,
+      serverCloses: this.serverCloses,
+      idleDrops: this.idleDrops,
+      ...(this.lastCloseCode ? { lastCloseCode: this.lastCloseCode } : {}),
+      notices: this.notices,
+      ...(this.downSince ? { downSec: Math.max(0, Math.round((now - this.downSince) / 1000)) } : {}),
       ...(this.book ? { tracked: this.book.size } : {}),
       ...(this.rollHour(now)
         ? {
@@ -382,16 +420,31 @@ export class PumpPortalStream {
     return event?.kind === "create" ? event : undefined;
   }
 
-  /** Visible for tests: what an incoming message does. */
-  handleMessage(raw: string, at: number = Date.now()): void {
-    if (this.book) {
-      let msg: PumpPortalMessage;
-      try {
-        msg = JSON.parse(raw) as PumpPortalMessage;
-      } catch {
-        return;
+  /**
+   * Visible for tests: what an incoming message does. True when it was data (a launch, graduation
+   * or trade), false for anything else - PumpPortal's acks and notices included.
+   */
+  handleMessage(raw: string, at: number = Date.now()): boolean {
+    let msg: PumpPortalMessage;
+    try {
+      msg = JSON.parse(raw) as PumpPortalMessage;
+    } catch {
+      return false;
+    }
+    if (typeof msg !== "object" || msg === null) return false;
+    const notice = isTradeSubscriptionRefusal(msg) ? null : pumpPortalNotice(msg);
+    if (notice !== null) {
+      this.notices += 1;
+      const loggedAt = this.noticeLoggedAt.get(notice);
+      if (loggedAt === undefined || at - loggedAt >= NOTICE_LOG_INTERVAL_MS) {
+        if (this.noticeLoggedAt.size >= 50) this.noticeLoggedAt.clear();
+        this.noticeLoggedAt.set(notice, at);
+        logger.warn("PumpPortal notice", { notice });
       }
-      if (typeof msg === "object" && msg !== null && isTradeSubscriptionRefusal(msg)) {
+      return false;
+    }
+    if (this.book) {
+      if (isTradeSubscriptionRefusal(msg)) {
         this.tradesRefused = true;
         this.tradesConfirmed = false;
         this.retrySubscriptionsOnce = false;
@@ -402,9 +455,9 @@ export class PumpPortalStream {
             "PumpPortal refused trade subscriptions: order-flow inputs stay null until PUMPPORTAL_WS_URL carries ?api-key= for a wallet funded with 0.02+ SOL",
           );
         }
-        return;
+        return false;
       }
-      const flow = typeof msg === "object" && msg !== null ? parseFlowMessage(msg, at) : null;
+      const flow = parseFlowMessage(msg, at);
       if (flow && "trade" in flow) {
         this.book.trade(flow.trade);
         this.lastTradeAt = at;
@@ -413,12 +466,12 @@ export class PumpPortalStream {
         this.hourMints.add(flow.trade.mint);
         this.tradesConfirmed = true;
         this.tradesRefused = false;
-        return;
+        return true;
       }
       if (flow && "launch" in flow && this.book.launch(flow.launch)) this.subscribeNow(flow.launch.mint);
     }
     const event = parsePumpPortalMessage(raw, new Date(at));
-    if (!event) return;
+    if (!event) return false;
     if (event.kind === "create") {
       this.lastLaunchAt = at;
       this.rollHour(at);
@@ -436,9 +489,10 @@ export class PumpPortalStream {
     if (event.kind === "migrate") this.book?.migrated(event.mintAddress, at);
     // A graduation outranks a creation for the same mint - it's the newer, stronger signal.
     const existing = this.buffer.get(event.mintAddress);
-    if (existing?.kind === "migrate" && event.kind === "create") return;
-    if (!existing && this.buffer.size >= MAX_BUFFERED) return;
+    if (existing?.kind === "migrate" && event.kind === "create") return true;
+    if (!existing && this.buffer.size >= MAX_BUFFERED) return true;
     this.buffer.set(event.mintAddress, event);
+    return true;
   }
 
   /**
@@ -452,6 +506,8 @@ export class PumpPortalStream {
     const socket = this.socket;
     if (!socket || this.stopped || now - this.lastActivityAt < IDLE_TIMEOUT_MS) return;
     logger.warn("stream silent, reconnecting", { silentForMs: now - this.lastActivityAt });
+    this.idleDrops += 1;
+    if (!this.downSince) this.downSince = this.lastActivityAt;
     this.socket = null;
     this.open = false;
     try {
@@ -468,6 +524,7 @@ export class PumpPortalStream {
       socket = new this.ctor!(this.url);
     } catch (err) {
       logger.warn("could not open stream", { error: String(err) });
+      if (!this.downSince) this.downSince = Date.now();
       this.scheduleReconnect();
       return;
     }
@@ -496,20 +553,36 @@ export class PumpPortalStream {
       logger.info("stream connected");
     });
     socket.addEventListener("message", (event: MessageEvent) => {
-      if (this.socket === socket) {
-        this.lastActivityAt = Date.now();
-        // Reset on a delivered message, not on open: a server that accepts and then drops us
-        // straight away (a rate limit or ban) would otherwise be redialled every two seconds.
+      const current = this.socket === socket;
+      if (current) this.lastActivityAt = Date.now();
+      const data = typeof event.data === "string" && this.handleMessage(event.data);
+      if (current && data) {
+        // Reset on delivered data, not on open and not on any message: PumpPortal acks every
+        // subscribe the moment we connect, so resetting on that (as until 2026-12-05) meant a
+        // server that accepts, acks and then drops or starves us - a rate limit, a ban (they
+        // last an hour), its own feed stalled - was redialled every 2 s or every idle timeout
+        // without ever backing off, which is the pattern PumpPortal times clients out for.
         this.backoffMs = MIN_BACKOFF_MS;
+        this.downSince = 0;
       }
-      if (typeof event.data === "string") this.handleMessage(event.data);
     });
     socket.addEventListener("error", () => {
       // The close event that follows carries the reconnect; logging here would double up.
     });
-    socket.addEventListener("close", () => {
+    socket.addEventListener("close", (event: Event) => {
       // A socket checkIdle already replaced closing late must not start a second connection.
       if (this.socket !== socket) return;
+      const { code, reason } = event as Event & { code?: unknown; reason?: unknown };
+      this.serverCloses += 1;
+      if (typeof code === "number") this.lastCloseCode = code;
+      if (!this.downSince) this.downSince = Date.now();
+      // The close code and reason are the only account PumpPortal gives of a drop (1006: the
+      // connection was cut with no close frame; 1008/1013/4xxx: a policy, overload or ban).
+      logger.warn("stream closed", {
+        code,
+        reason: typeof reason === "string" ? reason.slice(0, 200) : undefined,
+        wasOpen: this.open,
+      });
       this.socket = null;
       this.open = false;
       if (!this.stopped) this.scheduleReconnect();

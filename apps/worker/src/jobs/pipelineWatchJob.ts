@@ -602,12 +602,22 @@ export const PUMPPORTAL_QUIET_MS = 5 * 60_000;
 export function findPumpPortalProblems(block: Record<string, unknown> | null, discovered: number): Problem[] {
   const age = block?.launchAgeSec;
   if (typeof age !== "number" || !(age * 1000 >= PUMPPORTAL_QUIET_MS) || discovered <= 0) return [];
+  // How the connections have ended since boot, so the notice says whether PumpPortal is closing
+  // us (and with what code) or sending nothing on an open socket (2026-12-05).
+  const n = (k: string) => (typeof block?.[k] === "number" ? (block[k] as number) : null);
+  const closes = n("serverCloses");
+  const idle = n("idleDrops");
+  const code = n("lastCloseCode");
+  const why =
+    closes !== null && idle !== null
+      ? `; since boot ${closes} closed by the server${code ? ` (last code ${code})` : ""}, ${idle} dropped as silent`
+      : "";
   return [
     {
       key: "pumpportal",
       text:
         `PumpPortal stream: no launch for ${formatAge(age * 1000)} ` +
-        `(${block?.connected === 1 ? "connected" : "disconnected"}) while ${discovered} coins were found ` +
+        `(${block?.connected === 1 ? "connected" : "disconnected"}${why}) while ${discovered} coins were found ` +
         "elsewhere - new launches are missing the stream's first-seconds inputs and its Mayhem flag",
       side: true,
     },

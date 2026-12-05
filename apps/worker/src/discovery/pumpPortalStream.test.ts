@@ -423,6 +423,85 @@ describe("PumpPortalStream health (audit 2026-11-28, FD-5)", () => {
     }
   });
 
+  it("backs off when PumpPortal acks and then drops us, and resets only once data arrives (2026-12-05)", async () => {
+    vi.useFakeTimers();
+    try {
+      let made = 0;
+      class Counted extends HandSocket {
+        constructor() {
+          super();
+          made += 1;
+        }
+      }
+      const stream = new PumpPortalStream(
+        "wss://example.invalid",
+        Counted as unknown as new (url: string) => WebSocket,
+        { tradeFlow: false },
+      );
+      stream.start();
+      // Accept, ack the subscribe, close: three times. The acks must not reset the backoff, so
+      // the redials come 2 s, 4 s and 8 s apart rather than every 2 s.
+      const ackAndDrop = () => {
+        const s = HandSocket.last!;
+        s.opened();
+        s.message({ message: "Successfully subscribed to token creation events." });
+        s.dropped();
+      };
+      ackAndDrop();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(made).toBe(2);
+      ackAndDrop();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(made).toBe(2);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(made).toBe(3);
+      ackAndDrop();
+      await vi.advanceTimersByTimeAsync(7_000);
+      expect(made).toBe(3);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(made).toBe(4);
+      expect(stream.health()).toMatchObject({ connected: 0, serverCloses: 3, idleDrops: 0, notices: 0 });
+      expect(stream.health().downSec).toBe(14);
+
+      // A launch arrives: the outage is over and the next drop redials after 2 s again.
+      const s = HandSocket.last!;
+      s.opened();
+      s.message({ mint: MINT, txType: "create", traderPublicKey: MINT, pool: "pump" });
+      expect(stream.health()).not.toHaveProperty("downSec");
+      s.dropped();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(made).toBe(5);
+      stream.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("counts PumpPortal's notices, and a silent socket's drop, apart from its acks", async () => {
+    vi.useFakeTimers();
+    try {
+      const stream = new PumpPortalStream(
+        "wss://example.invalid",
+        HandSocket as unknown as new (url: string) => WebSocket,
+        { tradeFlow: false },
+      );
+      stream.start();
+      const socket = HandSocket.last!;
+      socket.opened();
+      socket.message({ message: "Subscribed to 'migration' events." });
+      expect(
+        stream.handleMessage(JSON.stringify({ message: "Too many connections, timed out for 1 hour" })),
+      ).toBe(false);
+      expect(stream.health()).toMatchObject({ notices: 1 });
+      await vi.advanceTimersByTimeAsync(91_000 + 15_000);
+      expect(stream.health()).toMatchObject({ connected: 0, idleDrops: 1, serverCloses: 0 });
+      expect(stream.health()).toHaveProperty("downSec");
+      stream.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("counts a quiet start from start(), so a stream that never connects reads as old", async () => {
     vi.useFakeTimers();
     try {

@@ -294,6 +294,13 @@ describe("pipeline watch: what counts as stalled", () => {
     expect(down.map((p) => p.key)).toEqual(["pumpportal"]);
     expect(down[0]!.side).toBe(true);
     expect(down[0]!.text).toContain("PumpPortal stream: no launch for 15 min (disconnected) while 40 coins");
+    // With the stream's close counts, the notice says how the connections ended.
+    expect(
+      findPumpPortalProblems(
+        { connected: 0, launchAgeSec: 900, serverCloses: 4, idleDrops: 2, lastCloseCode: 1006 },
+        40,
+      )[0]!.text,
+    ).toContain("(disconnected; since boot 4 closed by the server (last code 1006), 2 dropped as silent)");
     // Connected and still delivering nothing (a lost subscription) is the same notice.
     expect(findPumpPortalProblems({ connected: 1, launchAgeSec: 300 }, 1)[0]!.text).toContain("(connected)");
     expect(notificationText(down, [], down)).toMatch(/^<b>⚠️ TrenchScanner scanner jobs need a look<\/b>/);
