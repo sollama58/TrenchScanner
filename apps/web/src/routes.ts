@@ -2,10 +2,22 @@ import { isAdminHash } from "./adminNav";
 
 /** The dashboard's tabs, and the code-split chunks behind them. */
 export type Tab =
-  "live" | "model" | "lighthouse" | "filters" | "utilities" | "portfolio" | "settings" | "admin" | "fdsa";
+  | "live"
+  | "model"
+  | "lighthouse"
+  | "filters"
+  | "utilities"
+  | "portfolio"
+  | "settings"
+  | "admin"
+  | "fdsa"
+  | "simulator";
 
 export function tabFromHash(): Tab {
   const h = window.location.hash.replace("#", "");
+  // The coin simulator's own page (user ask 2026-12-05), opened from Utilities. Its link carries
+  // the knobs moved after a "?" (simulator.ts simHash).
+  if (h === "simulator" || h.startsWith("simulator?")) return "simulator";
   // Top filters used to be its own tab; it is a card on the Filters tab now, so old links land there.
   if (h === "top") return "filters";
   // The trading bot was its own tab; it is a section of Admin now. A section lives at #admin/<id>.
@@ -42,6 +54,7 @@ type FiltersTabModule = typeof import("./tabs/FiltersTab");
 type SettingsTabModule = typeof import("./tabs/SettingsTab");
 type AdminTabModule = typeof import("./tabs/AdminTab");
 type FdsaTabModule = typeof import("./tabs/FdsaTab");
+type SimulatorTabModule = typeof import("./tabs/SimulatorTab");
 type SignInModule = typeof import("./components/SignIn");
 
 /**
@@ -56,6 +69,7 @@ export const loaded: {
   settings?: SettingsTabModule;
   admin?: AdminTabModule;
   fdsa?: FdsaTabModule;
+  simulator?: SimulatorTabModule;
   /**
    * The sign-in page. index.html starts its code with the page's on a first visit, so it is
    * usually here before the session check says "signed out"; rendered through React.lazy it still
@@ -71,6 +85,8 @@ export const loadSettingsTab = () => import("./tabs/SettingsTab").then((m) => (l
 export const loadAdminTab = () => import("./tabs/AdminTab").then((m) => (loaded.admin = m));
 /** Loaded only when someone opens #fdsa: never warmed, so its chunk stays off everyone else's wire. */
 export const loadFdsaTab = () => import("./tabs/FdsaTab").then((m) => (loaded.fdsa = m));
+/** Loaded when someone opens #simulator (from Utilities): never warmed. */
+export const loadSimulatorTab = () => import("./tabs/SimulatorTab").then((m) => (loaded.simulator = m));
 export const loadSignIn = () => import("./components/SignIn").then((m) => (loaded.signin = m));
 
 /**
@@ -133,4 +149,6 @@ export const TAB_DATA: Record<Tab, string[]> = {
   admin: [],
   // Nothing warmed: unlinked, so almost no session ever opens it (user ask 2026-11-01).
   fdsa: [],
+  // Nothing warmed: opened from a link on Utilities.
+  simulator: [],
 };

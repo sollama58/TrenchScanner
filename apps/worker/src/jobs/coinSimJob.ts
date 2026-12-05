@@ -25,8 +25,9 @@ const logger = createLogger("coin-sim");
  * rows that have a complete stored tape, each coin's buyer mix at its decision off that tape read
  * against the newest web book, its traits off the row, its labels, and its 15-minute path off the
  * recorded price paths (PricePathRecord) where one covers it. Then fits the direct model, its
- * calibration and the look-alike library, and stores them in CoinSimModel for Admin > Coin
- * simulator. No outside call; nothing live reads the result.
+ * calibration and the look-alike library, and stores them in CoinSimModel for the #simulator page
+ * (its own page since 2026-12-05, apps/api routes/coinSim.ts). No outside call; no alert or model
+ * reads the result.
  *
  * Only "done" tapes train it. A tape ends "partial" when the coin was too busy after the call to
  * read back to its launch, and in the study partial tapes won 35.8% against 14.7% for complete

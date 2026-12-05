@@ -29,7 +29,7 @@ import { BUYER_GROUPS, BUYER_MIX_BAG_KEYS, type BuyerGroup } from "../wallets/we
  * it failed the study's validation (AUC 0.52).
  *
  * Pure: rows in, model out; model and settings in, reading out. The trainer's coinSimJob.ts reads
- * the rows and stores the model; the API's adminCoinSim.ts serves readings.
+ * the rows and stores the model; the API's routes/coinSim.ts serves readings (the #simulator page).
  */
 
 export const COIN_SIM_MODEL_KIND = "coin-sim-v1";
@@ -42,7 +42,12 @@ export const SIM_PATH_POINTS = SIM_WINDOW_SEC / SIM_PATH_STEP_SEC + 1;
 export const SIM_LOOKALIKES = 150;
 /** Fewest rows a fit is attempted on. */
 export const SIM_MIN_ROWS = 300;
-/** The supported range of a knob: this percentile of the training rows to its mirror. */
+/**
+ * The middle of a knob's range: this percentile of the training rows to its mirror. A knob can be
+ * set anywhere from its lowest to its highest training value (SimRange.pcts, owner ask 2026-12-05:
+ * "range the knobs from the 0th to the 100th percentile of our data"); lo and hi stay as the
+ * study's supported range for models stored before pcts existed.
+ */
 export const SIM_RANGE_PCT = 0.02;
 
 /**
@@ -284,6 +289,12 @@ export interface SimRange {
   hi: number;
   /** Share of the training rows with a value. */
   filled: number;
+  /**
+   * The value at each whole percentile of the training rows that have one, 0th to 100th (101
+   * entries, ascending; whole numbers on a count or flag). Absent on models fitted before it
+   * existed: simKnobPcts fills in from lo, mid and hi then.
+   */
+  pcts?: number[];
 }
 
 export interface SimLibraryCoin {
@@ -429,14 +440,44 @@ export function simRanges(rows: readonly SimTrainingRow[]): Record<string, SimRa
       .sort((a, b) => a - b);
     if (vals.length === 0) continue;
     const round = (v: number) => Math.round(v * 1000) / 1000;
+    const whole = vals.every((v) => Number.isInteger(v));
     out[k] = {
       lo: round(percentile(vals, SIM_RANGE_PCT)),
       mid: round(percentile(vals, 0.5)),
       hi: round(percentile(vals, 1 - SIM_RANGE_PCT)),
       filled: round(vals.length / rows.length),
+      pcts: Array.from({ length: 101 }, (_, i) => {
+        const v = percentile(vals, i / 100);
+        return whole ? Math.round(v) : round(v);
+      }),
     };
   }
   return out;
+}
+
+/**
+ * A knob's value at each whole percentile, 0th to 100th: the stored table, or on a model fitted
+ * before it existed, straight lines through lo (2nd), mid (50th) and hi (98th), flat beyond them.
+ */
+export function simKnobPcts(range: SimRange): number[] {
+  if (range.pcts && range.pcts.length === 101) return range.pcts;
+  const lo = SIM_RANGE_PCT * 100;
+  const hi = 100 - lo;
+  return Array.from({ length: 101 }, (_, i) => {
+    if (i <= lo) return range.lo;
+    if (i >= hi) return range.hi;
+    const v =
+      i <= 50
+        ? range.lo + ((range.mid - range.lo) * (i - lo)) / (50 - lo)
+        : range.mid + ((range.hi - range.mid) * (i - 50)) / (hi - 50);
+    return Math.round(v * 1000) / 1000;
+  });
+}
+
+/** The lowest and highest value a knob can be set to: its 0th and 100th percentile. */
+export function simKnobBounds(range: SimRange): { min: number; max: number } {
+  const pcts = simKnobPcts(range);
+  return { min: pcts[0]!, max: pcts[100]! };
 }
 
 /**
@@ -622,14 +663,15 @@ export class SimRangeError extends Error {
   ) {
     super(
       range
-        ? `${knob}=${value} is outside the supported range ${range.lo} to ${range.hi}`
+        ? `${knob}=${value} is outside the supported range ${simKnobBounds(range).min} to ${simKnobBounds(range).max}`
         : `${knob} is not a knob`,
     );
   }
 }
 
 /**
- * The coin's inputs with the settings applied, after checking each against its supported range.
+ * The coin's inputs with the settings applied, after checking each against its range (its 0th to
+ * 100th percentile, simKnobBounds).
  * A bag knob moves its group's bag, the webs' total bag, and the wallets that bought before the
  * decision by the group's typical wallets per % (buyersPerPct), as the study moved wallets and bag
  * together. Throws SimRangeError on an unknown knob or a value outside its range.
@@ -643,7 +685,8 @@ export function applySimKnobs(
   for (const [knob, value] of Object.entries(settings)) {
     const range = model.ranges[knob];
     if (!SIM_KNOBS.includes(knob) || !range) throw new SimRangeError(knob, value, undefined);
-    if (!Number.isFinite(value) || value < range.lo - 1e-9 || value > range.hi + 1e-9)
+    const { min, max } = simKnobBounds(range);
+    if (!Number.isFinite(value) || value < min - 1e-9 || value > max + 1e-9)
       throw new SimRangeError(knob, value, range);
     const group = SIM_BAG_KNOB_GROUPS.find((g) => simBagInput(g) === knob);
     if (group) {
@@ -705,9 +748,9 @@ export interface SimLookalikes {
   /** Share of the look-alikes that won, and that stopped first. */
   winShare: number;
   stopShare: number;
-  /** Look-alikes with a recorded path, and the 10th / 50th / 90th percentile at each grid point. */
+  /** Look-alikes with a recorded path, and the 10th / 25th / 50th / 75th / 90th percentile at each grid point. */
   withPath: number;
-  band: { sec: number; p10: number; p50: number; p90: number }[];
+  band: { sec: number; p10: number; p25: number; p50: number; p75: number; p90: number }[];
   /** The 10th / 50th / 90th percentile of the look-alikes' real 15-minute peaks. */
   peak: { p10: number; p50: number; p90: number } | null;
   /** Their real paths (multiples on the grid), nearest first. */
@@ -755,7 +798,9 @@ export function simLookalikes(
       band.push({
         sec: j * SIM_PATH_STEP_SEC,
         p10: percentile(vals, 0.1),
+        p25: percentile(vals, 0.25),
         p50: percentile(vals, 0.5),
+        p75: percentile(vals, 0.75),
         p90: percentile(vals, 0.9),
       });
     }

@@ -28,6 +28,7 @@ import {
   EditIcon,
   FlameIcon,
   SearchIcon,
+  SlidersIcon,
   StarIcon,
   ToolsIcon,
   UsersIcon,
@@ -208,9 +209,10 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
           <p className="muted">
             Each lookup costs Burn Credits, which you get by burning {SYMBOL} from this wallet. A credit is
             only taken once the lookup works, and you can re-open it free for an hour. Coins and wallets
-            TrenchScanner already tracks are free to look up, and the form says so before you run it. The Side
-            Wallet Checker and Wallets to watch are free. With Pro Mode you can also label up to 25 wallets of
-            your own, seen by you alone. Subscribers also get 5 free credits a day, used before their balance.
+            TrenchScanner already tracks are free to look up, and the form says so before you run it. The coin
+            simulator, the Side Wallet Checker and Wallets to watch are free. With Pro Mode you can also label
+            up to 25 wallets of your own, seen by you alone. Subscribers also get 5 free credits a day, used
+            before their balance.
           </p>
         </header>
 
@@ -225,6 +227,10 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
           <div id="util-wallet" className="util-anchor">
             <LookupCard utility="wallet" data={data} onOpened={(wallet) => (openWallet(wallet), reload())} />
           </div>
+        </div>
+
+        <div id="util-simulator" className="util-anchor">
+          <SimulatorCard />
         </div>
 
         <div id="util-watchlist" className="util-anchor">
@@ -281,11 +287,49 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
   );
 }
 
+/**
+ * The way into the coin simulator, #simulator (user ask 2026-12-05: its own page, "accessible
+ * for users via the Utility page"). Free: it reads a generic coin, not a lookup.
+ */
+function SimulatorCard() {
+  return (
+    <section className="panel util-sim">
+      <div className="util-sim-copy">
+        <span className="eyebrow brand-eyebrow">
+          <SlidersIcon size={13} /> Coin simulator · Free
+        </span>
+        <h2>Build a coin. See how it runs.</h2>
+        <p className="muted small">
+          Start from a typical coin and move its knobs: who holds the supply, the dev buy, bundles, holders,
+          KOLs and its story. Read its odds of a 2x before the stop, and where the 150 most similar real coins
+          went in their first 15 minutes. Share the result as an image or a link.
+        </p>
+        <a className="button primary" href="#simulator" onClick={() => window.scrollTo({ top: 0 })}>
+          Open the simulator
+        </a>
+      </div>
+      <svg className="util-sim-art" viewBox="0 0 240 120" aria-hidden>
+        <path
+          className="c1"
+          d="M8,70 C60,62 90,40 130,30 C170,20 200,14 232,8 L232,92 C200,96 170,94 130,92 C90,88 60,80 8,74 Z"
+        />
+        <path
+          className="c2"
+          d="M8,71 C60,66 90,54 130,48 C170,42 200,40 232,38 L232,70 C200,72 170,72 130,72 C90,72 60,74 8,73 Z"
+        />
+        <path className="m" d="M8,72 C60,68 90,62 130,58 C170,54 200,52 232,52" />
+        <line className="t" x1="8" x2="232" y1="34" y2="34" />
+      </svg>
+    </section>
+  );
+}
+
 /** The toolbar's stops, in page order: each the id of the block it jumps to. */
 const TOOLS: { id: string; label: string; short: string; Icon: (p: IconProps) => React.ReactElement }[] = [
   { id: "util-credits", label: "Burn Credits", short: "Credits", Icon: FlameIcon },
   { id: "util-token", label: "Coin lookup", short: "Coin", Icon: ChartIcon },
   { id: "util-wallet", label: "Wallet lookup", short: "Wallet", Icon: SearchIcon },
+  { id: "util-simulator", label: "Coin simulator", short: "Simulate", Icon: SlidersIcon },
   { id: "util-watchlist", label: "Watchlist", short: "Watchlist", Icon: StarIcon },
   { id: "util-sides", label: "Side Wallet Checker", short: "Sides", Icon: UsersIcon },
   { id: "util-watch", label: "Wallets to watch", short: "Watch", Icon: WalletIcon },
