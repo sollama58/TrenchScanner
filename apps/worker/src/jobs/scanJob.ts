@@ -1679,8 +1679,7 @@ async function scanCycle(
   // This process's Pump.fun budget (pumpfunGate.ts): requests let through, 429 pauses, held back.
   const pumpfunGate = takePumpFunGateStats();
   // The live tape's pages (10 credits each) since the last cycle, and the coins it holds a page for.
-  // The transaction-stream measurement's running totals go beside it, as their own block (tapeTxShadow.ts).
-  const { logsShadow: tapeShadow, ...liveTape } = takeLiveTapeStats();
+  const liveTape = takeLiveTapeStats();
   // The contenders decided before the wallet block's barrier, as their own reads came in (decideEarly).
   const earlyDecisions = lastEarlyDecisions;
   // The Helius credits of the stages with no counter of their own: freshness, balances, holders.
@@ -1729,7 +1728,6 @@ async function scanCycle(
     ...(candleChainFill ? { candleChainFill } : {}),
     pumpfunGate,
     liveTape,
-    ...(tapeShadow ? { tapeShadow } : {}),
     earlyDecisions: { ...earlyDecisions },
     heliusStageCredits,
     ...(dexScreenerCalls ? { dexScreenerCalls: { ...dexScreenerCalls } } : {}),

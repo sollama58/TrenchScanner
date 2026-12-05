@@ -7,7 +7,6 @@ import {
   type HeliusAccountStream,
   type TapeTrade,
 } from "@trenchscanner/core";
-import type { TapeTxShadow, TapeTxShadowStats } from "./tapeTxShadow.js";
 
 const logger = createLogger("tape-logs");
 
@@ -78,8 +77,6 @@ export type TapeLogsStats = {
   logsCredits: number;
   /** Coins let go since the last call because their logs took the feed over its ceiling. */
   logsDropped: number;
-  /** The transaction-stream measurement's running totals (tapeTxShadow.ts), while one is attached. */
-  logsShadow?: TapeTxShadowStats;
 };
 
 export class TapeLogsFeed {
@@ -97,8 +94,6 @@ export class TapeLogsFeed {
   constructor(
     private readonly stream: Stream,
     private readonly maxCoins: number,
-    /** Measures one covered coin on a transaction stream beside its logs (tapeTxShadow.ts); feeds nothing. */
-    private readonly shadow: TapeTxShadow | null = null,
   ) {}
 
   /**
@@ -141,13 +136,6 @@ export class TapeLogsFeed {
       // Asked again every time, which keeps the stream's own unwatched-key eviction off them.
       this.stream.watch(CURVE_KEY_PREFIX + mint, [f.curve], now, "logs");
       if (f.pool) this.stream.watch(POOL_KEY_PREFIX + mint, [f.pool], now, "logs");
-    }
-    if (this.shadow) {
-      const covered = [];
-      for (const [mint, f] of this.followed) {
-        if (this.coveredSince(mint, now) !== null) covered.push({ mint, curve: f.curve, pool: f.pool });
-      }
-      this.shadow.tick(covered, now);
     }
   }
 
@@ -196,14 +184,7 @@ export class TapeLogsFeed {
     if (!f) return true;
     if (bytes > 0) f.recent.push([now, bytes]);
     try {
-      const found = tradesFromLogs(logs, { mint, pool: f.pool });
-      if (this.shadow) {
-        const priced = found.filter((t) => t.sol !== null);
-        const sol = priced.length > 0 ? priced.reduce((a, t) => a + (t.sol ?? 0), 0) : null;
-        // The stream hands a failed transaction over with no logs.
-        this.shadow.onLogs(mint, signature, bytes, logs.length === 0, sol, now);
-      }
-      for (const t of found) {
+      for (const t of tradesFromLogs(logs, { mint, pool: f.pool })) {
         // The curve and the pool keys can both deliver one transaction.
         const id = `${signature}:${t.wallet}:${t.side}:${t.tokens}`;
         if (f.seen.has(id)) continue;
@@ -253,7 +234,6 @@ export class TapeLogsFeed {
       logsCapped: this.capped,
       logsCredits: streamCredits(this.statBytes),
       logsDropped: this.dropped,
-      ...(this.shadow ? { logsShadow: this.shadow.stats() } : {}),
     };
     this.tradesRead = 0;
     this.capped = 0;

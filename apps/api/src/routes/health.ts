@@ -654,7 +654,6 @@ function lastRunSummary(meta: unknown): Record<string, unknown> | null {
     "curveTape",
     "pumpfunGate",
     "liveTape",
-    "tapeShadow",
     "heliusStageCredits",
     "pumpfunList",
     "launchDetails",

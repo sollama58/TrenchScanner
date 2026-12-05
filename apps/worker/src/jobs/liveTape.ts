@@ -211,7 +211,6 @@ export interface LogsTrades {
     logsCapped: number;
     logsCredits: number;
     logsDropped?: number;
-    logsShadow?: Record<string, number>;
   };
 }
 let logsFeed: LogsTrades | null = null;
@@ -268,8 +267,6 @@ export function takeLiveTapeStats(): {
   logsCapped?: number;
   logsCredits?: number;
   logsDropped?: number;
-  /** The transaction-stream measurement's running totals (tapeTxShadow.ts). */
-  logsShadow?: Record<string, number>;
 } {
   const out = {
     pages: pagesRead,
