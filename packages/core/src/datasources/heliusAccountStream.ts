@@ -212,8 +212,8 @@ export class HeliusAccountStream {
 
   constructor(
     private readonly url: string,
-    /** Each transaction delivered, with the key whose accounts it touched and its message's size as billed. */
-    private readonly onTx: (key: string, signature: string, tx: ChainTx, bytes: number) => void,
+    /** Each transaction delivered, with the key whose accounts it touched. */
+    private readonly onTx: (key: string, signature: string, tx: ChainTx) => void,
     private readonly ctor: WebSocketCtor | null = (globalThis as { WebSocket?: WebSocketCtor }).WebSocket ??
       null,
     /**
@@ -615,7 +615,7 @@ export class HeliusAccountStream {
     if (!tx) return;
     this.stats.txs += 1;
     try {
-      this.onTx(key, result.signature, tx, raw.length);
+      this.onTx(key, result.signature, tx);
     } catch (err) {
       logger.warn("stream transaction handler failed", { key, error: String(err) });
     }

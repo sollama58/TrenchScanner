@@ -7,7 +7,6 @@ import {
   type HeliusAccountStream,
   type TapeTrade,
 } from "@trenchscanner/core";
-import type { TapeTxShadow, TapeTxShadowStats } from "./tapeTxShadow.js";
 
 const logger = createLogger("tape-logs");
 
@@ -35,6 +34,12 @@ const logger = createLogger("tape-logs");
  * tape passes, lets the heaviest coins go first and holds them off for NOISY_HOLD_MS; while the
  * minute is at the ceiling no new coin is taken on. A coin let go falls back to Helius pages, as
  * every coin did before the feed, so no reading is lost, only its freshness.
+ *
+ * Not cheaper as a transaction stream (measured 2026-12-04, Helius audit 2026-12-03): Helius's
+ * transactionSubscribe with `failed: false` was run beside these logs on 34 coins for a day. A
+ * transaction with its accounts and balances is twice the size of its logs (6.4 KB against 3.0),
+ * failed swaps were 23% of the logs' messages rather than most of them, and it read 2,275 swaps
+ * where the logs read 7,730: 0.35 credits a swap read against the logs' 0.125.
  */
 
 /** A followed coin is let go once the live tape hasn't asked about it for this long. */
@@ -78,8 +83,6 @@ export type TapeLogsStats = {
   logsCredits: number;
   /** Coins let go since the last call because their logs took the feed over its ceiling. */
   logsDropped: number;
-  /** The transaction-stream measurement's running totals (tapeTxShadow.ts), while one is attached. */
-  logsShadow?: TapeTxShadowStats;
 };
 
 export class TapeLogsFeed {
@@ -97,8 +100,6 @@ export class TapeLogsFeed {
   constructor(
     private readonly stream: Stream,
     private readonly maxCoins: number,
-    /** Measures one covered coin on a transaction stream beside its logs (tapeTxShadow.ts); feeds nothing. */
-    private readonly shadow: TapeTxShadow | null = null,
   ) {}
 
   /**
@@ -141,13 +142,6 @@ export class TapeLogsFeed {
       // Asked again every time, which keeps the stream's own unwatched-key eviction off them.
       this.stream.watch(CURVE_KEY_PREFIX + mint, [f.curve], now, "logs");
       if (f.pool) this.stream.watch(POOL_KEY_PREFIX + mint, [f.pool], now, "logs");
-    }
-    if (this.shadow) {
-      const covered = [];
-      for (const [mint, f] of this.followed) {
-        if (this.coveredSince(mint, now) !== null) covered.push({ mint, curve: f.curve, pool: f.pool });
-      }
-      this.shadow.tick(covered, now);
     }
   }
 
@@ -196,14 +190,7 @@ export class TapeLogsFeed {
     if (!f) return true;
     if (bytes > 0) f.recent.push([now, bytes]);
     try {
-      const found = tradesFromLogs(logs, { mint, pool: f.pool });
-      if (this.shadow) {
-        const priced = found.filter((t) => t.sol !== null);
-        const sol = priced.length > 0 ? priced.reduce((a, t) => a + (t.sol ?? 0), 0) : null;
-        // The stream hands a failed transaction over with no logs.
-        this.shadow.onLogs(mint, signature, bytes, logs.length === 0, sol, now);
-      }
-      for (const t of found) {
+      for (const t of tradesFromLogs(logs, { mint, pool: f.pool })) {
         // The curve and the pool keys can both deliver one transaction.
         const id = `${signature}:${t.wallet}:${t.side}:${t.tokens}`;
         if (f.seen.has(id)) continue;
@@ -253,7 +240,6 @@ export class TapeLogsFeed {
       logsCapped: this.capped,
       logsCredits: streamCredits(this.statBytes),
       logsDropped: this.dropped,
-      ...(this.shadow ? { logsShadow: this.shadow.stats() } : {}),
     };
     this.tradesRead = 0;
     this.capped = 0;
