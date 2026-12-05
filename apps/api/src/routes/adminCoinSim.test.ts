@@ -100,6 +100,7 @@ describe.skipIf(!dbAvailable)("admin coin simulator", () => {
     expect(none.statusCode).toBe(200);
     expect(none.json()).toEqual({ model: null });
     expect((await get(`/admin/coin-sim/coin?mint=${MINT}`)).statusCode).toBe(503);
+    expect((await get("/admin/coin-sim/generic")).statusCode).toBe(503);
   });
 
   it("reads a coin as it was and with its knobs moved, and refuses knobs outside their range", async () => {
@@ -109,6 +110,19 @@ describe.skipIf(!dbAvailable)("admin coin simulator", () => {
     const summary = (await get("/admin/coin-sim")).json();
     expect(summary.model.rows).toBe(600);
     expect(summary.knobs.find((k: { knob: string }) => k.knob === simBagInput("web")).hi).toBeGreaterThan(20);
+
+    // The generic coin needs no mint: the median coin, and the same coin with its web bag raised.
+    const generic = await get(`/admin/coin-sim/generic?set=${simBagInput("web")}:28`);
+    expect(generic.statusCode).toBe(200);
+    const g = generic.json();
+    expect(g.coin).toBeUndefined();
+    expect(
+      g.knobs.find((k: { knob: string; mid: number; value: number }) => k.knob === simBagInput("web")).value,
+    ).toBeCloseTo(summary.knobs.find((k: { knob: string }) => k.knob === simBagInput("web")).mid, 1);
+    expect(g.bags.find((b: { group: string }) => b.group === "web").pct).toBe(28);
+    expect(g.withKnobs.winPct).toBeGreaterThan(g.asIs.winPct);
+    expect(g.withKnobs.lookalikes.paths).toHaveLength(150);
+    expect((await get(`/admin/coin-sim/generic?set=${simBagInput("web")}:95`)).statusCode).toBe(400);
 
     expect((await get(`/admin/coin-sim/coin?mint=${MINT}`)).statusCode).toBe(404);
     const token = await prisma.token.create({ data: { mintAddress: MINT, symbol: "SIM" } });
