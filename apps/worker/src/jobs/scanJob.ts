@@ -409,6 +409,16 @@ export interface ScanDeps {
     /** How the stream stands now, for the heartbeat's `pumpPortal` block (PumpPortalStream.health). */
     health?(): Record<string, number>;
   };
+  /**
+   * Every Pump.fun launch off the chain's logs, drained beside the stream (HeliusLaunchFeed,
+   * user decision 2026-12-05). Optional.
+   */
+  launchFeed?: {
+    drain(): StreamEvent[];
+    /** A launch read since the last drain, still buffered: what a fast scan records it from. */
+    pendingLaunch?(mint: string): StreamEvent | undefined;
+    takeStats?(): Record<string, number>;
+  };
   /** Jupiter's newest launches, read between cycles and drained once per cycle (JupiterLaunchPoller). Optional. */
   launchPoller?: {
     drain(): DiscoveredCoin[];
@@ -1322,7 +1332,7 @@ async function entryScan(
   };
   // The composite score's adopted weights (cached; the cycle keeps them fresh).
   await refreshScoreWeights();
-  const streamed = deps.stream?.pendingLaunch?.(mint);
+  const streamed = deps.stream?.pendingLaunch?.(mint) ?? deps.launchFeed?.pendingLaunch?.(mint);
   const polled = streamed ? undefined : deps.launchPoller?.pendingLaunch?.(mint);
   if (streamed) {
     await addNewMintsToWatchlist([
@@ -1330,7 +1340,7 @@ async function entryScan(
         mintAddress: streamed.mintAddress,
         symbol: streamed.symbol,
         name: streamed.name,
-        discoverySource: "pumpportal",
+        discoverySource: streamed.source ?? "pumpportal",
         launchpad: streamed.launchpad,
         creator: streamed.creator,
       },
@@ -1511,7 +1521,14 @@ async function scanCycle(
   }
   // For the fast scans until the next cycle (lastLiveStreams).
   lastLiveStreams = liveStreams;
-  const streamed = deps.stream?.drain() ?? [];
+  // PumpPortal's launches and graduations, then the chain's launches it didn't send (PumpPortal's
+  // first: its creates carry the relayed Mayhem flag).
+  const fromStream = deps.stream?.drain() ?? [];
+  const streamedMints = new Set(fromStream.map((e) => e.mintAddress));
+  const streamed = [
+    ...fromStream,
+    ...(deps.launchFeed?.drain() ?? []).filter((e) => !streamedMints.has(e.mintAddress)),
+  ];
   // The description and socials of streamed launches the coin list didn't carry, read one coin at
   // a time behind the cycle (see launchDetails.ts); their rows are created bare below and filled
   // in when the answers land.
@@ -1537,7 +1554,7 @@ async function scanCycle(
       mintAddress: e.mintAddress,
       symbol: e.symbol,
       name: e.name,
-      discoverySource: "pumpportal",
+      discoverySource: e.source ?? "pumpportal",
       launchpad: e.launchpad,
       creator: e.creator,
     })),
@@ -1697,6 +1714,8 @@ async function scanCycle(
   const launchPoller = deps.launchPoller?.takeStats?.();
   // PumpPortal's stream as it stands: connected, and how long since it delivered a launch.
   const pumpPortal = deps.stream?.health?.();
+  // The chain's launch feed: followed or not, its last launch's age, and the cycle's launches and credits.
+  const launchFeed = deps.launchFeed?.takeStats?.();
   // The new launches' Mayhem verdicts between cycles: asked, cleared, set aside, how fast.
   const launchScreen = deps.launchScreen?.takeStats();
   // PumpPortal's relayed Mayhem flag against the chain's answers (MAYHEM_FROM_PUMPPORTAL).
@@ -1738,6 +1757,7 @@ async function scanCycle(
     ...(mayhemRelay ? { mayhemRelay } : {}),
     ...(launchPoller ? { launchPoller: { ...launchPoller } } : {}),
     ...(pumpPortal ? { pumpPortal } : {}),
+    ...(launchFeed ? { launchFeed } : {}),
     tracked: tracked.length,
     inBand: candidates.length,
     // Coins under LOW_CAP_MCAP_USD this cycle kept to their market cap (lowCap.ts), not in inBand.

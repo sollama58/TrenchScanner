@@ -150,6 +150,15 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("true")
     .transform((v) => v === "true"),
+  // Every Pump.fun launch off the chain: the logs of each transaction Pump.fun's mint authority
+  // signs, on the scanner's Helius socket (worker's heliusLaunchFeed.ts; user decision 2026-12-05,
+  // "Add Helius launch feed"). PumpPortal's free create feed sent 154 of 914 launches in a probe that
+  // day. About 8-9k Helius credits a day; needs HELIUS_API_KEY. "false" leaves discovery to
+  // PumpPortal and Jupiter's poller.
+  HELIUS_LAUNCH_FEED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
 
   // One minute. Not a performance figure - a full cycle takes ~10 seconds - but a rate-limit one:
   // RugCheck is called once per in-band candidate per cycle, so this interval used to multiply its
