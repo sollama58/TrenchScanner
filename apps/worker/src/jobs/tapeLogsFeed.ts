@@ -34,6 +34,12 @@ const logger = createLogger("tape-logs");
  * tape passes, lets the heaviest coins go first and holds them off for NOISY_HOLD_MS; while the
  * minute is at the ceiling no new coin is taken on. A coin let go falls back to Helius pages, as
  * every coin did before the feed, so no reading is lost, only its freshness.
+ *
+ * Not cheaper as a transaction stream (measured 2026-12-04, Helius audit 2026-12-03): Helius's
+ * transactionSubscribe with `failed: false` was run beside these logs on 34 coins for a day. A
+ * transaction with its accounts and balances is twice the size of its logs (6.4 KB against 3.0),
+ * failed swaps were 23% of the logs' messages rather than most of them, and it read 2,275 swaps
+ * where the logs read 7,730: 0.35 credits a swap read against the logs' 0.125.
  */
 
 /** A followed coin is let go once the live tape hasn't asked about it for this long. */
