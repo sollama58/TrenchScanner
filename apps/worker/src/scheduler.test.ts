@@ -420,6 +420,23 @@ describe("scheduleInterval", () => {
     expect(heartbeats).toEqual([]);
   });
 
+  it("tries a run skipped for a held lock again after retryWhenHeldMs, then keeps the interval", async () => {
+    const runs: number[] = [];
+    const job = scheduleInterval(
+      "curator-training",
+      async () => {
+        runs.push(Date.now());
+        // The first try meets the lock of the worker a deploy is replacing; the next one runs.
+        if (runs.length === 1) throw new JobSkipped("another process holds the curator-training lock");
+      },
+      12 * 60,
+      { retryWhenHeldMs: 15 * 60_000 },
+    );
+    await vi.advanceTimersByTimeAsync(13 * 3_600_000);
+    job.stop();
+    expect(runs).toEqual([0, 15 * 60_000, 15 * 60_000 + 12 * 3_600_000]);
+  });
+
   it("writes nothing when a run stops because it lost its lock", async () => {
     const runs: number[] = [];
     const job = scheduleInterval(

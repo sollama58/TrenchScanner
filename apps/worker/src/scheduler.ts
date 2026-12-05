@@ -230,6 +230,14 @@ export function scheduleInterval(
     /** Meta a failed run still records (a run that throws otherwise leaves only its timing). */
     failureMeta?: () => JobRunMeta;
     /**
+     * How soon to try again after a run skipped because another process holds the job's lock, in
+     * ms - by default a whole interval, which suits a job that runs every few minutes. For a long
+     * interval that is a long gap when the holder is an old worker a deploy is about to stop: on
+     * 2026-12-05 the new trainer booted in the second curator-training was due, the old one took
+     * the lock and was stopped 90 seconds later, and nothing trained for 12 hours.
+     */
+    retryWhenHeldMs?: number;
+    /**
      * Checked every `everyMs` while the job waits for its next slot: true starts the run now and
      * the cadence restarts from it (an admin's "retrain now"). Never while a run is in flight.
      */
@@ -278,6 +286,8 @@ export function scheduleInterval(
 
   const runOnce = async () => {
     const startedAt = Date.now();
+    // Set when this run was skipped for a lock another process holds (retryWhenHeldMs).
+    let heldElsewhere = false;
     inFlightRuns.set(name, startedAt);
     // A run that hangs is otherwise invisible: the heartbeat only advances when it returns, and
     // nothing else is ever scheduled behind it.
@@ -361,6 +371,7 @@ export function scheduleInterval(
       });
     } catch (err) {
       if (anotherProcessHoldsTheJob(err)) {
+        heldElsewhere = true;
         logHeldElsewhere(name, err);
         if (abandoned > 0 && ++skippedBehindAbandoned >= MAX_ABANDONED_RUNS) {
           skippedBehindAbandoned = 0;
@@ -403,7 +414,9 @@ export function scheduleInterval(
           intervalMs,
         });
       }
-      if (!stopped) next = setTimeout(() => void run(), Math.max(0, intervalMs - elapsed));
+      const wait =
+        heldElsewhere && opts.retryWhenHeldMs !== undefined ? opts.retryWhenHeldMs : intervalMs - elapsed;
+      if (!stopped) next = setTimeout(() => void run(), Math.max(0, wait));
     }
   };
 
