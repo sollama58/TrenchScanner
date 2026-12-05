@@ -129,7 +129,12 @@ import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
 import { refreshKolAvatars } from "./jobs/kolAvatars.js";
-import { keepCadenceDelayMs, offsetCadenceDelayMs, trainingFirstRunDelayMs } from "./trainingSchedule.js";
+import {
+  INTERRUPTED_RUN_RETRY_MS,
+  keepCadenceDelayMs,
+  offsetCadenceDelayMs,
+  trainingFirstRunDelayMs,
+} from "./trainingSchedule.js";
 import { PricePathSeeder } from "./jobs/pricePathSeed.js";
 import { PumpPortalStream } from "./discovery/pumpPortalStream.js";
 import { HeliusAccountStream } from "./discovery/heliusAccountStream.js";
@@ -1438,6 +1443,9 @@ async function main() {
         // moving (TRAINING_DEADLINE_MS in apps/api/src/routes/health.ts), and pipeline-watch tells
         // the admins once runs take three quarters of it.
         deadlineMinutes: TRAINING_DEADLINE_MINUTES,
+        // A run skipped because the worker a deploy is replacing holds the lock: that run dies with
+        // its process, so try again once the deploy has settled instead of a whole interval later.
+        retryWhenHeldMs: INTERRUPTED_RUN_RETRY_MS,
         // The admin panel's "Retrain now" (POST /admin/curator/retrain) leaves a request row.
         runEarly: { everyMs: 60_000, due: retrainRequested },
         // "Stop and retrain": the same row, left while a run is going (each run marks the requests
