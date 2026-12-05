@@ -53,6 +53,7 @@ import { registerAdminUsageRoutes } from "./routes/adminUsage.js";
 import { registerFdsaRoutes } from "./routes/fdsa.js";
 import { registerFdsaPublicRoutes } from "./routes/fdsaPublic.js";
 import { registerAdminEnvRoutes } from "./routes/adminEnv.js";
+import { registerAdminCoinSimRoutes } from "./routes/adminCoinSim.js";
 import { registerAdminRetrainRoutes } from "./routes/adminRetrain.js";
 import { registerAdminJobRunRoutes } from "./routes/adminJobRuns.js";
 import { registerAdminInsightRoutes } from "./routes/adminInsights.js";
@@ -955,6 +956,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
       await registerAdminUsageRoutes(instance, { env });
       // Which expected env vars each service (and TokenSage's) has set, never their values.
       await registerAdminEnvRoutes(instance, { env });
+      // The coin simulator's admin preview: a coin's odds and look-alikes with its knobs moved.
+      await registerAdminCoinSimRoutes(instance);
     },
     { prefix: "/admin" },
   );
