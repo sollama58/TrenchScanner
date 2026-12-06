@@ -117,6 +117,12 @@ describe("classifyApiRequest", () => {
       credits: 1,
     });
     expect(classifyApiRequest(traders, "GET", undefined, "overhang")[0]!.provider).toBe("coingecko-overhang");
+    // Overhang's liquidity read, the token's own data; the many-token read stays the main meter's.
+    const tokens = "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens";
+    expect(classifyApiRequest(`${tokens}/x`, "GET", undefined, "overhang")[0]!.provider).toBe(
+      "coingecko-overhang",
+    );
+    expect(classifyApiRequest(`${tokens}/multi/x,y`, "GET", undefined)[0]!.provider).toBe("coingecko");
     // And its wallets' lifetime profit.
     const pnl = "https://pro-api.coingecko.com/api/v3/onchain/wallets/x/pnl?networks=solana";
     expect(classifyApiRequest(pnl, "GET", undefined, "winner-book")[0]!.provider).toBe(

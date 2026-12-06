@@ -23,7 +23,7 @@ export interface OverhangMarket {
   priceUsd: number | null;
   liquidityUsd: number | null;
   marketCapUsd: number | null;
-  from: "scan" | "holders" | "recorded";
+  from: "scan" | "coingecko" | "holders" | "recorded";
 }
 export interface OverhangWalletRow {
   address: string;
@@ -57,6 +57,10 @@ export interface OverhangRecentRow {
   walletsWithBasis: number;
   overhangAfter: number | null;
   won: boolean | null;
+}
+/** What GET /overhang/recent answers. */
+export interface OverhangRecent {
+  rows: OverhangRecentRow[];
 }
 export interface OverhangStudyBand {
   from: number;

@@ -33,6 +33,7 @@ function fakeClient(over: Partial<NonNullable<OverhangJobDeps["client"]>> = {}) 
     available: vi.fn(() => true),
     topHolders: vi.fn(() => Promise.resolve<unknown>(holders)),
     topTraders: vi.fn(() => Promise.resolve<unknown>(traders)),
+    tokenMarket: vi.fn(() => Promise.resolve<unknown>(null)),
     ...over,
   };
 }
@@ -45,7 +46,7 @@ describe.skipIf(!dbAvailable)("runOverhangJob", () => {
   });
 
   /** A coin called `minutesAgo` before the suite's clock, at $0.00003 with $20 of liquidity. */
-  async function seedCall(name: string, minutesAgo: number) {
+  async function seedCall(name: string, minutesAgo: number, liquidityUsd: number | null = 20) {
     const mintAddress = `${TAG}-${name}`;
     const token = await prisma.token.create({ data: { mintAddress, symbol: name, pairAddress: POOL } });
     const createdAt = new Date(NOW - minutesAgo * MIN);
@@ -54,7 +55,7 @@ describe.skipIf(!dbAvailable)("runOverhangJob", () => {
         tokenId: token.id,
         priceUsd: 0.00003,
         marketCapUsd: 30_000,
-        liquidityUsd: 20,
+        liquidityUsd,
         takenAt: createdAt,
       },
     });
@@ -109,6 +110,22 @@ describe.skipIf(!dbAvailable)("runOverhangJob", () => {
     await runOverhangJob({ client, now: () => NOW });
     expect(client.topHolders).toHaveBeenCalledTimes(1);
     expect(await readings(coin.mintAddress)).toHaveLength(1);
+    // The scan had the liquidity, so CoinGecko's token data was not paid for.
+    expect(client.tokenMarket).not.toHaveBeenCalled();
+  });
+
+  it("reads the liquidity from CoinGecko for a coin whose scan has none, keeping the call's price", async () => {
+    const coin = await seedCall("curve", 1, null);
+    const tokenMarket = vi.fn(() =>
+      Promise.resolve<unknown>({
+        data: { attributes: { price_usd: "0.00009", fdv_usd: "90000", total_reserve_in_usd: "40" } },
+      }),
+    );
+    await runOverhangJob({ client: fakeClient({ tokenMarket }), now: () => NOW });
+    expect(tokenMarket).toHaveBeenCalledWith(coin.mintAddress);
+    const [row] = await readings(coin.mintAddress);
+    expect(row).toMatchObject({ priceUsd: 0.00003, liquidityUsd: 40, marketCapUsd: 30_000 });
+    expect(row!.overhang).toBeCloseTo(0.5);
   });
 
   it("takes the second reading five minutes on, at the newest snapshot's price", async () => {

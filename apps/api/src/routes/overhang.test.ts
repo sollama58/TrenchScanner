@@ -58,6 +58,7 @@ function fakeClient(over: Record<string, unknown> = {}) {
     available: vi.fn(() => true),
     topHolders: vi.fn(() => Promise.resolve<unknown>(holders)),
     topTraders: vi.fn(() => Promise.resolve<unknown>(traders)),
+    tokenMarket: vi.fn(() => Promise.resolve<unknown>(null)),
     ...over,
   };
 }
@@ -191,6 +192,37 @@ describe.skipIf(!dbAvailable)("overhang routes", () => {
     expect(body.market.marketCapUsd).toBeCloseTo(30_000);
     expect(body.summary.overhang).toBeNull();
     expect(body.summary.overhangToMcap).toBeGreaterThan(0);
+  });
+
+  it("sets a coin we have never scanned against CoinGecko's own count of its pools", async () => {
+    const tokenMarket = vi.fn(() =>
+      Promise.resolve<unknown>({
+        data: {
+          attributes: {
+            symbol: "FAR",
+            name: "Far coin",
+            price_usd: "0.00003",
+            fdv_usd: "30000",
+            total_reserve_in_usd: "40",
+          },
+        },
+      }),
+    );
+    const app = await server(fakeClient({ tokenMarket }));
+    const body = (await app.inject({ url: `/overhang/coin/${STRANGER}` })).json<OverhangCoinAnswer>();
+    expect(body).toMatchObject({
+      symbol: "FAR",
+      name: "Far coin",
+      market: { from: "coingecko", liquidityUsd: 40, marketCapUsd: 30_000 },
+    });
+    // The same $20 of unsold profit, against $40 in the pools.
+    expect(body.summary.overhang).toBeCloseTo(0.5);
+  });
+
+  it("still answers when the token data fails: the reading without its ratio", async () => {
+    const app = await server(fakeClient({ tokenMarket: vi.fn(() => Promise.reject(new Error("HTTP 500"))) }));
+    const body = (await app.inject({ url: `/overhang/coin/${STRANGER}` })).json<OverhangCoinAnswer>();
+    expect(body).toMatchObject({ source: "live", market: { from: "holders", liquidityUsd: null } });
   });
 
   it("falls back to the recorded reading while the client rests, and says when there is nothing", async () => {

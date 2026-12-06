@@ -19,6 +19,7 @@ import {
   overhangSentence,
   times,
   type OverhangCoin,
+  type OverhangRecent,
   type OverhangRecentRow,
   type OverhangStudy,
   type OverhangWalletRow,
@@ -53,7 +54,7 @@ export function HackathonTab({ walletWindow = true }: { walletWindow?: boolean }
   const [typed, setTyped] = useState(mint ?? "");
   const [typedError, setTypedError] = useState<string | null>(null);
   const [lookup, setLookup] = useState<Lookup>({ state: "idle" });
-  const recent = usePolling<{ readings: OverhangRecentRow[] }>("/overhang/recent", 60_000);
+  const recent = usePolling<OverhangRecent>("/overhang/recent", 60_000);
   const study = usePolling<OverhangStudy>("/overhang/study", 5 * 60_000);
 
   // The link carries the coin (#hackathon?mint=...), so a reading can be shared and Back works.
@@ -173,7 +174,7 @@ export function HackathonTab({ walletWindow = true }: { walletWindow?: boolean }
       {lookup.state === "done" && <Reading coin={lookup.coin} walletWindow={walletWindow} />}
 
       <Study study={study.data} loading={study.loading} />
-      <Recent rows={recent.data?.readings ?? null} loading={recent.loading} open={open} />
+      <Recent rows={recent.data?.rows ?? null} loading={recent.loading} open={open} />
     </div>
   );
 }
@@ -498,7 +499,8 @@ function Recent({
             </thead>
             <tbody>
               {rows.map((r) => {
-                const level = r.walletsWithBasis === 0 ? null : overhangLevel(r.overhang);
+                const basis = r.walletsWithBasis > 0;
+                const level = basis ? overhangLevel(r.overhang) : null;
                 return (
                   <tr key={`${r.mintAddress}:${r.alertAt}`}>
                     <td>
@@ -523,7 +525,7 @@ function Recent({
                           {times(r.overhang)} {level.name}
                         </span>
                       ) : (
-                        <span className="muted">no cost basis yet</span>
+                        <span className="muted">{basis ? "liquidity not read" : "no cost basis yet"}</span>
                       )}
                     </td>
                     <td className="r num">{times(r.overhangAfter)}</td>

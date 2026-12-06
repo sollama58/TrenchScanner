@@ -3,6 +3,7 @@ import {
   mergeOverhangWallets,
   packOverhangWallets,
   parseTopHolders,
+  parseTokenMarket,
   parseTopTraders,
   prisma,
   summarizeOverhang,
@@ -34,12 +35,12 @@ const ALERT_WINDOW_MS = 3 * 60_000;
 /** The "after" reading's window, measured from the call. */
 const AFTER_FROM_MS = 5 * 60_000;
 const AFTER_UNTIL_MS = 12 * 60_000;
-/** Readings a pass at most (two CoinGecko calls each), newest calls first. */
+/** Readings a pass at most (two or three CoinGecko calls each), newest calls first. */
 const MAX_READINGS_PER_RUN = 15;
 
 export interface OverhangJobDeps {
   /** Null without the Analyst key on this service, or with a day's cap of 0: the job idles. */
-  client: Pick<CoinGeckoOverhangClient, "topHolders" | "topTraders" | "available"> | null;
+  client: Pick<CoinGeckoOverhangClient, "topHolders" | "topTraders" | "tokenMarket" | "available"> | null;
   now?: () => number;
 }
 
@@ -174,10 +175,15 @@ export async function runOverhangJob(deps: OverhangJobDeps): Promise<OverhangJob
     }
     let holdersRaw: unknown;
     let tradersRaw: unknown;
+    let tokenRaw: unknown;
+    // A curve coin's scan snapshot carries no liquidity (every reading of 2026-12-06's first hour
+    // was kept without a ratio): CoinGecko's own count of the pools fills what the scan lacks.
+    const needsMarket = coin.market.liquidityUsd === null || coin.market.priceUsd === null;
     try {
-      [holdersRaw, tradersRaw] = await Promise.all([
+      [holdersRaw, tradersRaw, tokenRaw] = await Promise.all([
         client.topHolders(coin.mintAddress),
         client.topTraders(coin.mintAddress),
+        needsMarket ? client.tokenMarket(coin.mintAddress) : null,
       ]);
     } catch (err) {
       result.failed += 1;
@@ -187,7 +193,13 @@ export async function runOverhangJob(deps: OverhangJobDeps): Promise<OverhangJob
     const { updatedAt, holders } = parseTopHolders(holdersRaw);
     const traders = parseTopTraders(tradersRaw);
     const wallets = mergeOverhangWallets(holders, traders, coin.exclude);
-    const summary = summarizeOverhang(wallets, coin.market);
+    const read = needsMarket ? parseTokenMarket(tokenRaw) : null;
+    const market = {
+      priceUsd: coin.market.priceUsd ?? read?.priceUsd ?? null,
+      liquidityUsd: coin.market.liquidityUsd ?? read?.liquidityUsd ?? null,
+      marketCapUsd: coin.market.marketCapUsd ?? read?.marketCapUsd ?? null,
+    };
+    const summary = summarizeOverhang(wallets, market);
     await prisma.overhangReading.createMany({
       data: [
         {
@@ -196,9 +208,9 @@ export async function runOverhangJob(deps: OverhangJobDeps): Promise<OverhangJob
           alertAt: coin.alertAt,
           curatedAlertId: coin.curatedAlertId,
           readAt: new Date(),
-          priceUsd: coin.market.priceUsd,
-          liquidityUsd: coin.market.liquidityUsd,
-          marketCapUsd: coin.market.marketCapUsd,
+          priceUsd: market.priceUsd,
+          liquidityUsd: market.liquidityUsd,
+          marketCapUsd: market.marketCapUsd,
           holdersRead: holders.length,
           tradersRead: traders.length,
           holdersUpdatedAt: updatedAt,
