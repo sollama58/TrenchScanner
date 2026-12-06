@@ -39,6 +39,7 @@ import { registerTwoFactorRoutes } from "./routes/twoFactor.js";
 import { registerFilterRoutes } from "./routes/filters.js";
 import { registerMatchRoutes } from "./routes/matches.js";
 import { createReportCaches, registerCuratedRoutes } from "./routes/curated.js";
+import { registerOverhangRoutes } from "./routes/overhang.js";
 import { registerGuestRoutes } from "./routes/guest.js";
 import { createMarketBar } from "./marketBar.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
@@ -973,6 +974,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   await app.register(registerFdsaPublicRoutes, { prefix: "/fdsa" });
   // The #simulator page (user ask 2026-12-05): a generic coin's odds with its knobs moved.
   await app.register(registerCoinSimRoutes, { prefix: "/coin-sim" });
+  // The #hackathon page's Overhang (owner pick 2026-12-06): open to guests, like /guest.
+  await app.register(registerOverhangRoutes, { prefix: "/overhang", env });
   // Model backups: list, take, download, import, pin, restore - see routes/adminBackups.ts. Gated
   // at onRequest rather than preHandler: the import takes a large body, and nobody but an admin
   // should get as far as having one read.

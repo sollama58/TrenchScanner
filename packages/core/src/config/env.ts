@@ -135,6 +135,9 @@ const envSchema = z.object({
   // credits a UTC day, counted apart from the candles' above: ~800 called coins a day is ~3,200.
   // 0, or no key on the scanner: no readings.
   COINGECKO_OVERHANG_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(5_000),
+  // The API's credits a UTC day for the hackathon page's live lookups (apps/api routes/overhang.ts),
+  // two a coin looked up, cached two minutes. Capped apart from the scanner's readings above.
+  COINGECKO_OVERHANG_PAGE_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(3_000),
   // How often the job looks for called coins without a reading.
   OVERHANG_INTERVAL_SECONDS: z.coerce.number().min(5).default(20),
   // A Jupiter API key (portal.jup.ag). With one, the jobs that only need a price - the outcome

@@ -11,13 +11,17 @@ export type Tab =
   | "settings"
   | "admin"
   | "fdsa"
-  | "simulator";
+  | "simulator"
+  | "hackathon";
 
 export function tabFromHash(): Tab {
   const h = window.location.hash.replace("#", "");
   // The coin simulator's own page (user ask 2026-12-05), opened from Utilities. Its link carries
   // the knobs moved after a "?" (simulator.ts simHash).
   if (h === "simulator" || h.startsWith("simulator?")) return "simulator";
+  // The Long Tail hackathon page (user ask 2026-12-06): Overhang's one home, opened by its link,
+  // with no tab-bar entry. The link carries the coin being read after a "?" (overhangView.ts).
+  if (h === "hackathon" || h.startsWith("hackathon?")) return "hackathon";
   // Top filters used to be its own tab; it is a card on the Filters tab now, so old links land there.
   if (h === "top") return "filters";
   // The trading bot was its own tab; it is a section of Admin now. A section lives at #admin/<id>.
@@ -55,6 +59,7 @@ type SettingsTabModule = typeof import("./tabs/SettingsTab");
 type AdminTabModule = typeof import("./tabs/AdminTab");
 type FdsaTabModule = typeof import("./tabs/FdsaTab");
 type SimulatorTabModule = typeof import("./tabs/SimulatorTab");
+type HackathonTabModule = typeof import("./tabs/HackathonTab");
 type SignInModule = typeof import("./components/SignIn");
 
 /**
@@ -70,6 +75,7 @@ export const loaded: {
   admin?: AdminTabModule;
   fdsa?: FdsaTabModule;
   simulator?: SimulatorTabModule;
+  hackathon?: HackathonTabModule;
   /**
    * The sign-in page. index.html starts its code with the page's on a first visit, so it is
    * usually here before the session check says "signed out"; rendered through React.lazy it still
@@ -87,6 +93,8 @@ export const loadAdminTab = () => import("./tabs/AdminTab").then((m) => (loaded.
 export const loadFdsaTab = () => import("./tabs/FdsaTab").then((m) => (loaded.fdsa = m));
 /** Loaded when someone opens #simulator (from Utilities): never warmed. */
 export const loadSimulatorTab = () => import("./tabs/SimulatorTab").then((m) => (loaded.simulator = m));
+/** Loaded when someone opens #hackathon: never warmed. */
+export const loadHackathonTab = () => import("./tabs/HackathonTab").then((m) => (loaded.hackathon = m));
 export const loadSignIn = () => import("./components/SignIn").then((m) => (loaded.signin = m));
 
 /**
@@ -151,4 +159,6 @@ export const TAB_DATA: Record<Tab, string[]> = {
   fdsa: [],
   // Nothing warmed: opened from a link on Utilities.
   simulator: [],
+  // Nothing warmed: opened by its own link, and its reads are the page's alone.
+  hackathon: [],
 };
