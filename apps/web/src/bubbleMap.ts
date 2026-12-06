@@ -34,6 +34,7 @@ export interface WideHolder {
   cexFunder?: string;
   sniper?: boolean;
   blockZero?: boolean;
+  washed?: boolean;
   fresh?: boolean;
   empty?: boolean;
   creatorTied?: boolean;
@@ -290,6 +291,7 @@ function withTraits(holders: WideHolder[], read: Snapshot["linkedHolders"] | und
       ...h,
       ...(r.sniper ? { sniper: true } : {}),
       ...(r.blockZero ? { blockZero: true } : {}),
+      ...(r.washed ? { washed: true } : {}),
       ...(r.fresh ? { fresh: true } : {}),
       ...(r.empty ? { empty: true } : {}),
       ...(r.creatorTied ? { creatorTied: true } : {}),
@@ -343,15 +345,18 @@ export type FlagsRead = "loading" | "ok" | "failed";
 export type Flag = "risky" | "dumper" | "creator";
 
 /**
- * What the scan read of a holder's wallet (user ask 2026-10-15), one per bubble: a block-zero sniper
- * (bought in the launch's own slot, user ask 2026-10-22: the "0" label), else a launch sniper
- * (among its first 25 buyers), else a fresh wallet, else an otherwise empty one.
+ * What the scan read of a holder's wallet (user ask 2026-10-15), one per bubble: a washed bundle's
+ * buyer (bought back, in the same block, a bundle sold in the launch's first seconds, user ask
+ * 2026-12-05), else a block-zero sniper (bought in the launch's own slot, user ask 2026-10-22: the
+ * "0" label), else a launch sniper (among its first 25 buyers), else a fresh wallet, else an
+ * otherwise empty one.
  */
-export type WalletTrait = "blockZero" | "sniper" | "fresh" | "empty";
-export const WALLET_TRAITS: readonly WalletTrait[] = ["blockZero", "sniper", "fresh", "empty"];
+export type WalletTrait = "washed" | "blockZero" | "sniper" | "fresh" | "empty";
+export const WALLET_TRAITS: readonly WalletTrait[] = ["washed", "blockZero", "sniper", "fresh", "empty"];
 
 /** Each trait's word, for the legends. */
 export const TRAIT_LABEL: Record<WalletTrait, string> = {
+  washed: "Washed",
   blockZero: "Block 0",
   sniper: "Sniper",
   fresh: "Fresh",
@@ -360,9 +365,10 @@ export const TRAIT_LABEL: Record<WalletTrait, string> = {
 
 /**
  * Each trait's icon as stroke paths on a 24px grid, shared by the map's SVG and the share image's
- * canvas (Path2D): a zero, a bullseye, a leaf, a ghost.
+ * canvas (Path2D): a drop, a zero, a bullseye, a leaf, a ghost.
  */
 export const TRAIT_ICON: Record<WalletTrait, readonly string[]> = {
+  washed: ["M12 2.7c-3.2 4.2-6 7.4-6 11a6 6 0 0 0 12 0c0-3.6-2.8-6.8-6-11Z", "M9 14.5a3 3 0 0 0 3 3"],
   blockZero: ["M12 3c-3.3 0-5.5 4-5.5 9s2.2 9 5.5 9 5.5-4 5.5-9-2.2-9-5.5-9Z", "M9 17.5 15 6.5"],
   sniper: [
     "M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0Z",
@@ -468,11 +474,13 @@ export function riskyShare(graph: Pick<BubbleGraph, "nodes">): { count: number; 
   return { count: nodes.length, pct: Math.round(nodes.reduce((t, n) => t + n.pct, 0) * 100) / 100 };
 }
 
-/** A holder's trait from the scan's marks: block zero first, then sniper, fresh, empty; null for none. */
+/** A holder's trait from the scan's marks: washed first, then block zero, sniper, fresh, empty; null for none. */
 export function traitOf(
-  h: { blockZero?: boolean; sniper?: boolean; fresh?: boolean; empty?: boolean } | undefined,
+  h:
+    { washed?: boolean; blockZero?: boolean; sniper?: boolean; fresh?: boolean; empty?: boolean } | undefined,
 ): WalletTrait | null {
   if (!h) return null;
+  if (h.washed) return "washed";
   return h.blockZero ? "blockZero" : h.sniper ? "sniper" : h.fresh ? "fresh" : h.empty ? "empty" : null;
 }
 

@@ -135,6 +135,10 @@ export function snapshotDataFor(
     blockZeroHeldPct: scored.blockZeroHeldPct,
     blockZeroBuyers: scored.blockZeroBuyers,
     blockZeroBoughtPct: scored.blockZeroBoughtPct,
+    // The washed bundle (user ask 2026-12-05), for the token page's and Scope's Washed figure.
+    washSoldPct: scored.washSoldPct,
+    washRebuyers: scored.washRebuyers,
+    washHeldPct: scored.washHeldPct,
     // The live-tape group readings (2026-11-01), for the card's Cohort tile; the fast lane has none.
     sameSizeGroupWallets: scored.sameSizeGroupWallets,
     sameSizeGroupSolShare: scored.sameSizeGroupSolShare,

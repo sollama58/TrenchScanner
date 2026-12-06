@@ -364,6 +364,14 @@ export interface Snapshot {
   blockZeroBuyers?: number | null;
   blockZeroBoughtPct?: number | null;
   /**
+   * The washed bundle (user ask 2026-12-05): in the launch's first ~5 seconds, % of supply sold and
+   * bought back in the same block by other wallets, how many wallets bought it back, and % of supply
+   * they hold now. Null when not read, and on scans before 2026-12-06.
+   */
+  washSoldPct?: number | null;
+  washRebuyers?: number | null;
+  washHeldPct?: number | null;
+  /**
    * The live-tape group readings (2026-11-01, the Cohort tile): the largest group of single-buy
    * wallets that paid the same SOL in one second among the newest trades and its share of the
    * recent buy SOL (0-1); the same at launch; the newest buyers' mean hold time in seconds; and the
@@ -421,6 +429,8 @@ export interface Snapshot {
         sniper?: boolean;
         /** Bought in block zero, the launch's own slot: the "0" label. */
         blockZero?: boolean;
+        /** Bought back a washed bundle in the launch's first seconds: the "Washed" mark. */
+        washed?: boolean;
         fresh?: boolean;
         empty?: boolean;
         /** Counted in linkedCreatorPct: tied to the creator, on scans since 2026-10-17. */

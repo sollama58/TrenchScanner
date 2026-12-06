@@ -16,8 +16,10 @@ export const MAX_BUBBLES = 50;
 /** Holders the linked reading covered on scans that didn't keep the count (web linkedCount.ts). */
 const LINKED_HOLDERS_READ = 20;
 
-export type OverlayTrait = "blockZero" | "sniper" | "fresh" | "empty";
-const TRAITS: readonly OverlayTrait[] = ["blockZero", "sniper", "fresh", "empty"];
+// "washed" (2026-12-05): bought back a washed bundle in the launch's first seconds. Extensions
+// from before it show no tag for it.
+export type OverlayTrait = "washed" | "blockZero" | "sniper" | "fresh" | "empty";
+const TRAITS: readonly OverlayTrait[] = ["washed", "blockZero", "sniper", "fresh", "empty"];
 
 export interface OverlayBubbleHolder {
   wallet: string;
@@ -117,6 +119,7 @@ interface ListedHolder {
   cexFunder?: string;
   sniper?: boolean;
   blockZero?: boolean;
+  washed?: boolean;
   fresh?: boolean;
   empty?: boolean;
   creatorTied?: boolean;
@@ -172,6 +175,7 @@ function shownAt(s: BubbleScan): number {
 
 function traitOf(h: ListedHolder | undefined): OverlayTrait | null {
   if (!h) return null;
+  if (h.washed) return "washed";
   return h.blockZero ? "blockZero" : h.sniper ? "sniper" : h.fresh ? "fresh" : h.empty ? "empty" : null;
 }
 

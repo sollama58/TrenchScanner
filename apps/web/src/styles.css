@@ -15402,6 +15402,8 @@ a.fee-reward:hover {
   --bm-trait-sniper: #fb923c;
   /* A block-zero sniper's "0" (user ask 2026-10-22). */
   --bm-trait-block-zero: #f43f5e;
+  /* A washed bundle's buyer: a drop (user ask 2026-12-05). */
+  --bm-trait-washed: #8b5cf6;
   --bm-trait-fresh: #22c55e;
   --bm-trait-empty: var(--ink-2);
 }
@@ -15523,6 +15525,9 @@ a.fee-reward:hover {
 }
 .bm-wt.wt-blockZero {
   --wt: var(--bm-trait-block-zero);
+}
+.bm-wt.wt-washed {
+  --wt: var(--bm-trait-washed);
 }
 .bm-wt.wt-empty {
   --wt: var(--bm-trait-empty);
@@ -15995,6 +16000,10 @@ button.bm-same {
 .bm-trait.trait-blockZero,
 .bm-trait-icon.trait-blockZero {
   color: var(--bm-trait-block-zero);
+}
+.bm-trait.trait-washed,
+.bm-trait-icon.trait-washed {
+  color: var(--bm-trait-washed);
 }
 .bm-trait.trait-fresh,
 .bm-trait-icon.trait-fresh {

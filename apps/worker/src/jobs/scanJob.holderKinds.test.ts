@@ -68,6 +68,25 @@ describe("withHolderKinds (user ask 2026-10-15)", () => {
     ]);
   });
 
+  it("marks the wallets that bought back a washed bundle and those of block zero", () => {
+    const out = withHolderKinds(
+      onChain,
+      new Map(),
+      new Map(),
+      { WALLET_HOLDINGS_MIN_USD: 25 },
+      undefined,
+      now,
+      new Set(["D"]),
+      new Set(["A", "A-ata"]),
+    )!;
+    expect(out.linkedHolders).toEqual([
+      { wallet: "A", pct: 5, washed: true },
+      { wallet: "B", pct: 3, cexFunder: "EX" },
+      { wallet: "C", pct: 1 },
+      { wallet: "D", pct: 0.5, blockZero: true },
+    ]);
+  });
+
   it("passes a profile without a holder list through", () => {
     const bare = { mintAddress: "MINT" } as unknown as OnChainProfile;
     expect(withHolderKinds(bare, earliest, holdings, { WALLET_HOLDINGS_MIN_USD: 25 })).toBe(bare);

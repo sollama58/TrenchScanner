@@ -73,6 +73,7 @@ const RISK = "#ef4444";
 const DEV = "#fab219";
 /** Each wallet trait's icon colour (styles.css --bm-trait-*, on the card's dark ground). */
 const TRAIT_INK: Record<WalletTrait, string> = {
+  washed: "#a78bfa",
   blockZero: "#fb7185",
   sniper: "#fb923c",
   fresh: "#4ade80",
