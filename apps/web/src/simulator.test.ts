@@ -3,7 +3,15 @@ import {
   cleanMoved,
   fmtKnob,
   knobSections,
+  bagsTotal,
+  capBagPct,
+  fitSupply,
+  startPcts,
   KNOB_COPY,
+  knobValue,
+  mcapTicks,
+  parseKnobInput,
+  pctForValue,
   knobLabel,
   ordinal,
   parseSimHash,
@@ -142,6 +150,75 @@ describe("simulator", () => {
       "top 18%",
       "highest seen",
     ]);
+  });
+
+  it("reads between whole percentiles, both ways, for typed values and fine moves", () => {
+    expect(valueAt(linear, 62.5)).toBeCloseTo(6.25, 6);
+    expect(pctForValue(linear, 6.25)).toBe(62.5);
+    expect(pctForValue(linear, -3)).toBe(0);
+    expect(pctForValue(linear, 99)).toBe(100);
+    expect(pctForValue(mostlyZero, 0.5)).toBe(79.5);
+    expect(knobValue(mostlyZero, 79.5)).toBe(1); // a count rounds to a whole wallet
+    // Fractional percentiles travel in the link with "_" for the point.
+    expect(simHash({ simBag_web: 62.37 })).toBe("#simulator?k=simBag_web.62_37");
+    expect(parseSimHash("#simulator?k=simBag_web.62_37")).toEqual({ simBag_web: 62.37 });
+    expect(parseSimHash("#simulator?k=simBag_web.62_375,a.1e2,b.0x1,c.-1")).toEqual({});
+  });
+
+  it("only takes safe, sane typed values, inside the knob's range", () => {
+    const pct = { unit: "% of supply", pcts: linear };
+    expect(parseKnobInput("6.25", pct)).toEqual({ value: 6.25, clamped: false });
+    expect(parseKnobInput(" 6.25% ", pct)).toEqual({ value: 6.25, clamped: false });
+    expect(parseKnobInput(".5", pct)).toEqual({ value: 0.5, clamped: false });
+    expect(parseKnobInput("55", pct)).toEqual({ value: 10, clamped: true });
+    for (const bad of [
+      "6.255",
+      "-1",
+      "1e3",
+      "abc",
+      "6..2",
+      "<script>",
+      "6,2.1.1",
+      "0x10",
+      "Infinity",
+      "",
+      "1".repeat(17),
+    ])
+      expect(parseKnobInput(bad, pct), bad).toBeNull();
+    const usd = { unit: "USD", pcts: Array.from({ length: 101 }, (_, i) => 4000 + i * 4000) };
+    expect(parseKnobInput("$31.5K", usd)).toEqual({ value: 31_500, clamped: false });
+    expect(parseKnobInput("1,200,000", usd)).toEqual({ value: 404_000, clamped: true });
+    const count = { unit: "wallets", pcts: Array.from({ length: 101 }, (_, i) => i * 4) };
+    expect(parseKnobInput("37", count)).toEqual({ value: 37, clamped: false });
+    expect(parseKnobInput("37.5", count)).toBeNull();
+  });
+
+  it("keeps the wallet groups inside the whole supply", () => {
+    const wide = Array.from({ length: 101 }, (_, i) => i * 0.6); // 0% to 60%
+    const knobs = [
+      knob("simBag_web", wide, 30, "web"),
+      knob("simBag_newWallet", wide, 30, "newWallet"),
+      knob("devBuySupplyPct", wide, 5),
+    ];
+    const start = startPcts(knobs);
+    expect(bagsTotal(knobs, {}, start, 2)).toBeCloseTo(62, 6);
+    // With the other bag at 30% and 20% fixed, one pushed to its 60% top stops at the 50% left.
+    const c = capBagPct(knobs, {}, start, "simBag_web", 100, 20);
+    expect(c.capped).toBe(true);
+    expect(knobValue(wide, c.p)).toBeLessThanOrEqual(50 + 1e-9);
+    expect(knobValue(wide, c.p)).toBeGreaterThan(49.9);
+    expect(capBagPct(knobs, {}, start, "simBag_web", 60, 20)).toEqual({ p: 60, capped: false });
+    // Not a bag: untouched.
+    expect(capBagPct(knobs, {}, start, "devBuySupplyPct", 100, 2)).toEqual({ p: 100, capped: false });
+    // A link asking for both at the top is fitted, in order.
+    const fitted = fitSupply(knobs, { simBag_web: 100, simBag_newWallet: 100 }, start, 20);
+    expect(bagsTotal(knobs, fitted, start, 20)).toBeLessThanOrEqual(100 + 1e-9);
+    expect(bagsTotal(knobs, { simBag_web: 100, simBag_newWallet: 100 }, start, 20)).toBeGreaterThan(100);
+  });
+
+  it("puts round market caps on the axis", () => {
+    expect(mcapTicks(0.5, 3, 20_000).map((m) => Math.round(m * 20_000))).toEqual([10_000, 20_000, 50_000]);
+    expect(mcapTicks(0.5, 3, 0)).toEqual([]);
   });
 
   it("draws a smooth path through every point", () => {

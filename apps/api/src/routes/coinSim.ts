@@ -9,6 +9,8 @@ import {
   SIM_GROUP_LABELS,
   SIM_KNOB_LABELS,
   SIM_KNOBS,
+  SIM_MAX_SUPPLY_PCT,
+  SIM_TIERS,
   simBagInput,
   simBaseline,
   simKnobPcts,
@@ -113,6 +115,7 @@ const lookalikeView = (near: SimLookalikes) => ({
   coins: near.coins,
   winShare: near.winShare,
   stopShare: near.stopShare,
+  tierShare: near.tierShare,
   withPath: near.withPath,
   band: near.band,
   peak: near.peak,
@@ -127,7 +130,10 @@ const knobList = (model: CoinSimParams, base: SimInputs) =>
     unit: SIM_KNOB_LABELS[k]?.unit ?? "",
     group: SIM_BAG_KNOB_GROUPS.find((g) => simBagInput(g) === k) ?? null,
     filled: model.ranges[k]!.filled,
-    pcts: simKnobPcts(model.ranges[k]!),
+    // Never below 0, and a share of supply never past 100% (user ask 2026-12-06).
+    pcts: simKnobPcts(model.ranges[k]!).map((v) =>
+      Math.max(0, SIM_KNOB_LABELS[k]?.unit === "% of supply" ? Math.min(SIM_MAX_SUPPLY_PCT, v) : v),
+    ),
     value: base[k] ?? null,
   }));
 
@@ -148,9 +154,26 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
         windowTo: model.windowTo,
         baseWinPct: Math.round(model.baseWin * 1000) / 10,
         baseStopPct: Math.round(model.baseStop * 1000) / 10,
+        // The 4x and 10x tiers' base rates (null until a fit has their heads).
+        baseTierPct: Object.fromEntries(
+          SIM_TIERS.map((t) => {
+            const h = model.tiers?.[t];
+            return [t, h ? Math.round(h.base * 1000) / 10 : null];
+          }),
+        ),
         withPath: m.library.filter((c) => c.path !== null).length,
       },
       knobs: knobList(model, m.base),
+      // The bags of the groups that aren't knobs (they stay at the typical coin's), which the
+      // knobs' bags must leave room for: all the groups together hold at most the whole supply.
+      fixedBagPct:
+        Math.round(
+          BUYER_GROUPS.filter((g) => !SIM_BAG_KNOB_GROUPS.includes(g)).reduce(
+            (s, g) => s + Math.max(0, m.base[simBagInput(g)] ?? 0),
+            0,
+          ) * 10_000,
+        ) / 10_000,
+      maxSupplyPct: SIM_MAX_SUPPLY_PCT,
       groups: BUYER_GROUPS.map((g) => ({ group: g, label: SIM_GROUP_LABELS[g] })),
     };
   });
@@ -185,6 +208,7 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
       untouched: {
         winPct: untouched.reading.winPct,
         stopPct: untouched.reading.stopPct,
+        tiers: untouched.reading.tiers,
         peak: untouched.reading.peak,
         lookalikes: {
           winShare: untouched.near.winShare,
@@ -195,6 +219,7 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
       withKnobs: {
         winPct: withKnobs.winPct,
         stopPct: withKnobs.stopPct,
+        tiers: withKnobs.tiers,
         peak: withKnobs.peak,
         lookalikes: lookalikeView(near),
       },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boostedMargin, prng, trainBoostedCurator, type BoostingRow } from "../curation/boosting.js";
 import { CANDIDATE_FEATURE_NAMES } from "../curation/features.js";
-import { BUYER_GROUPS } from "../wallets/webs.js";
+import { BUYER_GROUPS, type BuyerGroup } from "../wallets/webs.js";
 import {
   applySimKnobs,
   auc,
@@ -60,6 +60,9 @@ function syntheticRows(n: number, seed = 7): SimTrainingRow[] {
       inputs: simInputsOf(mix, { devBuySupplyPct: dev, mcapUsd: 15_000 + rand() * 10_000 }),
       win,
       stop,
+      win4x: win && peak >= 3,
+      // The 10x is not known on every tenth coin (its hour still open).
+      win10x: i % 10 === 3 ? null : win && peak >= 3 && web > 18,
       peak: i % 5 === 0 ? null : peak,
       path: i % 5 === 0 ? null : path,
       solIn: BUYER_GROUPS.map((g) => (g === "web" ? web : 1)),
@@ -107,14 +110,26 @@ describe("coin simulator inputs", () => {
     expect(simLabels({ anchorAt, labelValue: 1, stoppedAt: new Date(T0 + 60_000) })).toEqual({
       win: true,
       stop: false,
+      win4x: false,
+      win10x: null,
     });
     expect(simLabels({ anchorAt, labelValue: 0, stoppedAt: new Date(T0 + 60_000) })).toEqual({
       win: false,
       stop: true,
+      win4x: false,
+      win10x: false,
     });
     expect(simLabels({ anchorAt, labelValue: 0, stoppedAt: new Date(T0 + 20 * 60_000) })).toEqual({
       win: false,
       stop: false,
+      win4x: false,
+      win10x: false,
+    });
+    // The higher tiers: a clean 4x within 30 minutes off the label, the 10x off the hour's verdict.
+    expect(simLabels({ anchorAt, labelValue: 2.3, stoppedAt: null, hit10x: true })).toMatchObject({
+      win: true,
+      win4x: true,
+      win10x: true,
     });
   });
 
@@ -194,9 +209,31 @@ describe("fitCoinSim", () => {
     const readHigh = simRead(model, high);
     expect(readHigh.winPct!).toBeGreaterThan(readLow.winPct!);
     expect(readHigh.peak.p10).toBeLessThanOrEqual(readHigh.peak.p50);
+    // The 4x and 10x tiers get their own calibrated heads, and move with the same knob.
+    expect(model.tiers?.["4x"]?.rows).toBe(800);
+    expect(model.tiers?.["10x"]?.rows).toBe(800 - 80);
+    expect(readHigh.tiers["4x"]!).toBeGreaterThan(readLow.tiers["4x"]!);
+    expect(readHigh.tiers["10x"]!).toBeGreaterThanOrEqual(readLow.tiers["10x"]!);
+    expect(readHigh.tiers["4x"]!).toBeLessThanOrEqual(readHigh.winPct!);
     expect(readHigh.peak.p50).toBeLessThanOrEqual(readHigh.peak.p90);
 
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
+    // The groups' bags together can't pass the whole supply.
+    const full = Object.fromEntries(
+      ["web", "newWallet", "fastBot", "regular", "thin"].map((g) => [simBagInput(g as BuyerGroup), 25]),
+    );
+    expect(() =>
+      applySimKnobs(
+        {
+          ...model,
+          ranges: Object.fromEntries(
+            Object.entries(model.ranges).map(([k, r]) => [k, { ...r, pcts: undefined, lo: 0, hi: 60 }]),
+          ),
+        },
+        coin.inputs,
+        full,
+      ),
+    ).toThrow(/over 100%/);
 
     // Each knob reaches from its 0th to its 100th percentile (owner ask 2026-12-05), not only 2nd to 98th.
     const web = model.ranges[simBagInput("web")]!;
@@ -240,6 +277,8 @@ describe("fitCoinSim", () => {
     expect(near.paths.every((p) => p.mint !== coin.mint)).toBe(true);
     expect(near.band).toHaveLength(SIM_PATH_POINTS);
     expect(near.band[0]!.p50).toBe(1);
+    expect(near.tierShare["4x"]).toBeGreaterThan(0);
+    expect(near.tierShare["4x"]!).toBeLessThanOrEqual(near.winShare);
     expect(near.band.every((b) => b.p10 <= b.p25 && b.p25 <= b.p50 && b.p50 <= b.p75 && b.p75 <= b.p90)).toBe(
       true,
     );

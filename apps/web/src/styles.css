@@ -27697,6 +27697,18 @@ button.wlm-remove:hover:not(:disabled) {
 }
 .sim-range-wrap {
   --thumb: 18px;
+  /* The zones line up with the thumb's centre, which runs from half a thumb in at each end (user
+     ask 2026-12-06: the slider handles badly at the edges): 25% is where the thumb sits at 25. */
+  --sim-zones: linear-gradient(
+    90deg,
+    var(--sim-zone-edge) 0 calc(var(--thumb) / 2 + (100% - var(--thumb)) * 0.25),
+    var(--sim-zone-near) 0 calc(var(--thumb) / 2 + (100% - var(--thumb)) * 0.4),
+    var(--sim-zone-mid) 0 calc(var(--thumb) / 2 + (100% - var(--thumb)) * 0.6),
+    var(--sim-zone-near) 0 calc(var(--thumb) / 2 + (100% - var(--thumb)) * 0.75),
+    var(--sim-zone-edge) 0 100%
+  );
+  flex: 1;
+  min-width: 0;
   position: relative;
   padding: 6px 0 4px;
 }
@@ -27730,27 +27742,13 @@ button.wlm-remove:hover:not(:disabled) {
 .sim-range::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    var(--sim-zone-edge) 0 25%,
-    var(--sim-zone-near) 25% 40%,
-    var(--sim-zone-mid) 40% 60%,
-    var(--sim-zone-near) 60% 75%,
-    var(--sim-zone-edge) 75% 100%
-  );
+  background: var(--sim-zones);
   opacity: 0.85;
 }
 .sim-range::-moz-range-track {
   height: 6px;
   border-radius: 3px;
-  background: linear-gradient(
-    90deg,
-    var(--sim-zone-edge) 0 25%,
-    var(--sim-zone-near) 25% 40%,
-    var(--sim-zone-mid) 40% 60%,
-    var(--sim-zone-near) 60% 75%,
-    var(--sim-zone-edge) 75% 100%
-  );
+  background: var(--sim-zones);
   opacity: 0.85;
 }
 .sim-range::-webkit-slider-thumb {
@@ -28035,4 +28033,193 @@ button.wlm-remove:hover:not(:disabled) {
   .sim-help:focus .sim-help-tip {
     transform: translateY(0);
   }
+}
+
+/* Coin simulator: the chart's market cap / multiple switch and the facts under the odds
+   (user ask 2026-12-06). */
+.sim-chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.sim-toggle {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.sim-toggle button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.sim-toggle button.on {
+  background: color-mix(in srgb, var(--sim-cloud) 24%, var(--surface-3));
+  color: var(--ink);
+}
+.sim-toggle button:hover:not(.on) {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.sim-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: -4px 0 0;
+  color: var(--muted);
+}
+.sim-facts b {
+  color: var(--ink);
+}
+.sim-mark.faint {
+  opacity: 0.35;
+}
+.sim-mark-label.faint {
+  opacity: 0.7;
+}
+
+/* Coin simulator: the exact-value box, the nudge buttons and the range's ends (user ask 2026-12-06). */
+.sim-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.15s;
+}
+.sim-input:focus-within {
+  border-color: color-mix(in srgb, var(--sim-cloud) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sim-cloud) 22%, transparent);
+}
+.sim-input input {
+  width: 8.5ch;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+  box-shadow: none;
+}
+.sim-input input::placeholder {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sim-input i {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 13px;
+}
+.sim-knob-head {
+  align-items: center;
+}
+.sim-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sim-nudge {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink-2);
+  background: var(--surface-2);
+}
+.sim-knob-foot {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.sim-knob-foot .sim-pct {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.sim-knob-foot .faint {
+  margin-left: 0;
+  font-weight: 400;
+}
+.sim-end-btn {
+  flex: none;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sim-end-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sim-reset {
+  margin-left: 8px;
+}
+.sim-note {
+  margin: 4px 0 0;
+  color: var(--warn-ink);
+}
+/* Touch screens: a bigger thumb and buttons to hit, and 16px boxes so phones don't zoom in on them. */
+@media (pointer: coarse) {
+  .sim-range-wrap {
+    --thumb: 26px;
+  }
+  .sim-range::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+  .sim-nudge {
+    width: 34px;
+    height: 34px;
+  }
+  .sim-input input {
+    font-size: 16px;
+  }
+  .sim-end-btn {
+    padding: 4px 8px;
+  }
+}
+/* The wallet groups' bags together against the whole supply (user ask 2026-12-06). */
+.sim-supply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+.sim-supply-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.sim-supply-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--sim-cloud), color-mix(in srgb, var(--sim-cloud) 60%, #fff));
+  transition: width 0.3s;
 }
