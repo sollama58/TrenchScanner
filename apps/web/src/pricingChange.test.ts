@@ -4,6 +4,7 @@ import {
   changeSlots,
   DAY_MS,
   dayStarts,
+  FLOOR_5K_CHANGE_AT,
   FLOOR_CHANGE_AT,
   PRICING_CHANGE_AT,
   pricingChangePoint,
@@ -52,5 +53,11 @@ describe("the marked changes", () => {
         HOUR,
       ),
     ).toEqual([]);
+  });
+
+  it("marks the $5k floor after the $7k one", () => {
+    const starts = [0, 1, 2].map((i) => FLOOR_5K_CHANGE_AT - HOUR + i * HOUR);
+    expect(changeSlots(starts, HOUR)).toEqual([{ pos: 1, label: "Floor Lowered to $5k" }]);
+    expect(FLOOR_5K_CHANGE_AT).toBeGreaterThan(FLOOR_CHANGE_AT);
   });
 });

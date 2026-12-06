@@ -233,7 +233,7 @@ const envSchema = z.object({
   // RUGCHECK_CACHE_TTL_MINUTES, or a cached holder count on both sides of the comparison would
   // make growth read 0 rather than "unmeasured".
   HOLDER_GROWTH_WINDOW_MINUTES: z.coerce.number().positive().default(30),
-  MCAP_FILTER_MIN: z.coerce.number().nonnegative().default(7_000),
+  MCAP_FILTER_MIN: z.coerce.number().nonnegative().default(5_000),
   MCAP_FILTER_MAX: z.coerce.number().positive().default(1_000_000),
   // How long a discovered mint stays on the active watchlist (re-checked every scan cycle) before
   // it's considered stale and dropped. Most tokens that haven't gained traction go quiet well
@@ -262,7 +262,8 @@ const envSchema = z.object({
   // launch-level majority. Without it the alive set was newest-first, and at Pump.fun's launch
   // rate that kept only the last 30-60 minutes of launches - a token that took two hours to
   // climb into the band was evicted before it got there.
-  WATCHLIST_NEAR_BAND_MIN_MCAP_USD: z.coerce.number().nonnegative().default(7_000),
+  // 7,000 -> 5,000 with the band floor (user decision 2026-12-06: market caps have come down).
+  WATCHLIST_NEAR_BAND_MIN_MCAP_USD: z.coerce.number().nonnegative().default(5_000),
   // Low-cap mode (user ask 2026-10-16): a coin whose market cap is under this is treated as dead.
   // The scan stops its full read (RugCheck, Helius wallet reads, holder lists, bubble map, TokenSage,
   // snapshots, filter matching) and keeps only its market cap fresh - the watchlist refresh and the
@@ -840,8 +841,9 @@ const envSchema = z.object({
   // pass reads one. The band check runs on DexScreener's figure, 45-60 s behind the market, so a
   // coin can still read in band there after it has fallen out; this is the grace below
   // MCAP_FILTER_MIN such a call is allowed. 7,500: user decision 2026-10-12; 7,000 with the band
-  // floor itself from 2026-10-20 (user decision: nothing is called under $7k).
-  CURATED_ALERT_MIN_MCAP_USD: z.coerce.number().nonnegative().default(7_000),
+  // floor itself from 2026-10-20 (user decision: nothing is called under $7k); 5,000 with the band
+  // floor from 2026-12-06 (user decision: scan and alert from $5k, as market caps have come down).
+  CURATED_ALERT_MIN_MCAP_USD: z.coerce.number().nonnegative().default(5_000),
 
   // The curator-training job (apps/worker/src/jobs/curatorTrainingJob.ts): trains on the rolling
   // window of finalized CandidateOutcome rows, walk-forward-evaluates against the heuristic, and

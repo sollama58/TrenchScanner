@@ -34,7 +34,7 @@ import { FILTER_COLORS, FILTER_ICONS, filterCardStyle } from "../filterStyle";
 const MAX_FILTERS = 10;
 
 // The starting values every new filter opens with. Below the platform's MCAP_FILTER_MIN on purpose:
-// the API accepts anything inside the padded scan band (scanBand), which reaches down to $5k.
+// the API accepts anything inside the padded scan band (scanBand), which reaches down to $2.5k.
 const DEFAULT_FILTER_MCAP_MIN = 8_000;
 
 function blankFilter(config: AppConfig | null, count: number): FilterInput {

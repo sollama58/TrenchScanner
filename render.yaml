@@ -496,7 +496,8 @@ services:
         value: "30"
       - key: MCAP_FILTER_MIN
         # 10000 -> 7000 (user decision 2026-10-20): calls from $7k, on the way up.
-        value: "7000"
+        # 7000 -> 5000 (user decision 2026-12-06): scan, train and call from $5k, as caps have come down.
+        value: "5000"
       - key: MCAP_FILTER_MAX
         value: "1000000"
       - key: WATCHLIST_TTL_HOURS
@@ -723,7 +724,8 @@ services:
       # are what cleanup enforces.
       - key: MCAP_FILTER_MIN
         # 10000 -> 7000 (user decision 2026-10-20): calls from $7k, on the way up.
-        value: "7000"
+        # 7000 -> 5000 (user decision 2026-12-06): scan, train and call from $5k, as caps have come down.
+        value: "5000"
       - key: MCAP_FILTER_MAX
         value: "1000000"
       - key: CLEANUP_HOUR_UTC
