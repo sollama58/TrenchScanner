@@ -262,6 +262,18 @@ export function blockZeroWalletsFromCache(mint: string): ReadonlySet<string> | u
 }
 
 /**
+ * The wallets that bought back a washed bundle in the launch's first seconds (core's
+ * findWashedBundle), and their token accounts, for the bubble map's "Washed" mark (user ask
+ * 2026-12-05). Undefined until the launch is read, and for a read with no slots or saved before the
+ * check.
+ */
+export function washWalletsFromCache(mint: string): ReadonlySet<string> | undefined {
+  const e = entries.get(mint);
+  if (!e || e.figures.washRebuyers === null) return undefined;
+  return new Set(e.washRebuyers.flatMap((b) => [b.wallet, b.tokenAccount]));
+}
+
+/**
  * The wallets of the launch's first `count` buyers and when it launched - what the launch-buyer
  * fresh-wallet share (launchBuyerFreshness.ts) reads. Undefined until a read has found that many
  * (or the whole launch, when it had fewer) and while the launch time is unknown: a share over a

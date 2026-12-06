@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { holderStatusText } from "./components/Freshness";
 import {
+  traitOf,
   tiedHolders,
   clusterNumberText,
   funderNamed,
@@ -1396,5 +1397,14 @@ describe("bubble map badge on a held map", () => {
 
   it("shows only the age once the coin is no longer scanned", () => {
     expect(mapBadgeFreshness({ last: 1, next: null }, 1, { shownAt: 2, everyMs: 5_000 }).next).toBeNull();
+  });
+});
+
+describe("traitOf", () => {
+  it("puts a washed bundle's buyer ahead of every other mark, and keeps the old order after it", () => {
+    expect(traitOf({ washed: true, blockZero: true, sniper: true })).toBe("washed");
+    expect(traitOf({ blockZero: true, sniper: true })).toBe("blockZero");
+    expect(traitOf({ fresh: true, empty: true })).toBe("fresh");
+    expect(traitOf({})).toBeNull();
   });
 });

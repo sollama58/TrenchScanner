@@ -38,6 +38,7 @@ export type ScopeChip =
   | "fresh"
   | "snipers"
   | "blockZero"
+  | "washed"
   | "linked"
   | "largest"
   | "empty"
@@ -215,6 +216,23 @@ export const SCOPE_CHIP_DEFS: {
             title: "Supply held by the wallets that bought in the launch's own block (block-zero snipers)",
             tone: tileTone(r.blockZeroPct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
             risky: r.blockZeroPct >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT,
+          },
+  },
+  {
+    id: "washed",
+    label: "Washed",
+    short: "Wash",
+    group: "Wallets",
+    read: (_c, r) =>
+      r.washPct == null
+        ? null
+        : {
+            value: pct(r.washPct, 1),
+            title: r.washRebuyers
+              ? `Supply held by the ${r.washRebuyers} wallet${r.washRebuyers === 1 ? "" : "s"} that bought back a bundle sold in the same block in the launch's first ~5 seconds (a washed bundle)`
+              : "No bundle was sold and bought back in the same block in the launch's first ~5 seconds",
+            tone: tileTone(r.washPct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
+            risky: false,
           },
   },
   {

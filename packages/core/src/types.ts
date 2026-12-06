@@ -442,6 +442,11 @@ export interface OnChainProfile {
     sniper?: boolean;
     /** Bought in block zero, the create transaction's own slot: the holder list's "0" label. */
     blockZero?: boolean;
+    /**
+     * Bought back a washed bundle in the launch's first seconds (datasources/launchBuyers.ts
+     * findWashedBundle, user ask 2026-12-05): the map's "Washed" mark.
+     */
+    washed?: boolean;
     fresh?: boolean;
     empty?: boolean;
     /** Counted in linkedCreatorPct: tied to the creator (core's linkedWallets). */

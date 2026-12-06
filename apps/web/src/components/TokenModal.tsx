@@ -67,6 +67,7 @@ import {
   SAFETY_REJECT_TOP10_HOLDER_PCT,
   SniperTile,
   BlockZeroTile,
+  WashedTile,
   CohortTile,
   WalletStat,
   ageNow,
@@ -3308,6 +3309,16 @@ function StatsCard({ card, liquidity = false }: { card: Card; liquidity?: boolea
           waitTile("Block 0")
         ) : (
           <BlockZeroTile pct={r.blockZeroPct} buyers={r.blockZeroBuyers} atAlert={r.blockZeroAtAlert} />
+        )}
+        {pending && r.washPct === null ? (
+          waitTile("Washed")
+        ) : (
+          <WashedTile
+            pct={r.washPct}
+            soldPct={r.washSoldPct}
+            rebuyers={r.washRebuyers}
+            atAlert={r.washAtAlert}
+          />
         )}
         {pending && r.cohort === null ? (
           waitTile("Cohort")

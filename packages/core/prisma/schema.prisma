@@ -1699,6 +1699,14 @@ model TokenSnapshot {
   blockZeroHeldPct        Float?
   blockZeroBuyers         Int?
   blockZeroBoughtPct      Float?
+  /// The washed bundle (user ask 2026-12-05, core's findWashedBundle): in the launch's first ~5
+  /// seconds, the % of supply sold and bought back in the same slot by other wallets, how many
+  /// wallets bought it back, and the % of supply they hold now (the token page's and Scope's
+  /// "Washed"). From the worker's launchSnipers.ts read; null until it lands, with no slots to go
+  /// by, and on scans before then.
+  washSoldPct             Float?
+  washRebuyers            Int?
+  washHeldPct             Float?
   /// The live-tape group readings (user ask 2026-11-01, shown on the card's Cohort tile): the
   /// largest group of single-buy wallets that paid the same SOL in one second among the coin's
   /// newest trades, their share of the recent buy SOL (0-1), the same at launch (the create's own

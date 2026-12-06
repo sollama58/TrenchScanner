@@ -42,6 +42,12 @@ export function holderTags(
   }
   if (holder.sameTime !== null)
     tags.push({ text: "SAME", color: colors.mid, why: "Funded in the same minute as other top holders" });
+  if (holder.trait === "washed")
+    tags.push({
+      text: "WASH",
+      color: colors.risk,
+      why: "Bought back a bundle sold in the same block at launch",
+    });
   if (holder.trait === "blockZero")
     tags.push({ text: "B0", color: colors.risk, why: "Bought in the launch block" });
   if (holder.trait === "sniper") tags.push({ text: "SNPR", color: colors.risk, why: "Sniper" });
