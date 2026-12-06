@@ -33,6 +33,7 @@ import {
   mult,
   KNOB_COPY,
   knobLabel,
+  knobShort,
   parseSimHash,
   placeWords,
   settingsQuery,
@@ -226,7 +227,7 @@ function SimulatorView({
   const movedList = knobs
     .filter((k) => moved[k.knob] !== undefined)
     .map((k) => ({
-      label: knobLabel(k),
+      short: knobShort(k),
       unit: k.unit,
       pct: moved[k.knob]!,
       value: knobValue(k.pcts, moved[k.knob]!),
@@ -337,8 +338,8 @@ function SimulatorView({
           fileName="trenchscanner-coin-simulator"
           caption={
             movedCount > 0
-              ? `My coin on the TrenchScanner simulator: ${odds(r.withKnobs.winPct)} to 2x before the stop`
-              : `A typical coin on the TrenchScanner simulator: ${odds(r.withKnobs.winPct)} to 2x before the stop`
+              ? `My coin on the TrenchScanner simulator: a ${mult(r.withKnobs.peak.p50)} peak in 15 minutes`
+              : `A typical coin on the TrenchScanner simulator: a ${mult(r.withKnobs.peak.p50)} peak in 15 minutes`
           }
           link={link.replace(/^https?:\/\//, "")}
           wide
@@ -347,11 +348,6 @@ function SimulatorView({
               m.renderSimCard({
                 band: r.withKnobs.lookalikes.band,
                 untouched: movedCount > 0 ? r.untouched.lookalikes.band : null,
-                winPct: r.withKnobs.winPct,
-                untouchedWinPct: r.untouched.winPct,
-                stopPct: r.withKnobs.stopPct,
-                win4Pct: r.withKnobs.tiers?.["4x"] ?? null,
-                win10Pct: r.withKnobs.tiers?.["10x"] ?? null,
                 mcap: mcapKnob && view === "mcap" ? mcapNow : null,
                 peak: r.withKnobs.peak,
                 moved: movedList,
@@ -548,8 +544,8 @@ function SimChart({
       >
         <defs>
           <linearGradient id={`${id}-outer`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--sim-cloud)" stopOpacity="0.26" />
-            <stop offset="100%" stopColor="var(--sim-cloud)" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="var(--sim-cloud)" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="var(--sim-cloud)" stopOpacity="0.04" />
           </linearGradient>
           <linearGradient id={`${id}-inner`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--sim-cloud)" stopOpacity="0.5" />

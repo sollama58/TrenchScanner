@@ -233,6 +233,39 @@ export function shortPlace(p: number): string {
 export const knobLabel = (k: { knob: string; label: string }) => KNOB_COPY[k.knob]?.label ?? k.label;
 
 /**
+ * A knob's name cut to a word or two, for the share image's chips (user ask 2026-12-06: "just
+ * show the simplified shortened name of what was changed and the % the user set").
+ */
+export const KNOB_SHORT: Record<string, string> = {
+  simBag_web: "Wallet groups",
+  simBag_webCreatorTied: "Creator groups",
+  simBag_fastBot: "Active traders",
+  simBag_newWallet: "New wallets",
+  simBag_regular: "Everyday traders",
+  simBag_thin: "Barely-used wallets",
+  simBag_launchSniper: "Snipers",
+  simBag_quickFlipper: "Flippers",
+  simBag_singleShot: "One-and-done",
+  devBuySupplyPct: "Dev buy",
+  bundledSupplyPct: "Bundled",
+  top10HolderPct: "Top 10",
+  holderCount: "Holders",
+  blockZeroHeldPct: "First block",
+  linkedCreatorPct: "Creator-linked",
+  kolTopHolderPct: "KOL holdings",
+  kolFirstBuyers: "KOL first buyers",
+  kolRecentBuyers: "KOLs buying",
+  nsReferentConf: "Real-world reference",
+  nsXFit: "X match",
+  nsTrendScore: "Trend",
+  nsHeatCoins: "Same-theme coins",
+  mcapUsd: "Market cap",
+};
+
+/** A knob's short name for the share image, falling back to its plain label. */
+export const knobShort = (k: { knob: string; label: string }) => KNOB_SHORT[k.knob] ?? knobLabel(k);
+
+/**
  * The value at a percentile, 0 to 100 (clamped). A fraction lands between its two whole
  * percentiles (user ask 2026-12-06: finer control than whole percentiles), straight between them.
  */
