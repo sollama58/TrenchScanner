@@ -87,7 +87,11 @@ export function answeredStatus(lines: readonly ApiCallLine[], status: number): b
   // CoinGecko's paid on-chain API bills a pool it doesn't know (404) like any answer, and the day's
   // budget (coingeckoBudget.ts) is read back from the credits counted here: uncounted, a run of
   // unknown pools spent the plan unseen (API audit 2026-10-23).
-  if (provider === "coingecko" || provider === COINGECKO_SECONDS_PROVIDER)
+  if (
+    provider === "coingecko" ||
+    provider === COINGECKO_SECONDS_PROVIDER ||
+    provider === COINGECKO_OVERHANG_PROVIDER
+  )
     return status === 404 && lines[0]!.credits > 0;
   return false;
 }
@@ -117,8 +121,25 @@ export function jupiterCredits(pathname: string): number {
 
 /** ApiUsage's provider for CoinGecko's one-second candles on the Analyst key (datasources/coingeckoSeconds.ts). */
 export const COINGECKO_SECONDS_PROVIDER = "coingecko-analyst";
-/** The pro-API paths only the Analyst key calls (the paid Basic plan refuses them). */
-const ANALYST_ONLY_PATH = /\/(ohlcv\/second|top_traders)$/;
+/**
+ * ApiUsage's provider for Overhang's top traders and top holders on the same Analyst key
+ * (datasources/coingeckoOverhang.ts): counted apart from the candles, so each has its own day's cap.
+ */
+export const COINGECKO_OVERHANG_PROVIDER = "coingecko-overhang";
+/**
+ * ApiUsage's provider for the winner book's harvest on the same Analyst key
+ * (wallets/winnerBookHarvest.ts): its top-traders reads share a path with Overhang's, so they are
+ * told apart by the feature they run under (WINNER_BOOK_FEATURE) and counted on a day of their own.
+ */
+export const COINGECKO_WINNER_BOOK_PROVIDER = "coingecko-winner-book";
+/** The feature the winner book's harvest runs its reads under (withApiFeature). */
+export const WINNER_BOOK_FEATURE = "winner-book";
+/** The providers the Analyst key's calls are counted under: every reader's, for the key's whole day. */
+export const COINGECKO_ANALYST_PROVIDERS = [
+  COINGECKO_SECONDS_PROVIDER,
+  COINGECKO_OVERHANG_PROVIDER,
+  COINGECKO_WINNER_BOOK_PROVIDER,
+] as const;
 
 /** CoinGecko's paid API bills one credit a call; the free GeckoTerminal API has no credits. */
 const COINGECKO_PRO_CREDITS = 1;
@@ -202,7 +223,13 @@ export interface ApiCallLine {
  * What one HTTP request is, for the counts: one line per JSON-RPC method in it (an RPC host), or
  * a single "METHOD /path" line. Credits are only known for Helius, Jupiter and CoinGecko's paid API.
  */
-export function classifyApiRequest(url: string, httpMethod: string, body: unknown): ApiCallLine[] {
+export function classifyApiRequest(
+  url: string,
+  httpMethod: string,
+  body: unknown,
+  /** The feature the call runs under (currentApiFeature): names the winner book's reads. */
+  feature?: string,
+): ApiCallLine[] {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -212,12 +239,18 @@ export function classifyApiRequest(url: string, httpMethod: string, body: unknow
   // CoinGecko's one-second candles are read only with the Analyst key (COINGECKO_ANALYST_API_KEY,
   // datasources/coingeckoSeconds.ts), on the same host as the paid plan: named apart by their path,
   // so they are never read back as the paid plan's day (coingeckoBudget.ts counts "coingecko").
-  // The winner book's top-traders reads (wallets/winnerBookHarvest.ts) are Analyst-only too, and
-  // share that key's day.
+  // Overhang's top traders and top holders (datasources/coingeckoOverhang.ts) likewise, and the
+  // winner book's top traders by the feature they run under (its harvest, WINNER_BOOK_FEATURE).
+  const analystKey = parsed.hostname === "pro-api.coingecko.com";
+  const winnerBook = analystKey && !!feature && feature.split("/").includes(WINNER_BOOK_FEATURE);
   const provider =
-    parsed.hostname === "pro-api.coingecko.com" && ANALYST_ONLY_PATH.test(parsed.pathname)
+    analystKey && /\/ohlcv\/second$/.test(parsed.pathname)
       ? COINGECKO_SECONDS_PROVIDER
-      : providerOf(parsed.hostname);
+      : winnerBook && /\/top_traders$/.test(parsed.pathname)
+        ? COINGECKO_WINNER_BOOK_PROVIDER
+        : analystKey && /\/top_(traders|holders)$/.test(parsed.pathname)
+          ? COINGECKO_OVERHANG_PROVIDER
+          : providerOf(parsed.hostname);
   // Helius Sender (sender.helius-rpc.com, regional ones like ewr-sender.helius-rpc.com) bills no
   // credits: the trade panel's resends every 2 s read as ~38 credits a trade (audit 2026-10-19),
   // and its keyless GET /ping (the trade canary's and the API's health checks) read as 100 each,
@@ -727,7 +760,7 @@ export function meteredFetch(inner: typeof fetch): typeof fetch {
     let lines: ApiCallLine[] | null;
     try {
       const { url, method, body } = requestParts(input, init);
-      lines = classifyApiRequest(url, method.toUpperCase(), body);
+      lines = classifyApiRequest(url, method.toUpperCase(), body, currentApiFeature());
     } catch {
       lines = null;
     }

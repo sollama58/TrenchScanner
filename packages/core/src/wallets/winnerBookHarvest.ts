@@ -1,8 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { withApiFeature } from "../apiUsage.js";
+import { COINGECKO_ANALYST_PROVIDERS, WINNER_BOOK_FEATURE, withApiFeature } from "../apiUsage.js";
 import { createLogger } from "../logger.js";
-import { analystSpentToday } from "../datasources/coingeckoSeconds.js";
 import {
   fetchTopTraders,
   type TopTrader,
@@ -19,10 +18,11 @@ const logger = createLogger("winner-book");
  * stored in CgTopTrader for good. Coins that hit 2x go first, then the ones we alerted on, then
  * the rest, newest first within each.
  *
- * The key also serves the chart's one-second candles, so the harvest spends only from the key's
- * day (COINGECKO_ANALYST_DAILY_CREDITS) and stops for the day COINGECKO_ANALYST_HARVEST_CHART_RESERVE
- * short of it, counting every process's spend from ApiUsage (its calls are counted under the same
- * provider, apiUsage.ts). Run by the API, the only service that holds the key; several instances
+ * The key also serves the chart's one-second candles and Overhang's readings, so the harvest only
+ * spends what they leave: it stops for the day once the key's whole spend, every reader's in every
+ * process as ApiUsage counts it, reaches COINGECKO_ANALYST_DAILY_CREDITS less
+ * COINGECKO_ANALYST_HARVEST_CHART_RESERVE. Its own calls are counted under their own provider
+ * (COINGECKO_WINNER_BOOK_PROVIDER, apiUsage.ts), told from Overhang's by the feature they run under. Run by the API, the only service that holds the key; several instances
  * share the queue through claims.
  *
  * Recorded only: no model, screen or card reads these rows yet. The book (winnerBookWallets) is
@@ -44,6 +44,14 @@ const SYNC_EVERY_MS = 2 * 60_000;
 const IDLE_MS = 30 * 60_000;
 const REFUSED_PAUSE_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
+
+/** Today's credits every process spent on the Analyst key, every reader's, as ApiUsage last counted them. */
+export async function analystSpentToday(dayStart: Date): Promise<number> {
+  const rows = await prisma.$queryRaw<{ credits: bigint | number | null }[]>(Prisma.sql`
+    SELECT SUM("credits") AS credits FROM "ApiUsage"
+    WHERE "bucket" >= ${dayStart} AND "provider" IN (${Prisma.join([...COINGECKO_ANALYST_PROVIDERS])})`);
+  return Number(rows[0]?.credits ?? 0);
+}
 
 /** Queue priorities: higher is read first. */
 export const HARVEST_PRIORITY = { won2x: 2, alerted: 1, other: 0 } as const;
@@ -250,7 +258,7 @@ export function startWinnerBookHarvest(options: WinnerBookHarvestOptions): () =>
         budget.spend();
         let result: TopTradersResult;
         try {
-          result = await withApiFeature("winner-book", () => fetch(mint));
+          result = await withApiFeature(WINNER_BOOK_FEATURE, () => fetch(mint));
         } catch (err) {
           logger.warn("winner book read failed", { mint, error: String(err) });
           await markError(mint);

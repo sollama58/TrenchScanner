@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../db.js";
 import type { TopTrader, TopTradersResult } from "../datasources/coingeckoTopTraders.js";
 import {
+  analystSpentToday,
   claimCoins,
   enqueueGradedCoins,
   HarvestBudget,
@@ -204,6 +205,33 @@ describe.skipIf(!dbAvailable)("winner book harvest", () => {
     expect(calls).toHaveLength(1);
     expect(sleeps[0]).toBe(HOUR);
     expect(await prisma.cgTopTraderFetch.count({ where: { status: "queued", attempts: 0 } })).toBe(2);
+  });
+
+  it("counts the Analyst key's whole day, every reader's, and not the paid plan's", async () => {
+    const day = new Date(Date.parse("2031-01-02T00:00:00Z"));
+    const bucket = new Date(day.getTime() + HOUR);
+    const row = (provider: string, credits: number) => ({
+      bucket,
+      process: "test-wbk",
+      provider,
+      endpoint: "GET /x",
+      feature: "f",
+      calls: credits,
+      credits,
+    });
+    await prisma.apiUsage.createMany({
+      data: [
+        row("coingecko-analyst", 5),
+        row("coingecko-overhang", 7),
+        row("coingecko-winner-book", 11),
+        row("coingecko", 1_000),
+      ],
+    });
+    try {
+      expect(await analystSpentToday(day)).toBe(23);
+    } finally {
+      await prisma.apiUsage.deleteMany({ where: { process: "test-wbk" } });
+    }
   });
 });
 

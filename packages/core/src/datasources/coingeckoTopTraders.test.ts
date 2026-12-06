@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { parseTopTraders, TOP_TRADERS_MAX } from "./coingeckoTopTraders.js";
+import { parseCgTopTraders, CG_TOP_TRADERS_MAX } from "./coingeckoTopTraders.js";
 
 const A = "9PHm2cYU8DhwBrbRsqqAjhW9uXVrNR1RaLsvo9oGVeaq";
 const B = "EmDewJpfQaxWqxthX1FUyBCCPNGt8Ac5ek4M4pnGTgxC";
 
-describe("parseTopTraders", () => {
+describe("parseCgTopTraders", () => {
   it("reads CoinGecko's decimal strings into numbers, in its order", () => {
-    const traders = parseTopTraders({
+    const traders = parseCgTopTraders({
       data: {
         attributes: {
           traders: [
@@ -52,8 +52,8 @@ describe("parseTopTraders", () => {
     const many = Array.from({ length: 60 }, (_, i) => ({
       address: `${A.slice(0, 42)}${b58[i % 58]}${b58[Math.floor(i / 58)]}`,
     }));
-    expect(parseTopTraders({ data: { attributes: { traders: many } } })).toHaveLength(TOP_TRADERS_MAX);
-    const traders = parseTopTraders({
+    expect(parseCgTopTraders({ data: { attributes: { traders: many } } })).toHaveLength(CG_TOP_TRADERS_MAX);
+    const traders = parseCgTopTraders({
       data: {
         attributes: { traders: [{ address: "0xabc" }, { address: A }, { address: A }, null, { address: B }] },
       },
@@ -65,8 +65,8 @@ describe("parseTopTraders", () => {
   });
 
   it("reads an answer of another shape as no traders", () => {
-    expect(parseTopTraders(null)).toEqual([]);
-    expect(parseTopTraders({ data: { attributes: {} } })).toEqual([]);
-    expect(parseTopTraders({ error: "x" })).toEqual([]);
+    expect(parseCgTopTraders(null)).toEqual([]);
+    expect(parseCgTopTraders({ data: { attributes: {} } })).toEqual([]);
+    expect(parseCgTopTraders({ error: "x" })).toEqual([]);
   });
 });

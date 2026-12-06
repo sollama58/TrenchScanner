@@ -429,6 +429,11 @@ services:
       # Optional: a CoinGecko paid-plan key for the market-data fallback (see .env.example).
       - key: COINGECKO_API_KEY
         sync: false
+      # Optional: the same CoinGecko Analyst key as the api's (hackathon, expires 2026-12-31), here
+      # for Overhang's readings of called coins (overhangJob.ts), on their own day's cap
+      # (COINGECKO_OVERHANG_DAILY_CREDITS). Unset: no readings. Delete it after it expires.
+      - key: COINGECKO_ANALYST_API_KEY
+        sync: false
       # Optional: a Jupiter API key (portal.jup.ag). The outcome watcher and the empty-wallet
       # check then price on Jupiter first, leaving DexScreener to the scan. The limits default to
       # the Developer plan (see the note at the top); JUPITER_REQUESTS_PER_SECOND and

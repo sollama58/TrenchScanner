@@ -17,6 +17,7 @@ export type HeartbeatJob =
   | "candidate-watch"
   | "curator-training"
   | "match-peaks"
+  | "overhang"
   | "ai-judge"
   | "champion-refresh"
   | "model-backup"
@@ -74,6 +75,8 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   // admins when it keeps failing (tradeCanaryJob.ts); the scanner has the Helius key it builds with.
   "trade-canary": "scanner",
   "match-peaks": "scanner",
+  // Beside the alerts it reads for: a reading is worth most in the call's first minute.
+  overhang: "scanner",
   "telegram-dispatch": "scanner",
   // Beside the Telegram dispatcher, on the same read horizon and the same alert wake-ups.
   "web-push-dispatch": "scanner",

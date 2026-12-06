@@ -11,7 +11,7 @@ import type { RateGate } from "./rateGate.js";
 
 const BASE_URL = "https://pro-api.coingecko.com/api/v3/onchain";
 /** The endpoint's own ceiling. */
-export const TOP_TRADERS_MAX = 50;
+export const CG_TOP_TRADERS_MAX = 50;
 const ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const TEXT_MAX = 80;
 
@@ -59,7 +59,7 @@ function text(v: unknown): string | null {
  * The traders in a top-traders answer, in its order, each wallet once. Entries without a Solana
  * address are dropped; an answer of another shape reads as no traders.
  */
-export function parseTopTraders(body: unknown): TopTrader[] {
+export function parseCgTopTraders(body: unknown): TopTrader[] {
   const traders = (body as { data?: { attributes?: { traders?: unknown } } } | null)?.data?.attributes
     ?.traders;
   if (!Array.isArray(traders)) return [];
@@ -89,7 +89,7 @@ export function parseTopTraders(body: unknown): TopTrader[] {
       name: text(t.name),
       addressType: text(t.type),
     });
-    if (out.length >= TOP_TRADERS_MAX) break;
+    if (out.length >= CG_TOP_TRADERS_MAX) break;
   }
   return out;
 }
@@ -114,7 +114,7 @@ export async function fetchTopTraders(
   try {
     const body = await fetchJson<unknown>(
       `${opts.baseUrl ?? BASE_URL}/networks/solana/tokens/${encodeURIComponent(mint)}/top_traders` +
-        `?traders=${TOP_TRADERS_MAX}&sort=realized_pnl_usd_desc&include_address_label=true`,
+        `?traders=${CG_TOP_TRADERS_MAX}&sort=realized_pnl_usd_desc&include_address_label=true`,
       {
         timeoutMs: opts.timeoutMs ?? 15_000,
         // A read the provider most likely served and billed already: not sent twice.
@@ -124,7 +124,7 @@ export async function fetchTopTraders(
         gate: { acquire: async () => {}, throttled: (ms: number) => opts.gate.throttled(ms) },
       },
     );
-    return { kind: "ok", traders: parseTopTraders(body) };
+    return { kind: "ok", traders: parseCgTopTraders(body) };
   } catch (err) {
     if (err instanceof HttpError && err.status === 404) return { kind: "missing" };
     if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {

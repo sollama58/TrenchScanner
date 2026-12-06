@@ -109,14 +109,14 @@ describe("classifyApiRequest", () => {
     expect(second).toMatchObject({ provider: "coingecko-analyst", credits: 1 });
     expect(answeredStatus([second!], 404)).toBe(true);
     expect(classifyApiRequest(`${base}/minute?aggregate=1`, "GET", undefined)[0]!.provider).toBe("coingecko");
-    // The winner book's top-traders reads are the Analyst key's too, and share its day.
-    expect(
-      classifyApiRequest(
-        "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/x/top_traders?traders=50",
-        "GET",
-        undefined,
-      )[0],
-    ).toMatchObject({ provider: "coingecko-analyst", credits: 1 });
+    // The winner book's top-traders reads, told from Overhang's by the feature they run under.
+    const traders =
+      "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/tokens/x/top_traders?traders=50";
+    expect(classifyApiRequest(traders, "GET", undefined, "api/winner-book")[0]).toMatchObject({
+      provider: "coingecko-winner-book",
+      credits: 1,
+    });
+    expect(classifyApiRequest(traders, "GET", undefined, "overhang")[0]!.provider).toBe("coingecko-overhang");
     // The free host has no second timeframe and no key of ours.
     expect(
       classifyApiRequest(
