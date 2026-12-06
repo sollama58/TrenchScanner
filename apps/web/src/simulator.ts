@@ -92,9 +92,129 @@ export function simZone(p: number): SimZone {
 
 export const ZONE_WORD: Record<SimZone, string> = {
   mid: "typical",
-  near: "uncommon",
-  edge: "extreme",
+  near: "less common",
+  edge: "rare",
 };
+
+/** Where a percentile sits, in words a reader can say back: "higher than 62% of coins". */
+export function placeWords(p: number): string {
+  const v = Math.round(p);
+  if (v <= 0) return "lowest we've seen";
+  if (v >= 100) return "highest we've seen";
+  return `higher than ${v}% of coins`;
+}
+
+/**
+ * Each knob's name in plain words and what its tooltip says: what it measures, then why it can
+ * matter (user ask 2026-12-05: "the language for the sliders is confusing, use more understandable
+ * language and have tooltips"). Knobs not listed keep the API's label.
+ */
+export const KNOB_COPY: Record<string, { label: string; help: string }> = {
+  simBag_web: {
+    label: "Coordinated wallet groups",
+    help: "How much of the supply is held by groups of wallets that keep buying and selling the same coins within seconds of each other. A big share means a few coordinated players can push the price up, or dump it, together.",
+  },
+  simBag_webCreatorTied: {
+    label: "Coordinated groups tied to the creator",
+    help: "How much is held by coordinated wallet groups that include a wallet which has launched coins itself. These groups often sit close to the dev and can exit together early.",
+  },
+  simBag_fastBot: {
+    label: "Fast trading bots",
+    help: "How much is held by bot-like wallets that buy within the first minute and trade many coins. They add early volume, but usually sell within a minute or so.",
+  },
+  simBag_newWallet: {
+    label: "Brand-new wallets",
+    help: "How much is held by wallets with no trading history we've seen. They can be genuine newcomers or fresh wallets someone made to hide who is buying.",
+  },
+  simBag_regular: {
+    label: "Everyday traders",
+    help: "How much is held by wallets with ordinary, steady trading habits: they buy a few minutes in and hold a little longer. More of them usually means a broader, more natural crowd.",
+  },
+  simBag_thin: {
+    label: "Barely-used wallets",
+    help: "How much is held by wallets that have traded only 1 to 4 coins. Too little history to say how they behave, and sometimes throwaway wallets.",
+  },
+  simBag_launchSniper: {
+    label: "Launch snipers",
+    help: "How much is held by wallets that buy in the first few seconds after launch and usually sell within seconds. A big share often means selling into the first pump.",
+  },
+  simBag_quickFlipper: {
+    label: "Quick flippers",
+    help: "How much is held by wallets that usually sell within about a minute of buying. Expect selling pressure soon after they get in.",
+  },
+  simBag_singleShot: {
+    label: "One-and-done traders",
+    help: "How much is held by wallets that typically buy a coin once and sell it once, then move on. They rarely add to a position.",
+  },
+  devBuySupplyPct: {
+    label: "Creator's own buy at launch",
+    help: "How much of the supply the coin's creator bought at launch. A big dev bag is a lot of supply one wallet can sell at any time.",
+  },
+  bundledSupplyPct: {
+    label: "Bought in bundles",
+    help: "How much of the supply was bought in bundles: several wallets buying together in the same moment, often the same person spread across wallets.",
+  },
+  top10HolderPct: {
+    label: "Held by the top 10 wallets",
+    help: "How much of the supply the ten largest holders own. Higher means more concentrated, so a few sellers can move the price a lot.",
+  },
+  holderCount: {
+    label: "Number of holders",
+    help: "How many wallets hold the coin at the moment of the read. More holders usually means wider interest.",
+  },
+  blockZeroHeldPct: {
+    label: "Held by first-block buyers",
+    help: "How much is still held by wallets that bought in the very first block after launch, before anyone could react. Usually snipers or insiders.",
+  },
+  linkedCreatorPct: {
+    label: "Held by wallets linked to the creator",
+    help: "How much is held by wallets with on-chain links to the creator, such as being funded by the same wallet. A large share can be the dev's supply in disguise.",
+  },
+  kolTopHolderPct: {
+    label: "Held by known callers (KOLs)",
+    help: "How much is held by known influencer and caller wallets (KOLs) among the top holders. Their followers watch them, so they can bring buyers, and they can also sell on them.",
+  },
+  kolFirstBuyers: {
+    label: "KOLs among the first buyers",
+    help: "How many known caller wallets (KOLs) were among the coin's earliest buyers.",
+  },
+  kolRecentBuyers: {
+    label: "KOLs buying right now",
+    help: "How many known caller wallets (KOLs) bought in the minutes before the read. Fresh KOL buying can pull in their followers.",
+  },
+  nsReferentConf: {
+    label: "Clear real-world reference",
+    help: "How sure TokenSage is that the coin refers to something real (a person, event, meme or product) rather than a random name. 0 is no idea, 1 is certain. Unknown on most coins until you set it.",
+  },
+  nsXFit: {
+    label: "X account matches the coin",
+    help: "How well the coin's linked X (Twitter) account actually fits the coin: 1 is clearly its own account, 0 is unrelated or borrowed. Unknown on most coins until you set it.",
+  },
+  nsTrendScore: {
+    label: "Theme is trending",
+    help: "How hot the coin's theme is right now across X and recent launches, from 0 (quiet) to 1 (everywhere). Unknown on most coins until you set it.",
+  },
+  nsHeatCoins: {
+    label: "Other coins on the same theme",
+    help: "How many other coins launched recently on the same theme. A few can mean a hot narrative; many can mean the theme is crowded with copycats.",
+  },
+  mcapUsd: {
+    label: "Market cap when read",
+    help: "The coin's market cap at the moment of the read, in US dollars. Smaller coins have more room to double, and more room to fall.",
+  },
+};
+
+/** Where a percentile sits, short, for the share image: "top 18%", "bottom 12%", "median". */
+export function shortPlace(p: number): string {
+  const v = Math.round(p);
+  if (v <= 0) return "lowest seen";
+  if (v >= 100) return "highest seen";
+  if (v === 50) return "median";
+  return v > 50 ? `top ${100 - v}%` : `bottom ${v}%`;
+}
+
+/** A knob's name to show. */
+export const knobLabel = (k: { knob: string; label: string }) => KNOB_COPY[k.knob]?.label ?? k.label;
 
 /** The value at a whole percentile (clamped to 0..100). */
 export function valueAt(pcts: readonly number[], p: number): number {
@@ -155,14 +275,14 @@ export function fmtKnob(v: number | null, unit: string): string {
 export const KNOB_SECTIONS: { id: string; title: string; note: string; match: (k: SimKnob) => boolean }[] = [
   {
     id: "bags",
-    title: "Who holds the supply",
-    note: "Each wallet group's bag at the decision. Moving a bag moves its wallets with it.",
+    title: "Who holds the coin",
+    note: "The share of the supply each kind of wallet holds when the coin is read. Moving one also changes how many wallets of that kind are in.",
     match: (k) => k.group !== null,
   },
   {
     id: "launch",
     title: "Launch and holders",
-    note: "How the coin launched and how spread out it is.",
+    note: "How the coin launched, how spread out its holders are and how big it is.",
     match: (k) =>
       [
         "devBuySupplyPct",
@@ -176,14 +296,14 @@ export const KNOB_SECTIONS: { id: string; title: string; note: string; match: (k
   },
   {
     id: "kols",
-    title: "KOLs",
-    note: "Known callers on the coin.",
+    title: "Influencers (KOLs)",
+    note: "Known callers and influencer wallets on the coin.",
     match: (k) => k.knob.startsWith("kol"),
   },
   {
     id: "story",
-    title: "Narrative",
-    note: "TokenSage's read of the coin's story. Unknown on most coins until you set it.",
+    title: "Story and hype",
+    note: "TokenSage's read of what the coin is about and how hot that is. Most coins have no read, so these start unknown.",
     match: (k) => k.knob.startsWith("ns"),
   },
 ];

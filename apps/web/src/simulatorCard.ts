@@ -18,7 +18,7 @@ import {
   clock,
   fmtKnob,
   mult,
-  ordinal,
+  shortPlace,
   simZone,
   smoothPath,
   yDomain,
@@ -223,7 +223,7 @@ function side(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number) {
     ctx.arc(ix + 4, cy, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.font = `700 15px ${FONT}`;
-    const right = `${fmtKnob(m.value, m.unit)} · ${ordinal(m.pct)}`;
+    const right = `${fmtKnob(m.value, m.unit)} · ${shortPlace(m.pct)}`;
     const rw = ctx.measureText(right).width;
     ctx.textAlign = "right";
     ctx.fillStyle = INK;

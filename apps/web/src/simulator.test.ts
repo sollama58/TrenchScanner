@@ -3,8 +3,12 @@ import {
   cleanMoved,
   fmtKnob,
   knobSections,
+  KNOB_COPY,
+  knobLabel,
   ordinal,
   parseSimHash,
+  placeWords,
+  shortPlace,
   pctOf,
   settingsQuery,
   simHash,
@@ -88,6 +92,55 @@ describe("simulator", () => {
       "21st",
       "62nd",
       "100th",
+    ]);
+  });
+
+  it("names every knob in plain words with an explanation, and says where a percentile sits", () => {
+    // Every knob the model has (core's SIM_KNOBS) has a plain name and a tooltip.
+    const knobs = [
+      ...[
+        "web",
+        "webCreatorTied",
+        "fastBot",
+        "newWallet",
+        "regular",
+        "thin",
+        "launchSniper",
+        "quickFlipper",
+        "singleShot",
+      ].map((g) => `simBag_${g}`),
+      "devBuySupplyPct",
+      "bundledSupplyPct",
+      "top10HolderPct",
+      "holderCount",
+      "blockZeroHeldPct",
+      "linkedCreatorPct",
+      "kolTopHolderPct",
+      "kolFirstBuyers",
+      "kolRecentBuyers",
+      "nsReferentConf",
+      "nsXFit",
+      "nsTrendScore",
+      "nsHeatCoins",
+      "mcapUsd",
+    ];
+    for (const k of knobs) {
+      expect(KNOB_COPY[k]?.label, k).toBeTruthy();
+      expect(KNOB_COPY[k]!.help.length, k).toBeGreaterThan(40);
+    }
+    expect(knobLabel({ knob: "simBag_web", label: "Webs' bag" })).toBe("Coordinated wallet groups");
+    expect(knobLabel({ knob: "unknownKnob", label: "As the API says" })).toBe("As the API says");
+    expect([0, 62, 100].map(placeWords)).toEqual([
+      "lowest we've seen",
+      "higher than 62% of coins",
+      "highest we've seen",
+    ]);
+    expect([0, 12, 50, 82, 100].map(shortPlace)).toEqual([
+      "lowest seen",
+      "bottom 12%",
+      "median",
+      "top 18%",
+      "highest seen",
     ]);
   });
 

@@ -27939,3 +27939,91 @@ button.wlm-remove:hover:not(:disabled) {
     display: none;
   }
 }
+
+/* Coin simulator: plain-language knob names with an (i) explanation (user ask 2026-12-05). */
+.sim-knob-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.sim-help {
+  position: relative;
+  display: inline-flex;
+  color: var(--muted);
+  cursor: help;
+  border-radius: 50%;
+  outline: none;
+}
+.sim-help:hover,
+.sim-help:focus-visible,
+.sim-help:focus {
+  color: var(--ink);
+}
+.sim-help-tip {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translate(-50%, 4px);
+  width: min(300px, 78vw);
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.6);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    transform 0.15s,
+    visibility 0.15s;
+}
+.sim-help:hover .sim-help-tip,
+.sim-help:focus .sim-help-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+/* The knob column sits on the right of a wide window: open the bubble toward the page, not off it. */
+@media (min-width: 1101px) {
+  .sim-help-tip {
+    left: auto;
+    right: -12px;
+    transform: translate(0, 4px);
+  }
+  .sim-help:hover .sim-help-tip,
+  .sim-help:focus .sim-help-tip {
+    transform: translate(0, 0);
+  }
+}
+.sim-legend-zones .zone-tick {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+/* A phone: the explanation rises as a sheet along the bottom, clear of the screen's edges. */
+@media (max-width: 640px) {
+  .sim-help-tip {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 16px;
+    width: auto;
+    transform: translateY(6px);
+    font-size: 13.5px;
+    padding: 14px 16px;
+  }
+  .sim-help:hover .sim-help-tip,
+  .sim-help:focus .sim-help-tip {
+    transform: translateY(0);
+  }
+}
