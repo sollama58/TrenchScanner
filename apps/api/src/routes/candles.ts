@@ -2,9 +2,11 @@ import type { FastifyInstance } from "fastify";
 import {
   baseSegments,
   chunkSourceSummary,
+  CoinGeckoSecondsClient,
   createLogger,
   GeckoTerminalClient,
   launchSupplyFactors,
+  parseGeckoOhlcv,
   poolsOf,
   PUMP_SUPPLY_TOKENS,
   fineCandleCover,
@@ -16,6 +18,7 @@ import {
   type BackfillToken,
   type Env,
   type SeriesInput,
+  type StoredBar,
 } from "@trenchscanner/core";
 import { TOP_UP_WAIT_MS, topUpNow, wantsTopUp } from "../candleTopUp.js";
 import { allowLookupRead } from "../lookupGate.js";
@@ -37,8 +40,10 @@ import {
   SOURCE_PRIORITY,
   candlesQuery,
   chunkInputs,
+  pageCoverEnd,
   pageInput,
   readTokenCandles,
+  scaleBars,
   type CandleReadDeps,
   type TokenCandlesAnswer,
 } from "../tokenCandles.js";
@@ -67,6 +72,71 @@ const quarterCache = new CandleCache(storingFetcher(pumpFunCandleFetcher(undefin
   ttlMs: 60_000,
   entries: pumpFunPages.quarter,
 });
+
+/** CoinGecko's one-second pages on the Analyst key (COINGECKO_ANALYST_API_KEY); null without one. */
+let secondsClient: Pick<CoinGeckoSecondsClient, "poolSecondCandles"> | null = null;
+/**
+ * A coin's one-second page is shared by every reader of its finest timeframes this long: the chart
+ * polls those every 2-3 s, so a coin open there costs about 15 calls a minute, not one per reader
+ * per poll.
+ */
+const SECONDS_TTL_MS = 4_000;
+// A failed read (a 429, no slot) is kept as long, so a failing CoinGecko is asked once per coin
+// per few seconds, not on every reader's poll.
+const secondPages = new KeyedCache<{ bars: StoredBar[]; at: number } | null>(
+  SECONDS_TTL_MS,
+  500,
+  Date.now,
+  SECONDS_TTL_MS,
+);
+/** How long a page read waits for the client's rate gate before the chart answers without it. */
+const SECONDS_WAIT_MS = 1_500;
+
+/** Exported for tests. Sets (or clears) the one-second client. */
+export function setSecondsClient(client: Pick<CoinGeckoSecondsClient, "poolSecondCandles"> | null): void {
+  secondsClient = client;
+  secondPages.clear();
+}
+
+/**
+ * The coin's newest one-second page from CoinGecko (user ask 2026-12-06), on the supply now: its
+ * own pair first, then for a Pump.fun coin its pool and curve (core's poolsOf), stopping at the
+ * first pool CoinGecko knows. Covers its first bar to its newest bar's end (pageCoverEnd): a second
+ * with no trade in between is quiet, and after the newest bar the stream answers. Null without the
+ * key, with the day's cap reached, or when no pool answers. Exported for tests.
+ */
+export async function secondsInput(
+  mint: string,
+  factor: number,
+  lookup: typeof tokenOf = tokenOf,
+): Promise<SeriesInput | null> {
+  const client = secondsClient;
+  if (!client) return null;
+  const page = await secondPages
+    .get(mint, async () => {
+      const known = await lookup(mint);
+      if (!known) return null;
+      for (const pool of poolsOf(mint, known.token).slice(0, 2)) {
+        const body = await client.poolSecondCandles(pool, mint, SECONDS_WAIT_MS);
+        if (body === null) continue;
+        return { bars: parseGeckoOhlcv(body), at: Date.now() };
+      }
+      return null;
+    })
+    .catch((err: unknown) => {
+      logger.debug("one-second page not read", { mint, error: String(err) });
+      return null;
+    });
+  if (!page || page.bars.length === 0) return null;
+  const { bars, at } = page;
+  return {
+    res: 1,
+    coverFrom: bars[0]!.t,
+    coverTo: pageCoverEnd(bars[bars.length - 1]!.t, 1, at),
+    bars: scaleBars(bars, factor),
+    priority: SOURCE_PRIORITY.seconds,
+  };
+}
 
 /** The live tail's ticks and Live trades', as the chart's own stream candles read them. */
 const feeds: StreamFeeds = {
@@ -106,13 +176,15 @@ async function liveInputs(
       ? pageInput(candles, res, candles[candles.length - 1]!.t + res * 1_000, factor)
       : null;
   };
-  const [minutes, quarters, stream] = await Promise.all([
+  const [minutes, quarters, stream, seconds] = await Promise.all([
     page(60, minuteCache),
     tfSec < 60 ? page(15, quarterCache) : Promise.resolve(null),
     // Already on the supply now (LiveCurves.history).
     newest ? streamCandles(feeds, mint, 1_000).catch(() => null) : Promise.resolve(null),
+    newest && tfSec < 60 ? secondsInput(mint, factor) : Promise.resolve(null),
   ]);
   if (minutes) out.push(minutes);
+  if (seconds) out.push(seconds);
   // No minute page, or only an old one (Pump.fun has no such coin, or won't answer: its Cloudflare
   // answered Render 403 on 2026-10-23): the store's newest minutes come from the backfill, topped
   // up to now from GeckoTerminal while a chart is open, at most every BACKFILL_TOP_UP_AFTER_MS.
@@ -162,6 +234,20 @@ const olderAnswers = new KeyedCache<TokenCandlesAnswer>(60_000, 500);
 /** Whether a mint is on Token and is a Pump.fun coin, with its pools' fields, reused a while (the chart polls). */
 const onToken = new KeyedCache<{ pump: boolean; token: BackfillToken } | null>(5 * 60_000, 2_000);
 
+function tokenOf(mintAddress: string): Promise<{ pump: boolean; token: BackfillToken } | null> {
+  return onToken
+    .get(mintAddress, async () => {
+      const row = await prisma.token.findUnique({
+        where: { mintAddress },
+        select: { launchpad: true, launchedAt: true, pairAddress: true, quoteMint: true },
+      });
+      return row
+        ? { pump: row.launchpad === PUMPFUN_LAUNCHPAD || mintAddress.endsWith("pump"), token: row }
+        : null;
+    })
+    .catch(() => null);
+}
+
 /**
  * GET /tokens/:mint/candles?tf=&before=&limit= (charts audit 2026-10-22 target design): bars of
  * one timeframe from the closed-candle store and the live edge (tokenCandles.ts). Behind the same
@@ -180,6 +266,15 @@ export async function registerCandleRoutes(app: FastifyInstance, opts: { env?: E
             : { priorityPerMinute: 1, backgroundPerMinute: 10 },
         )
       : null;
+  setSecondsClient(
+    env?.COINGECKO_ANALYST_API_KEY
+      ? new CoinGeckoSecondsClient({
+          apiKey: env.COINGECKO_ANALYST_API_KEY,
+          perMinute: env.COINGECKO_ANALYST_REQUESTS_PER_MINUTE,
+          dailyCredits: env.COINGECKO_ANALYST_DAILY_CREDITS,
+        })
+      : null,
+  );
   app.addHook("preHandler", app.authenticateSubscriber);
 
   app.get("/:mintAddress/candles", async (request, reply): Promise<TokenCandlesAnswer | undefined> => {
@@ -195,17 +290,7 @@ export async function registerCandleRoutes(app: FastifyInstance, opts: { env?: E
     }
     if (!(await allowLookupRead(request, reply, "token", mintAddress))) return;
     const empty: TokenCandlesAnswer = { mint: mintAddress, tf: q.tf, bars: [], next: null };
-    const known = await onToken
-      .get(mintAddress, async () => {
-        const row = await prisma.token.findUnique({
-          where: { mintAddress },
-          select: { launchpad: true, launchedAt: true, pairAddress: true, quoteMint: true },
-        });
-        return row
-          ? { pump: row.launchpad === PUMPFUN_LAUNCHPAD || mintAddress.endsWith("pump"), token: row }
-          : null;
-      })
-      .catch(() => null);
+    const known = await tokenOf(mintAddress);
     if (!known) {
       onToken.forget(mintAddress);
       reply.header("Cache-Control", "private, max-age=15");

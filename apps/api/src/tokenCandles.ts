@@ -43,7 +43,9 @@ const WIDENINGS = 4;
  * baseSegments). Pump.fun's pages and the trade tape's chain reads count every trade; the curve
  * tape every curve change (after graduation, every change of the coin's PumpSwap pool), as does
  * the API's own stream once saved ("chart"); GeckoTerminal lags and has gaps of its own; the live
- * tail's stream, unsaved, has no volume and keeps 20 minutes.
+ * tail's stream, unsaved, has no volume and keeps 20 minutes. CoinGecko's one-second page on the
+ * Analyst key ("seconds", routes/candles.ts) counts every trade but lags a few seconds and is never
+ * saved: under the tapes, over the stream, where the tapes have not written yet or don't follow.
  */
 export const SOURCE_PRIORITY = {
   live: 5,
@@ -53,6 +55,7 @@ export const SOURCE_PRIORITY = {
   pool: 3,
   chart: 3,
   gecko: 2,
+  seconds: 2,
   stream: 1,
 } as const;
 
