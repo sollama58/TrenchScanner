@@ -53,7 +53,9 @@ export const SIM_RANGE_PCT = 0.02;
 /**
  * The groups whose bag is a knob. Post-call latecomers, slow holders and exit liquidity are
  * inputs but not knobs: they arrive after the call, so the decision rows hardly vary them
- * (study: medians 0, 98th percentiles 1.8% to 4%).
+ * (study: medians 0, 98th percentiles 1.8% to 4%). Thin wallets, quick flippers and single-shot
+ * wallets were knobs until 2026-12-06 (owner ask: "fewer irrelevant types of traders sliders"):
+ * they stay inputs, held at the typical coin's bags.
  */
 export const SIM_BAG_KNOB_GROUPS: readonly BuyerGroup[] = [
   "web",
@@ -61,10 +63,7 @@ export const SIM_BAG_KNOB_GROUPS: readonly BuyerGroup[] = [
   "fastBot",
   "newWallet",
   "regular",
-  "thin",
   "launchSniper",
-  "quickFlipper",
-  "singleShot",
 ];
 
 /** Coin traits the model reads, by their curation/features.ts names (the study's TRAITS). */
@@ -997,7 +996,7 @@ export const SIM_GROUP_LABELS: Record<BuyerGroup, string> = {
   thin: "Thin wallets (1-4 coins)",
   newWallet: "New wallets",
   web: "Webs",
-  webCreatorTied: "Creator-tied webs",
+  webCreatorTied: "Webs with a coin launcher",
 };
 
 /** What each knob is called on the admin page, and its unit. */
@@ -1012,7 +1011,7 @@ export const SIM_KNOB_LABELS: Record<string, { label: string; unit: string }> = 
   bundledSupplyPct: { label: "Bundled supply", unit: "% of supply" },
   top10HolderPct: { label: "Top 10 holders", unit: "% of supply" },
   holderCount: { label: "Holders", unit: "wallets" },
-  blockZeroHeldPct: { label: "Block-zero buyers hold", unit: "% of supply" },
+  blockZeroHeldPct: { label: "Block 0 snipers hold", unit: "% of supply" },
   linkedCreatorPct: { label: "Creator-linked wallets hold", unit: "% of supply" },
   kolTopHolderPct: { label: "KOLs hold", unit: "% of supply" },
   kolFirstBuyers: { label: "KOLs among first buyers", unit: "wallets" },

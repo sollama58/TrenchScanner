@@ -106,17 +106,9 @@ describe("simulator", () => {
   it("names every knob in plain words with an explanation, and says where a percentile sits", () => {
     // Every knob the model has (core's SIM_KNOBS) has a plain name and a tooltip.
     const knobs = [
-      ...[
-        "web",
-        "webCreatorTied",
-        "fastBot",
-        "newWallet",
-        "regular",
-        "thin",
-        "launchSniper",
-        "quickFlipper",
-        "singleShot",
-      ].map((g) => `simBag_${g}`),
+      ...["web", "webCreatorTied", "fastBot", "newWallet", "regular", "launchSniper"].map(
+        (g) => `simBag_${g}`,
+      ),
       "devBuySupplyPct",
       "bundledSupplyPct",
       "top10HolderPct",
