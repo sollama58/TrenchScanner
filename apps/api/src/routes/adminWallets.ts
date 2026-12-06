@@ -10,6 +10,8 @@ import {
   sideWalletRules,
   STOP_ROLES,
   WINNER,
+  winnerBookProgress,
+  winnerBookWallets,
   type StopCause,
   type StopRole,
 } from "@trenchscanner/core";
@@ -350,6 +352,19 @@ async function sideBots() {
 export async function registerAdminWalletRoutes(app: FastifyInstance) {
   const bots = new SharedCache<Awaited<ReturnType<typeof sideBots>>>(OVERVIEW_CACHE_MS, ADMIN_CACHE);
   app.get("/wallets/bots", async () => bots.get(sideBots));
+
+  // The winner book (user ask 2026-12-06): the harvest's progress and the wallets ranked from
+  // CoinGecko's top traders of every graded coin (core's wallets/winnerBookHarvest.ts).
+  const book = new SharedCache<{
+    progress: Awaited<ReturnType<typeof winnerBookProgress>>;
+    wallets: Awaited<ReturnType<typeof winnerBookWallets>>;
+  }>(OVERVIEW_CACHE_MS, ADMIN_CACHE);
+  app.get("/wallets/winner-book", async () =>
+    book.get(async () => {
+      const [progress, wallets] = await Promise.all([winnerBookProgress(), winnerBookWallets(100, 3)]);
+      return { progress, wallets };
+    }),
+  );
 
   const overview = new Map<string, SharedCache<Awaited<ReturnType<typeof buildOverview>>>>();
   app.get("/wallets", async (request, reply) => {

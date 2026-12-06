@@ -137,6 +137,19 @@ const envSchema = z.object({
   COINGECKO_OVERHANG_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(5_000),
   // How often the job looks for called coins without a reading.
   OVERHANG_INTERVAL_SECONDS: z.coerce.number().min(5).default(20),
+  // The winner book's harvest on the same key (wallets/winnerBookHarvest.ts, user ask 2026-12-06,
+  // "rebuild it now and make sure we save it so it persists beyond when the key expires"): one
+  // top-traders read per graded coin, stored in CgTopTrader for good. It spends only what the chart
+  // and Overhang leave: it stops for the day once the key's whole spend (every reader, every
+  // process) reaches COINGECKO_ANALYST_DAILY_CREDITS less this reserve.
+  COINGECKO_ANALYST_HARVEST_CHART_RESERVE: z.coerce.number().int().nonnegative().default(6_000),
+  // Its calls a minute, beside the chart's: the plan allows 500 in all.
+  COINGECKO_ANALYST_HARVEST_PER_MINUTE: z.coerce.number().int().positive().default(60),
+  // "false" stops the harvest; the stored rows stay. Without the key it is off whatever this says.
+  COINGECKO_ANALYST_HARVEST: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   // A Jupiter API key (portal.jup.ag). With one, the jobs that only need a price - the outcome
   // watcher and the empty-wallet check - ask Jupiter first and DexScreener only for what it missed,
   // leaving DexScreener's per-IP budget to the scan and fast-match, and the scan reads young

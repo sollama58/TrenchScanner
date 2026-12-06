@@ -7,6 +7,7 @@ import {
   nameApiHost,
   startEventLoopWatch,
   startProcessHeartbeat,
+  startWinnerBookHarvest,
 } from "@trenchscanner/core";
 import { buildServer } from "./server.js";
 import { pauseRemovedPartnerWebhooks } from "./routes/statsWebhook.js";
@@ -61,6 +62,18 @@ async function main() {
   const port = Number(process.env.PORT) || env.API_PORT;
   await app.listen({ port, host: "0.0.0.0" });
   logger.info("api listening", { port });
+  // The winner book's one-off harvest on the Analyst key, which only the API holds (user ask
+  // 2026-12-06; core's wallets/winnerBookHarvest.ts): every graded coin's top traders, stored for
+  // good before the key expires on 2026-12-31, within the key's day less the chart's reserve.
+  const stopHarvest =
+    env.COINGECKO_ANALYST_API_KEY && env.COINGECKO_ANALYST_HARVEST
+      ? startWinnerBookHarvest({
+          apiKey: env.COINGECKO_ANALYST_API_KEY,
+          perMinute: env.COINGECKO_ANALYST_HARVEST_PER_MINUTE,
+          dailyCredits: env.COINGECKO_ANALYST_DAILY_CREDITS,
+          chartReserve: env.COINGECKO_ANALYST_HARVEST_CHART_RESERVE,
+        })
+      : null;
   // A partner taken out of STATS_PARTNER_TOKENS loses its webhook along with its reads.
   void pauseRemovedPartnerWebhooks(env).catch((err: unknown) =>
     logger.warn("partner webhook sweep failed", { error: String(err) }),
@@ -79,7 +92,7 @@ async function main() {
       logger.error("shutdown deadline passed - exiting anyway", { deadlineMs: SHUTDOWN_DEADLINE_MS });
       process.exit(1);
     }, SHUTDOWN_DEADLINE_MS).unref();
-    app.close().then(
+    Promise.all([app.close(), stopHarvest?.()]).then(
       () => stopApiUsageMeter().finally(() => process.exit(0)),
       (err: unknown) => {
         logger.error("error during shutdown", { error: String(err) });
