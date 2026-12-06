@@ -33,6 +33,7 @@ const scan: BubbleScan = {
     { wallet: "b", pct: 4, fresh: true, creatorTied: true },
     { wallet: "c", pct: 3, cexFunder: "ex" },
     { wallet: "d", pct: 1, blockZero: true, sniper: true },
+    { wallet: "e", pct: 2, washed: true, fresh: true },
   ],
   linkedClusters: [
     {
@@ -78,6 +79,7 @@ describe("the extension's bubble map", () => {
       ["a", 0, null, "sniper"],
       ["b", 0, null, "fresh"],
       ["c", null, 0, null],
+      ["e", null, null, "washed"],
       ["d", null, 0, "blockZero"],
     ]);
     expect(map.holders.find((h) => h.wallet === "c")!.cex).toBe(true);
@@ -95,6 +97,7 @@ describe("the extension's bubble map", () => {
       top10Pct: 22,
     });
     expect(map.totals.traits).toEqual([
+      { trait: "washed", count: 1, pct: 2 },
       { trait: "blockZero", count: 1, pct: 1 },
       { trait: "sniper", count: 1, pct: 6 },
       { trait: "fresh", count: 1, pct: 4 },

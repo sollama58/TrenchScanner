@@ -1187,7 +1187,13 @@ export function withBlockZero(
   snipers:
     | Pick<
         LaunchSnipers,
-        "blockZeroHeldPct" | "blockZeroBuyers" | "blockZeroBoughtPct" | "launchSameSizeWallets"
+        | "blockZeroHeldPct"
+        | "blockZeroBuyers"
+        | "blockZeroBoughtPct"
+        | "launchSameSizeWallets"
+        | "washSoldPct"
+        | "washRebuyers"
+        | "washHeldPct"
       >
     | undefined,
 ): OnChainProfile | null {
@@ -1200,6 +1206,16 @@ export function withBlockZero(
       ? { launchSameSizeWallets: snipers.launchSameSizeWallets }
       : {}),
     ...(snipers.blockZeroBoughtPct !== null ? { blockZeroBoughtPct: snipers.blockZeroBoughtPct } : {}),
+    // The washed bundle rides on the same read (recorded only, user ask 2026-12-05).
+    ...(snipers.washSoldPct !== null && snipers.washSoldPct !== undefined
+      ? { washSoldPct: snipers.washSoldPct }
+      : {}),
+    ...(snipers.washRebuyers !== null && snipers.washRebuyers !== undefined
+      ? { washRebuyers: snipers.washRebuyers }
+      : {}),
+    ...(snipers.washHeldPct !== null && snipers.washHeldPct !== undefined
+      ? { washHeldPct: snipers.washHeldPct }
+      : {}),
     ...(snipers.blockZeroHeldPct !== null ? { blockZeroHeldPct: snipers.blockZeroHeldPct } : {}),
   };
 }

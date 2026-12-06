@@ -362,4 +362,9 @@ Measured on a synthetic busy Pulse board (90 rows, 40 price ticks every 50 ms, a
 - This file has an entry for every version from here on: `scripts/check-extension-version.sh`
   fails a change whose version has none.
 
-None of 0.9.6 to 0.9.10 adds a permission, a host or a stored item.
+0.9.11 (washed bundles, 2026-12-06):
+
+- **A "WASH" tag on a holder that bought back a washed bundle**: a bundle sold in the launch's
+  first ~5 seconds and bought back in the same block by other wallets, so the launch looked clean.
+
+None of 0.9.6 to 0.9.11 adds a permission, a host or a stored item.

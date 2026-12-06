@@ -188,6 +188,17 @@ describe("snapshotDataFor: the holder reading", () => {
     expect(unread.cohortCreatorLinked).toBeUndefined();
   });
 
+  it("records the washed bundle, and leaves it off unread", () => {
+    expect(
+      snapshotDataFor(
+        "t1",
+        { ...scored, washSoldPct: 8, washRebuyers: 3, washHeldPct: 5.5 } as ScoredToken,
+        "scan",
+      ),
+    ).toMatchObject({ washSoldPct: 8, washRebuyers: 3, washHeldPct: 5.5 });
+    expect(snapshotDataFor("t1", scored, "scan").washHeldPct).toBeUndefined();
+  });
+
   it("leaves the three lists off when the writer says the reading is unchanged", () => {
     const data = snapshotDataFor("t1", scored, "scan", { holderReading: false });
     expect(data.linkedHolders).toBeUndefined();

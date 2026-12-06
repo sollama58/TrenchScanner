@@ -548,6 +548,19 @@ export const BUYER_MIX_FEATURES = [
 ] as const satisfies readonly (keyof BuyerMixFeatures)[];
 
 /**
+ * Added 2026-12-05 (user ask, "Detect washed bundles in first seconds"): the washed bundle off the
+ * launch read the worker's launchSnipers.ts already makes (core's findWashedBundle, no new call):
+ * in the launch's first ~5 seconds, supply sold in one slot and bought back in that same slot by
+ * other wallets. The % of the supply washed that way (0 when no slot matched), how many wallets
+ * bought it back, and the % of the supply those wallets hold now. Null until the read and its
+ * balance refresh land, with no slots to go by, and on every row banked before. Never backfilled.
+ *
+ * Recorded only (RETIRED_LEARNER_INPUTS, the owner's terms): nothing decides on it until a backtest
+ * against the 2x outcome says it separates runners.
+ */
+export const WASHED_BUNDLE_FEATURES = ["washSoldPct", "washRebuyers", "washHeldPct"] as const;
+
+/**
  * The feature vector recorded on every CandidateOutcome row, and the ONLY input contract the
  * curated-alerts learner is allowed to see. Names here are load-bearing: a trained model stores
  * a coefficient per name, so renaming one silently orphans the weight it learned. Add new
@@ -817,6 +830,7 @@ export const CANDIDATE_FEATURE_NAMES = [
   ...COHORT_FEATURES,
   ...TRADE_SHAPE_FEATURES,
   ...BUYER_MIX_FEATURES,
+  ...WASHED_BUNDLE_FEATURES,
 ] as const;
 
 export type CandidateFeatureName = (typeof CANDIDATE_FEATURE_NAMES)[number];
@@ -996,6 +1010,9 @@ export const RETIRED_LEARNER_INPUTS: ReadonlySet<CandidateFeatureName> = new Set
   // The buyer mix (BUYER_MIX_FEATURES, added 2026-12-04, coin simulator study): recorded only,
   // the owner's terms. Offline it added +0.017 AUC and nothing at the top of the ranking.
   ...BUYER_MIX_FEATURES,
+  // The washed bundle (WASHED_BUNDLE_FEATURES, added 2026-12-05, user ask): recorded only until a
+  // backtest against the 2x outcome says it separates runners.
+  ...WASHED_BUNDLE_FEATURES,
   // The hidden Wallet Score of the newest buyers (added 2026-10-16, user ask): recorded first, on
   // the same terms (notes/wallet-score-2026-10-16/report.md).
   // The bonding-curve path of a young coin (added 2026-10-17, user ask): recorded first.
@@ -2092,6 +2109,9 @@ export const FRIENDLY_FEATURE_LABELS: Partial<Record<CandidateFeatureName, strin
   sameSizeGroupWallets: "wallets buying the same size in one second",
   sameSizeGroupSolShare: "share of recent buy SOL from a same-size group",
   launchSameSizeWallets: "first buyers taking the same size in one slot",
+  washSoldPct: "supply sold and bought back in one slot at launch",
+  washRebuyers: "wallets that bought a washed bundle back",
+  washHeldPct: "supply held by a washed bundle's buyers",
   recentBuyersHoldMean: "recent buyers' usual hold time",
   shapeAgeSec: "age of the trade page (seconds)",
   shapeTrades: "trades on the page",
@@ -2243,6 +2263,9 @@ export function scoredFromFeatures(
     blockZeroHeldPct: num("blockZeroHeldPct"),
     blockZeroBuyers: num("blockZeroBuyers"),
     blockZeroBoughtPct: num("blockZeroBoughtPct"),
+    washSoldPct: num("washSoldPct"),
+    washRebuyers: num("washRebuyers"),
+    washHeldPct: num("washHeldPct"),
     // The top-25 fresh-wallet count the live cut reads first (freshWalletShare).
     freshTopHolderCount: num("freshTopHolderCount"),
     freshTopHoldersChecked: num("freshTopHoldersChecked"),
@@ -2475,6 +2498,9 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     sameSizeGroupWallets: scored.sameSizeGroupWallets ?? null,
     sameSizeGroupSolShare: scored.sameSizeGroupSolShare ?? null,
     launchSameSizeWallets: scored.launchSameSizeWallets ?? null,
+    washSoldPct: scored.washSoldPct ?? null,
+    washRebuyers: scored.washRebuyers ?? null,
+    washHeldPct: scored.washHeldPct ?? null,
     recentBuyersHoldMean: scored.recentBuyersHoldMean ?? null,
     cohortRecentBuyersPct: scored.cohortRecentBuyersPct ?? null,
     cohortRecentMaxSize: scored.cohortRecentMaxSize ?? null,

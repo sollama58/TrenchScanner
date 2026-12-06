@@ -8,6 +8,7 @@ import {
   FIRST_BUYERS,
   launchFigures,
   launchSameSizeWallets,
+  washHeldPct,
   SAFETY_REJECT_BLOCK_ZERO_HELD_PCT,
   tallyHeliusCredits,
   type HeliusClient,
@@ -44,6 +45,8 @@ interface Entry {
   devAccounts: LaunchBuyer[];
   /** Block zero's wallets (LaunchBuyersReading.blockZeroBuyers); empty with none or no slots. */
   blockZero: LaunchBuyer[];
+  /** The washed bundle's buy-back wallets (LaunchBuyersReading.washRebuyers); empty with none. */
+  washRebuyers: LaunchBuyer[];
   /** The launch's shape, from the same read (launchFigures). */
   figures: LaunchFigures;
   /** Slot of the create transaction (LaunchBuyersReading.createSlot), when the provider gave one. */
@@ -63,12 +66,16 @@ interface Entry {
   devHolding: boolean | null;
   /** % of the supply block zero's wallets hold now, from the same balance read (blockZeroHeldPct). */
   blockZeroHeld: number | null;
+  /** % of the supply the washed bundle's buy-back wallets hold now, from the same balance read. */
+  washHeld: number | null;
   holdingAt: number;
 }
 
 /** The token accounts a holdings refresh reads for an entry, each once. */
 function accountsOf(e: Entry): string[] {
-  return [...new Set([...e.buyers, ...e.devAccounts, ...e.blockZero].map((b) => b.tokenAccount))];
+  return [
+    ...new Set([...e.buyers, ...e.devAccounts, ...e.blockZero, ...e.washRebuyers].map((b) => b.tokenAccount)),
+  ];
 }
 
 /** Process-local and bounded; a restart loads saved reads back (LaunchReadStore) instead of re-reading. */
@@ -130,6 +137,12 @@ export interface LaunchSnipers extends LaunchFigures {
    * Recorded only (GROUP_HOLD_FEATURES).
    */
   launchSameSizeWallets: number | null;
+  /**
+   * % of the supply the washed bundle's buy-back wallets hold now (core's findWashedBundle and
+   * washHeldPct, user ask 2026-12-05). Null with no slots, on reads saved before the check, or when
+   * the balance read missed one. Recorded only (WASHED_BUNDLE_FEATURES).
+   */
+  washHeldPct: number | null;
 }
 
 /** A launch read as saved: what getLaunchBuyersBatch found, whether it was complete, and when. */
@@ -212,6 +225,7 @@ export function launchSnipersFromCache(
       devHolding: e.devHolding,
       blockZeroHeldPct: e.blockZeroHeld,
       launchSameSizeWallets: launchSameSizeWallets(e.buyers, e.createSlot),
+      washHeldPct: e.washHeld,
       ...e.figures,
     });
   }
@@ -245,6 +259,18 @@ export function blockZeroWalletsFromCache(mint: string): ReadonlySet<string> | u
   const e = entries.get(mint);
   if (!e || e.figures.blockZeroBuyers === null) return undefined;
   return new Set(e.blockZero.flatMap((b) => [b.wallet, b.tokenAccount]));
+}
+
+/**
+ * The wallets that bought back a washed bundle in the launch's first seconds (core's
+ * findWashedBundle), and their token accounts, for the bubble map's "Washed" mark (user ask
+ * 2026-12-05). Undefined until the launch is read, and for a read with no slots or saved before the
+ * check.
+ */
+export function washWalletsFromCache(mint: string): ReadonlySet<string> | undefined {
+  const e = entries.get(mint);
+  if (!e || e.figures.washRebuyers === null) return undefined;
+  return new Set(e.washRebuyers.flatMap((b) => [b.wallet, b.tokenAccount]));
 }
 
 /**
@@ -292,6 +318,7 @@ function entryOf(
   prev: Entry | undefined,
 ): Entry {
   const blockZero = reading.blockZeroBuyers ?? [];
+  const washRebuyers = reading.washRebuyers ?? [];
   // A re-read that found more buyers makes the old holding count (over the shorter list) stale:
   // unknown until the refresh reads the new list.
   const sameAccounts = (a: readonly LaunchBuyer[], b: readonly LaunchBuyer[]) =>
@@ -299,11 +326,13 @@ function entryOf(
   const same =
     prev !== undefined &&
     sameAccounts(prev.buyers, reading.buyers) &&
-    sameAccounts(prev.blockZero, blockZero);
+    sameAccounts(prev.blockZero, blockZero) &&
+    sameAccounts(prev.washRebuyers, washRebuyers);
   return {
     buyers: reading.buyers,
     devAccounts: reading.devAccounts ?? [],
     blockZero,
+    washRebuyers,
     figures: launchFigures(reading),
     createSlot: reading.createSlot,
     launchAt: reading.launchAt,
@@ -315,6 +344,7 @@ function entryOf(
     supply: reading.supply,
     devHolding: same ? prev.devHolding : null,
     blockZeroHeld: same ? prev.blockZeroHeld : null,
+    washHeld: same ? prev.washHeld : null,
     holdingAt: same ? prev.holdingAt : 0,
   };
 }
@@ -444,6 +474,7 @@ export async function resolveLaunchSnipers(
         e.devHolding = devStillHolding(e.devAccounts, balances);
         e.blockZeroHeld =
           e.figures.blockZeroBuyers === null ? null : blockZeroHeldPct(e.blockZero, balances, e.supply);
+        e.washHeld = e.figures.washRebuyers === null ? null : washHeldPct(e.washRebuyers, balances, e.supply);
         e.holdingAt = now;
       }
     }

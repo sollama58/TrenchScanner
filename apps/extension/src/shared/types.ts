@@ -111,7 +111,7 @@ export interface OverlayToken {
 }
 
 /** A coin's latest bubble map with the site's category totals (apps/api/src/extensionBubble.ts). */
-export type OverlayTrait = "blockZero" | "sniper" | "fresh" | "empty";
+export type OverlayTrait = "washed" | "blockZero" | "sniper" | "fresh" | "empty";
 
 export interface OverlayBubbleHolder {
   wallet: string;
