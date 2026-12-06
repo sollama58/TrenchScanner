@@ -42,7 +42,8 @@ export interface CoinGeckoSecondsOptions {
   readSpent?: (dayStart: Date) => Promise<number>;
 }
 
-async function spentToday(dayStart: Date): Promise<number> {
+/** Today's credits every process spent on the Analyst key, as ApiUsage last counted them. */
+export async function analystSpentToday(dayStart: Date): Promise<number> {
   const rows = await prisma.$queryRaw<{ credits: bigint | number | null }[]>(Prisma.sql`
     SELECT SUM("credits") AS credits FROM "ApiUsage"
     WHERE "bucket" >= ${dayStart} AND "provider" = ${COINGECKO_SECONDS_PROVIDER}`);
@@ -68,7 +69,7 @@ export class CoinGeckoSecondsClient {
   constructor(private readonly options: CoinGeckoSecondsOptions) {
     this.baseUrl = options.baseUrl ?? BASE_URL;
     this.now = options.now ?? Date.now;
-    this.readSpent = options.readSpent ?? spentToday;
+    this.readSpent = options.readSpent ?? analystSpentToday;
     this.headers = { accept: "application/json", "x-cg-pro-api-key": options.apiKey };
     this.gate = new RateGate({
       name: "coingecko-seconds",

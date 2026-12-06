@@ -128,6 +128,19 @@ const envSchema = z.object({
   // Its credits a UTC day (one call, one credit). The Analyst plan's 500,000 a month over the key's
   // ~25 days left is ~20,000 a day; past the cap 1-second candles stop until midnight UTC.
   COINGECKO_ANALYST_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(18_000),
+  // The winner book's harvest on the same key (wallets/winnerBookHarvest.ts, user ask 2026-12-06,
+  // "rebuild it now and make sure we save it so it persists beyond when the key expires"): one
+  // top-traders read per graded coin, stored in CgTopTrader for good. It spends from the day's cap
+  // above, never past the cap less this reserve, which stays the chart's: the harvest stops for the
+  // day once every process together has spent COINGECKO_ANALYST_DAILY_CREDITS minus this.
+  COINGECKO_ANALYST_HARVEST_CHART_RESERVE: z.coerce.number().int().nonnegative().default(6_000),
+  // Its calls a minute, beside the chart's: the plan allows 500 in all.
+  COINGECKO_ANALYST_HARVEST_PER_MINUTE: z.coerce.number().int().positive().default(60),
+  // "false" stops the harvest; the stored rows stay. Without the key it is off whatever this says.
+  COINGECKO_ANALYST_HARVEST: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   // A Jupiter API key (portal.jup.ag). With one, the jobs that only need a price - the outcome
   // watcher and the empty-wallet check - ask Jupiter first and DexScreener only for what it missed,
   // leaving DexScreener's per-IP budget to the scan and fast-match, and the scan reads young

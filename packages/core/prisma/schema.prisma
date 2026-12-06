@@ -4608,3 +4608,55 @@ model FdsaPlanRevision {
 
   @@index([positionId, createdAt])
 }
+
+/// The winner book's harvest queue (wallets/winnerBookHarvest.ts, user ask 2026-12-06): one row per
+/// graded coin whose top traders are to be read once from CoinGecko's Analyst key before it expires
+/// on 2026-12-31. Queued from CandidateOutcome (coins that hit 2x first), claimed by the API that
+/// holds the key, and kept as the record of what was read.
+model CgTopTraderFetch {
+  mint      String    @id
+  /// Higher is read first: 1 for a coin with a graded row that hit 2x, else 0.
+  priority  Int       @default(0)
+  /// The coin's newest graded anchor: within a priority, newest first.
+  lastAnchorAt DateTime
+  /// "queued", "claimed", "ok" (traders stored), "empty" (CoinGecko listed none), "missing"
+  /// (CoinGecko doesn't know the coin) or "error" (requeued until attempts run out).
+  status    String    @default("queued")
+  attempts  Int       @default(0)
+  claimedAt DateTime?
+  fetchedAt DateTime?
+  traders   Int?
+  queuedAt  DateTime  @default(now())
+
+  @@index([status, priority, lastAnchorAt])
+}
+
+/// One coin's top traders by realized profit as CoinGecko's top-traders read gave them (up to 50),
+/// read once per graded coin (CgTopTraderFetch). The winner book is built from these rows; they are
+/// the only copy once the Analyst key expires, so nothing deletes them. USD figures as CoinGecko
+/// computed them, not under our own clean-trade rule.
+model CgTopTrader {
+  mint             String
+  wallet           String
+  /// 1 = the largest realized profit on the coin.
+  rank             Int
+  realizedPnlUsd   Float?
+  unrealizedPnlUsd Float?
+  tokenBalance     Float?
+  avgBuyPriceUsd   Float?
+  avgSellPriceUsd  Float?
+  buyCount         Int?
+  sellCount        Int?
+  buyTokens        Float?
+  sellTokens       Float?
+  buyUsd           Float?
+  sellUsd          Float?
+  /// CoinGecko's label, name and address type for the wallet, when it gave one.
+  label            String?
+  name             String?
+  addressType      String?
+  fetchedAt        DateTime @default(now())
+
+  @@id([mint, wallet])
+  @@index([wallet])
+}

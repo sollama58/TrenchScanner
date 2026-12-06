@@ -117,6 +117,8 @@ export function jupiterCredits(pathname: string): number {
 
 /** ApiUsage's provider for CoinGecko's one-second candles on the Analyst key (datasources/coingeckoSeconds.ts). */
 export const COINGECKO_SECONDS_PROVIDER = "coingecko-analyst";
+/** The pro-API paths only the Analyst key calls (the paid Basic plan refuses them). */
+const ANALYST_ONLY_PATH = /\/(ohlcv\/second|top_traders)$/;
 
 /** CoinGecko's paid API bills one credit a call; the free GeckoTerminal API has no credits. */
 const COINGECKO_PRO_CREDITS = 1;
@@ -210,8 +212,10 @@ export function classifyApiRequest(url: string, httpMethod: string, body: unknow
   // CoinGecko's one-second candles are read only with the Analyst key (COINGECKO_ANALYST_API_KEY,
   // datasources/coingeckoSeconds.ts), on the same host as the paid plan: named apart by their path,
   // so they are never read back as the paid plan's day (coingeckoBudget.ts counts "coingecko").
+  // The winner book's top-traders reads (wallets/winnerBookHarvest.ts) are Analyst-only too, and
+  // share that key's day.
   const provider =
-    parsed.hostname === "pro-api.coingecko.com" && /\/ohlcv\/second$/.test(parsed.pathname)
+    parsed.hostname === "pro-api.coingecko.com" && ANALYST_ONLY_PATH.test(parsed.pathname)
       ? COINGECKO_SECONDS_PROVIDER
       : providerOf(parsed.hostname);
   // Helius Sender (sender.helius-rpc.com, regional ones like ewr-sender.helius-rpc.com) bills no
