@@ -5,6 +5,7 @@ import {
   createLogger,
   mergeOverhangWallets,
   parseTopHolders,
+  parseTokenMarket,
   parseTopTraders,
   prisma,
   summarizeOverhang,
@@ -81,7 +82,7 @@ export interface OverhangCoinAnswer {
   readAt: string;
   market: OverhangMarket & {
     /** Where the price came from: our newest scan, or the holder list's own value over amount. */
-    from: "scan" | "holders" | "recorded";
+    from: "scan" | "coingecko" | "holders" | "recorded";
   };
   summary: OverhangSummary;
   wallets: OverhangWalletRow[];
@@ -120,7 +121,7 @@ export interface OverhangStudyAnswer {
   bands: OverhangStudyBand[];
 }
 
-type LookupClient = Pick<CoinGeckoOverhangClient, "topHolders" | "topTraders" | "available">;
+type LookupClient = Pick<CoinGeckoOverhangClient, "topHolders" | "topTraders" | "tokenMarket" | "available">;
 
 export interface OverhangRouteOptions {
   env: Env;
@@ -254,9 +255,13 @@ export async function registerOverhangRoutes(
 
   /** A live reading; null when CoinGecko has nothing for the coin or the client is resting. */
   async function live(mintAddress: string, reader: LookupClient): Promise<OverhangCoinAnswer | null> {
-    const [holdersRaw, tradersRaw, token] = await Promise.all([
+    const [holdersRaw, tradersRaw, tokenRaw, token] = await Promise.all([
       reader.topHolders(mintAddress),
       reader.topTraders(mintAddress),
+      // The liquidity the reading is set against: a curve coin's scan snapshot has none, and a
+      // coin we never scanned has no snapshot (first live test 2026-12-06). A failure here costs
+      // the ratio, not the reading.
+      reader.tokenMarket(mintAddress).catch(() => null),
       prisma.token.findUnique({
         where: { mintAddress },
         select: {
@@ -282,23 +287,19 @@ export async function registerOverhangRoutes(
     const snapshot = token?.snapshots[0];
     const fresh = snapshot && now() - snapshot.takenAt.getTime() <= SNAPSHOT_FRESH_MS ? snapshot : null;
     const implied = marketFromHolders(holdersRaw, holders);
-    const market: OverhangCoinAnswer["market"] = fresh
-      ? {
-          priceUsd: fresh.priceUsd,
-          liquidityUsd: fresh.liquidityUsd,
-          marketCapUsd: fresh.marketCapUsd,
-          from: "scan",
-        }
-      : {
-          priceUsd: implied.priceUsd,
-          liquidityUsd: null,
-          marketCapUsd: implied.marketCapUsd,
-          from: "holders",
-        };
+    const read = parseTokenMarket(tokenRaw);
+    // Our own scan first where it is fresh, then CoinGecko's token data, then what the holder
+    // list implies.
+    const market: OverhangCoinAnswer["market"] = {
+      priceUsd: fresh?.priceUsd ?? read.priceUsd ?? implied.priceUsd,
+      liquidityUsd: fresh?.liquidityUsd ?? read.liquidityUsd,
+      marketCapUsd: fresh?.marketCapUsd ?? read.marketCapUsd ?? implied.marketCapUsd,
+      from: fresh ? "scan" : read.priceUsd !== null ? "coingecko" : "holders",
+    };
     return {
       mintAddress,
-      symbol: token?.symbol ?? null,
-      name: token?.name ?? null,
+      symbol: token?.symbol ?? read.symbol,
+      name: token?.name ?? read.name,
       source: "live",
       readAt: new Date(now()).toISOString(),
       market,

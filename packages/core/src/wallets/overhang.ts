@@ -104,6 +104,36 @@ export function parseTopHolders(raw: unknown): { updatedAt: Date | null; holders
 }
 
 /** CoinGecko's top_traders answer, read. Rows without a usable address are dropped. */
+/** What CoinGecko's token endpoint says of a coin's market; each null when it does not say. */
+export interface OverhangTokenMarket {
+  symbol: string | null;
+  name: string | null;
+  priceUsd: number | null;
+  /** The USD in the coin's pools, both sides (total_reserve_in_usd): the scan's liquidityUsd counts the same. */
+  liquidityUsd: number | null;
+  /** The circulating market cap where CoinGecko has one, else the fully diluted value. */
+  marketCapUsd: number | null;
+}
+
+/** Reads GET /networks/solana/tokens/{mint}. Untrusted: every field is checked, the texts capped. */
+export function parseTokenMarket(raw: unknown): OverhangTokenMarket {
+  const attributes = (raw as { data?: { attributes?: Record<string, unknown> } } | null)?.data?.attributes;
+  const a = attributes !== null && typeof attributes === "object" ? attributes : {};
+  const positive = (value: unknown) => {
+    const n = num(value);
+    return n !== null && n > 0 ? n : null;
+  };
+  const text = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim().slice(0, 64) : null;
+  return {
+    symbol: text(a.symbol),
+    name: text(a.name),
+    priceUsd: positive(a.price_usd),
+    liquidityUsd: positive(a.total_reserve_in_usd),
+    marketCapUsd: positive(a.market_cap_usd) ?? positive(a.fdv_usd),
+  };
+}
+
 export function parseTopTraders(raw: unknown): OverhangTraderRow[] {
   const attrs = attributes(raw);
   const rows = Array.isArray(attrs?.traders) ? attrs.traders : [];

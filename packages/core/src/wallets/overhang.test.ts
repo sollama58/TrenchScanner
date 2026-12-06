@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   mergeOverhangWallets,
   packOverhangWallets,
+  parseTokenMarket,
   parseTopHolders,
   parseTopTraders,
   summarizeOverhang,
@@ -91,6 +92,40 @@ describe("parseTopHolders / parseTopTraders", () => {
       expect(parseTopHolders(raw)).toEqual({ updatedAt: null, holders: [] });
       expect(parseTopTraders(raw)).toEqual([]);
     }
+  });
+});
+
+describe("parseTokenMarket", () => {
+  it("reads the price, the pools' reserve and the market cap, falling back to the diluted value", () => {
+    const answer = (attributes: Record<string, unknown>) => ({ data: { attributes } });
+    expect(
+      parseTokenMarket(
+        answer({
+          symbol: "MeatProxy",
+          name: "meatproxy.help",
+          price_usd: "0.000007717043041",
+          fdv_usd: "7717.0430406622",
+          market_cap_usd: null,
+          total_reserve_in_usd: "1690.6373871023",
+        }),
+      ),
+    ).toEqual({
+      symbol: "MeatProxy",
+      name: "meatproxy.help",
+      priceUsd: 0.000007717043041,
+      liquidityUsd: 1690.6373871023,
+      marketCapUsd: 7717.0430406622,
+    });
+    expect(parseTokenMarket(answer({ market_cap_usd: "9000", fdv_usd: "12000" })).marketCapUsd).toBe(9000);
+  });
+
+  it("answers nulls for anything else, and treats zero as not known", () => {
+    const none = { symbol: null, name: null, priceUsd: null, liquidityUsd: null, marketCapUsd: null };
+    expect(parseTokenMarket(null)).toEqual(none);
+    expect(parseTokenMarket({ data: { attributes: "x" } })).toEqual(none);
+    expect(
+      parseTokenMarket({ data: { attributes: { symbol: 7, price_usd: "0", total_reserve_in_usd: "nope" } } }),
+    ).toEqual(none);
   });
 });
 

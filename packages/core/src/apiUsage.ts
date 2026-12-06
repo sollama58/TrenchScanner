@@ -122,7 +122,7 @@ export function jupiterCredits(pathname: string): number {
 /** ApiUsage's provider for CoinGecko's one-second candles on the Analyst key (datasources/coingeckoSeconds.ts). */
 export const COINGECKO_SECONDS_PROVIDER = "coingecko-analyst";
 /**
- * ApiUsage's provider for Overhang's top traders and top holders on the same Analyst key
+ * ApiUsage's provider for Overhang's top traders, top holders and token data on the same Analyst key
  * (datasources/coingeckoOverhang.ts): counted apart from the candles, so each has its own day's cap.
  */
 export const COINGECKO_OVERHANG_PROVIDER = "coingecko-overhang";
@@ -248,7 +248,7 @@ export function classifyApiRequest(
       ? COINGECKO_SECONDS_PROVIDER
       : winnerBook && /\/(top_traders|pnl)$/.test(parsed.pathname)
         ? COINGECKO_WINNER_BOOK_PROVIDER
-        : analystKey && /\/top_(traders|holders)$/.test(parsed.pathname)
+        : analystKey && /\/tokens\/[^/]+(\/top_(traders|holders))?$/.test(parsed.pathname)
           ? COINGECKO_OVERHANG_PROVIDER
           : providerOf(parsed.hostname);
   // Helius Sender (sender.helius-rpc.com, regional ones like ewr-sender.helius-rpc.com) bills no
