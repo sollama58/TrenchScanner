@@ -212,6 +212,10 @@ services:
       # Optional: a CoinGecko paid-plan key for the market-data fallback (see .env.example).
       - key: COINGECKO_API_KEY
         sync: false
+      # Optional: a CoinGecko Analyst key (hackathon, expires 2026-12-31) for the chart's 1-second
+      # candles alone, counted apart from the paid key (see .env.example). Delete it after it expires.
+      - key: COINGECKO_ANALYST_API_KEY
+        sync: false
       # Optional: TokenSage's URL and its read-only MONITOR_KEY, for TokenSage's own meter on Admin >
       # API usage (apps/api/src/routes/adminUsage.ts). The scanner's TOKENSAGE_API_KEY is not needed
       # here. TOKENSAGE_ADMIN_KEY is the deprecated fallback: delete its value once the monitor key

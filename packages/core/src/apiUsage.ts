@@ -87,7 +87,8 @@ export function answeredStatus(lines: readonly ApiCallLine[], status: number): b
   // CoinGecko's paid on-chain API bills a pool it doesn't know (404) like any answer, and the day's
   // budget (coingeckoBudget.ts) is read back from the credits counted here: uncounted, a run of
   // unknown pools spent the plan unseen (API audit 2026-10-23).
-  if (provider === "coingecko") return status === 404 && lines[0]!.credits > 0;
+  if (provider === "coingecko" || provider === COINGECKO_SECONDS_PROVIDER)
+    return status === 404 && lines[0]!.credits > 0;
   return false;
 }
 /**
@@ -113,6 +114,9 @@ export function jupiterCredits(pathname: string): number {
   if (/^\/tokens\/v2\/[^/]+\/[^/]+$/.test(pathname)) return 5;
   return DEFAULT_JUPITER_CREDITS;
 }
+
+/** ApiUsage's provider for CoinGecko's one-second candles on the Analyst key (datasources/coingeckoSeconds.ts). */
+export const COINGECKO_SECONDS_PROVIDER = "coingecko-analyst";
 
 /** CoinGecko's paid API bills one credit a call; the free GeckoTerminal API has no credits. */
 const COINGECKO_PRO_CREDITS = 1;
@@ -203,7 +207,13 @@ export function classifyApiRequest(url: string, httpMethod: string, body: unknow
   } catch {
     return [{ provider: "unknown", endpoint: `${httpMethod} ?`, calls: 1, credits: 0 }];
   }
-  const provider = providerOf(parsed.hostname);
+  // CoinGecko's one-second candles are read only with the Analyst key (COINGECKO_ANALYST_API_KEY,
+  // datasources/coingeckoSeconds.ts), on the same host as the paid plan: named apart by their path,
+  // so they are never read back as the paid plan's day (coingeckoBudget.ts counts "coingecko").
+  const provider =
+    parsed.hostname === "pro-api.coingecko.com" && /\/ohlcv\/second$/.test(parsed.pathname)
+      ? COINGECKO_SECONDS_PROVIDER
+      : providerOf(parsed.hostname);
   // Helius Sender (sender.helius-rpc.com, regional ones like ewr-sender.helius-rpc.com) bills no
   // credits: the trade panel's resends every 2 s read as ~38 credits a trade (audit 2026-10-19),
   // and its keyless GET /ping (the trade canary's and the API's health checks) read as 100 each,

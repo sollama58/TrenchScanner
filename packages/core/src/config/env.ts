@@ -116,6 +116,18 @@ const envSchema = z.object({
   // (minuteCandleReader.ts), and for the chart's candle backfill (candleBackfill.ts).
   COINGECKO_PEAK_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(600),
   COINGECKO_CHART_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(1_000),
+  // A second CoinGecko key, on the Analyst plan (a hackathon key that expires 2026-12-31, user ask
+  // 2026-12-06), for the chart's one-second candles alone (datasources/coingeckoSeconds.ts): the
+  // 1s/5s/15s/30s timeframes' newest page reads the coin's pool's `/ohlcv/second` page from it, a
+  // call every few seconds per coin open there. Its calls are counted apart and never touch the
+  // paid plan's budget above. Empty, or once CoinGecko refuses it: those timeframes draw from
+  // Pump.fun's pages, the tapes and the stream, as before. Read by the API only.
+  COINGECKO_ANALYST_API_KEY: pastedKey,
+  // The API's calls a minute on it. The Analyst plan allows 500.
+  COINGECKO_ANALYST_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(250),
+  // Its credits a UTC day (one call, one credit). The Analyst plan's 500,000 a month over the key's
+  // ~25 days left is ~20,000 a day; past the cap 1-second candles stop until midnight UTC.
+  COINGECKO_ANALYST_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(18_000),
   // A Jupiter API key (portal.jup.ag). With one, the jobs that only need a price - the outcome
   // watcher and the empty-wallet check - ask Jupiter first and DexScreener only for what it missed,
   // leaving DexScreener's per-IP budget to the scan and fast-match, and the scan reads young

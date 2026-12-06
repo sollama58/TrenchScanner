@@ -103,6 +103,22 @@ describe("classifyApiRequest", () => {
     expect(classifyApiRequest("https://api.helius.xyz/v0/transactions", "POST", "{}")[0]!.credits).toBe(100);
   });
 
+  it("names CoinGecko's one-second candles apart from the paid plan's calls (the Analyst key)", () => {
+    const base = "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/x/ohlcv";
+    const [second] = classifyApiRequest(`${base}/second?aggregate=1&limit=1000`, "GET", undefined);
+    expect(second).toMatchObject({ provider: "coingecko-analyst", credits: 1 });
+    expect(answeredStatus([second!], 404)).toBe(true);
+    expect(classifyApiRequest(`${base}/minute?aggregate=1`, "GET", undefined)[0]!.provider).toBe("coingecko");
+    // The free host has no second timeframe and no key of ours.
+    expect(
+      classifyApiRequest(
+        "https://api.geckoterminal.com/api/v2/networks/solana/pools/x/ohlcv/second",
+        "GET",
+        undefined,
+      )[0]!.provider,
+    ).toBe("geckoterminal");
+  });
+
   it("charges Jupiter's credits by route: 10 a token search, 1 a price read, 0 to execute", () => {
     const mint = "So11111111111111111111111111111111111111112";
     const credits = (url: string) => classifyApiRequest(url, "GET", undefined)[0]!.credits;

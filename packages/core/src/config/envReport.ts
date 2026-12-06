@@ -114,6 +114,13 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     same: true,
     note: "Paid CoinGecko plan; without it market data falls back to the free 30 calls a minute.",
   },
+  {
+    key: "COINGECKO_ANALYST_API_KEY",
+    group: "Data providers",
+    kind: "secret",
+    on: { api: "optional" },
+    note: "CoinGecko Analyst key (expires 2026-12-31) for the chart's 1-second candles.",
+  },
   { key: "JUPITER_API_KEY", group: "Data providers", kind: "secret", on: { scanner: "optional" } },
   {
     key: "SOLANA_TRACKER_API_KEY",
