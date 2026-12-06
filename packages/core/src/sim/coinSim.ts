@@ -214,16 +214,29 @@ export function simInputsOf(mix: SimMix, features: Record<string, unknown>): Sim
 
 /**
  * The labels: a 2x within 15 minutes before the stop (the row's clean win, labelValue > 0), and a
- * stop first (it fell through the stop inside the 15 minutes without a clean 2x before it).
+ * stop first (it fell through the stop inside the 15 minutes without a clean 2x before it). Beside
+ * them the higher tiers the feed reports (owner ask 2026-12-06: "include 4x and 10x odds"): a
+ * clean win that reached 4x inside the 30-minute goal window (labelValue is log2 of that peak),
+ * and one that reached 10x within the hour (hit10xIn1h; null while that hour is open or untracked).
  */
-export function simLabels(o: { anchorAt: Date; labelValue: number; stoppedAt: Date | null }): {
+export function simLabels(o: {
+  anchorAt: Date;
+  labelValue: number;
+  stoppedAt: Date | null;
+  hit10x?: boolean | null;
+}): {
   win: boolean;
   stop: boolean;
+  win4x: boolean;
+  win10x: boolean | null;
 } {
   const win = isWin(o);
   const stop =
     !win && o.stoppedAt !== null && o.stoppedAt.getTime() - o.anchorAt.getTime() <= SIM_WINDOW_SEC * 1_000;
-  return { win, stop };
+  const win4x = win && o.labelValue >= Math.log2(4) - 1e-9;
+  // A loss can't be a clean 10x; a clean win's 10x is known once its hour closes.
+  const win10x = !win ? false : (o.hit10x ?? null);
+  return { win, stop, win4x, win10x };
 }
 
 /**
@@ -273,6 +286,9 @@ export interface SimTrainingRow {
   inputs: SimInputs;
   win: boolean;
   stop: boolean;
+  /** A clean 4x within 30 minutes, and a clean 10x within the hour (null: not known); simLabels. */
+  win4x?: boolean;
+  win10x?: boolean | null;
   /** The 15-minute peak multiple, when a recorded path covers the window. */
   peak: number | null;
   path: number[] | null;
@@ -307,6 +323,9 @@ export interface SimLibraryCoin {
   rPeak: number;
   win: boolean;
   stop: boolean;
+  /** The 4x and 10x tiers (absent on libraries stored before them; 10x null when not known). */
+  win4x?: boolean;
+  win10x?: boolean | null;
   peak: number | null;
   path: number[] | null;
   solIn: number[];
@@ -314,6 +333,22 @@ export interface SimLibraryCoin {
 }
 
 type Forest = Omit<BoostedCuratorParams, "threshold">;
+
+/** The higher win tiers the simulator reads beside the 2x. */
+export const SIM_TIERS = ["4x", "10x"] as const;
+export type SimTier = (typeof SIM_TIERS)[number];
+/** Fewest winners of a tier before it gets a head. */
+export const SIM_TIER_MIN_POSITIVES = 25;
+
+export interface SimTierHead {
+  head: Forest;
+  rankTable: number[];
+  calibration: CalibrationKnot[];
+  /** The tier's rate over the rows it was fitted on, and how many rows that was. */
+  base: number;
+  rows: number;
+  auc: number | null;
+}
 
 export interface CoinSimParams {
   kind: typeof COIN_SIM_MODEL_KIND;
@@ -342,6 +377,13 @@ export interface CoinSimParams {
   baseline?: SimInputs;
   /** Per bag knob: median wallets per % of supply held, so moving a bag moves its buyers too. */
   buyersPerPct: Record<string, number>;
+  /**
+   * The higher tiers (owner ask 2026-12-06), each its own head with a rank table and calibration
+   * fitted the way the 2x's are: "4x" a clean 4x within 30 minutes, "10x" a clean 10x within the
+   * hour (fitted on the rows whose 10x is known). Absent on older models, and a tier with too few
+   * winners to read is left out.
+   */
+  tiers?: Partial<Record<SimTier, SimTierHead>>;
   /** Out-of-fold separation on the training rows (time folds): the honest size of the reading. */
   oof: { aucWin: number | null; aucStop: number | null; top5Win: number | null; folds: number };
 }
@@ -606,6 +648,16 @@ export async function fitCoinSim(
   const q50 = await quantile(0.5);
   const q90 = await quantile(0.9);
 
+  const tiers: Partial<Record<SimTier, SimTierHead>> = {};
+  for (const tier of SIM_TIERS) {
+    const fitted = await fitTier(
+      rows,
+      (r) => (tier === "4x" ? (r.win4x ?? null) : (r.win10x ?? null)),
+      foldOf,
+    );
+    if (fitted) tiers[tier] = fitted;
+  }
+
   const model: CoinSimParams = {
     kind: COIN_SIM_MODEL_KIND,
     trainedAt: now.toISOString(),
@@ -628,6 +680,7 @@ export async function fitCoinSim(
       stop: fitIsotonicRanks(rStop.map((rank, i) => ({ rank, won: stops[i] ? 1 : 0 }))),
     },
     ranges: simRanges(rows),
+    ...(Object.keys(tiers).length > 0 ? { tiers } : {}),
     baseline: simBaselineOf(rows),
     buyersPerPct: buyersPerPctOf(rows),
     oof: {
@@ -646,12 +699,66 @@ export async function fitCoinSim(
     rPeak: rPeak[i]!,
     win: r.win,
     stop: r.stop,
+    ...(r.win4x !== undefined ? { win4x: r.win4x } : {}),
+    ...(r.win10x !== undefined ? { win10x: r.win10x } : {}),
     peak: r.peak,
     path: r.path,
     solIn: r.solIn.map((v) => Math.round(v * 1000) / 1000),
     solOut: r.solOut.map((v) => Math.round(v * 1000) / 1000),
   }));
   return { model, library };
+}
+
+/**
+ * One higher tier's head, fitted like the 2x's: out-of-fold reads over the same time folds for the
+ * calibration, then a head on every row. Rows whose tier is unknown (null) are left out. Null when
+ * the tier has fewer than SIM_TIER_MIN_POSITIVES winners (or losers) to learn from.
+ */
+async function fitTier(
+  rows: readonly SimTrainingRow[],
+  label: (r: SimTrainingRow) => boolean | null,
+  foldOf: (i: number) => number,
+): Promise<SimTierHead | null> {
+  const featureNames = [...SIM_INPUTS];
+  const known = rows.map((r, i) => ({ r, i, y: label(r) })).filter((x) => x.y !== null);
+  const positives = known.filter((x) => x.y).length;
+  if (positives < SIM_TIER_MIN_POSITIVES || known.length - positives < SIM_TIER_MIN_POSITIVES) return null;
+  const toRows = (list: typeof known) =>
+    boostingRows(
+      list.map((x) => x.r),
+      (r) => (label(r) ? 1 : 0),
+    );
+  const oof: number[] = [];
+  const ys: boolean[] = [];
+  for (let k = 0; k < FOLDS; k++) {
+    const train = known.filter((x) => foldOf(x.i) !== k);
+    const test = known.filter((x) => foldOf(x.i) === k);
+    if (test.length === 0) continue;
+    if (!train.some((x) => x.y)) {
+      // A fold with no winner to learn from reads every test row the same.
+      for (const x of test) {
+        oof.push(0);
+        ys.push(x.y === true);
+      }
+      continue;
+    }
+    const h = await trainBoostedCurator(toRows(train), { ...HP, featureNames, bagSeeds: 1 });
+    for (const x of test) {
+      oof.push(scoreBoosted(h, x.r.inputs));
+      ys.push(x.y === true);
+    }
+    await yieldNow();
+  }
+  const ranks = ranksOf(oof);
+  const head = await trainBoostedCurator(toRows(known), { ...HP, featureNames, bagSeeds: 1 });
+  return {
+    head,
+    rankTable: quantileTable(known.map((x) => scoreBoosted(head, x.r.inputs))),
+    calibration: fitIsotonicRanks(ranks.map((rank, i) => ({ rank, won: ys[i] ? 1 : 0 }))),
+    base: Math.round((positives / known.length) * 10_000) / 10_000,
+    rows: known.length,
+    auc: auc(oof, ys),
+  };
 }
 
 /** A knob setting the model doesn't support. */
@@ -714,6 +821,8 @@ export interface SimReading {
   stopRank: number;
   /** The model's 10th / 50th / 90th percentile of the 15-minute peak multiple. */
   peak: { p10: number; p50: number; p90: number };
+  /** Calibrated odds of a clean 4x within 30 minutes and a clean 10x within the hour; null without the tier's head. */
+  tiers: Record<SimTier, number | null>;
 }
 
 /** The model's reading of a coin's inputs. */
@@ -731,6 +840,14 @@ export function simRead(model: CoinSimParams, inputs: SimInputs): SimReading {
     winRank: round(winRank),
     stopRank: round(stopRank),
     peak: { p10: round(p10), p50: round(p50), p90: round(p90) },
+    tiers: Object.fromEntries(
+      SIM_TIERS.map((t) => {
+        const h = model.tiers?.[t];
+        if (!h) return [t, null];
+        const rank = rankIn(h.rankTable, scoreBoosted(h.head, inputs));
+        return [t, pct(calibratedWinRateAtRank(calibrationOf(h.calibration), rank))];
+      }),
+    ) as Record<SimTier, number | null>,
   };
 }
 
@@ -748,6 +865,8 @@ export interface SimLookalikes {
   /** Share of the look-alikes that won, and that stopped first. */
   winShare: number;
   stopShare: number;
+  /** Share that reached each higher tier, among those whose tier is known; null on older libraries. */
+  tierShare: Record<SimTier, number | null>;
   /** Look-alikes with a recorded path, and the 10th / 25th / 50th / 75th / 90th percentile at each grid point. */
   withPath: number;
   band: { sec: number; p10: number; p25: number; p50: number; p75: number; p90: number }[];
@@ -814,6 +933,14 @@ export function simLookalikes(
     coins: near.length,
     winShare: near.filter((c) => c.win).length / n,
     stopShare: near.filter((c) => c.stop).length / n,
+    tierShare: Object.fromEntries(
+      SIM_TIERS.map((t) => {
+        const known = near
+          .map((c) => (t === "4x" ? c.win4x : c.win10x))
+          .filter((v): v is boolean => typeof v === "boolean");
+        return [t, known.length === 0 ? null : known.filter(Boolean).length / known.length];
+      }),
+    ) as Record<SimTier, number | null>,
     withPath: withPath.length,
     band,
     peak:

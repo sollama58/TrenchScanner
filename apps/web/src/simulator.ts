@@ -31,6 +31,8 @@ export interface SimSummary {
     windowTo: string;
     baseWinPct: number;
     baseStopPct: number;
+    /** The 4x and 10x tiers' base rates; null until a fit has their heads (absent on older APIs). */
+    baseTierPct?: Partial<Record<SimTier, number | null>>;
     withPath: number;
   } | null;
   knobs?: SimKnob[];
@@ -52,6 +54,14 @@ export interface SimPeak {
   p90: number;
 }
 
+/** The higher win tiers beside the 2x: a clean 4x within 30 minutes, a clean 10x within the hour. */
+export type SimTier = "4x" | "10x";
+export const TIER_WINDOW: Record<"2x" | SimTier, string> = {
+  "2x": "15 min",
+  "4x": "30 min",
+  "10x": "1 hour",
+};
+
 /** Mirrors apps/api/src/routes/coinSim.ts GET /coin-sim/generic. */
 export interface SimReading {
   trainedAt: string;
@@ -61,17 +71,20 @@ export interface SimReading {
   untouched: {
     winPct: number | null;
     stopPct: number | null;
+    tiers?: Partial<Record<SimTier, number | null>>;
     peak: SimPeak;
     lookalikes: { winShare: number; stopShare: number; band: SimBandPoint[] };
   };
   withKnobs: {
     winPct: number | null;
     stopPct: number | null;
+    tiers?: Partial<Record<SimTier, number | null>>;
     peak: SimPeak;
     lookalikes: {
       coins: number;
       winShare: number;
       stopShare: number;
+      tierShare?: Partial<Record<SimTier, number | null>>;
       withPath: number;
       band: SimBandPoint[];
       peak: SimPeak | null;
@@ -119,16 +132,16 @@ export const KNOB_COPY: Record<string, { label: string; help: string }> = {
     help: "How much is held by coordinated wallet groups that include a wallet which has launched coins itself. These groups often sit close to the dev and can exit together early.",
   },
   simBag_fastBot: {
-    label: "Fast trading bots",
-    help: "How much is held by bot-like wallets that buy within the first minute and trade many coins. They add early volume, but usually sell within a minute or so.",
+    label: "Fast, very active traders",
+    help: "How much is held by wallets that trade a lot (about 33 coins a month), get in about 40 seconds after launch with larger buys and usually sell within a minute. Some are bots, many are people trading fast with trading tools. They are the biggest money in early trading.",
   },
   simBag_newWallet: {
     label: "Brand-new wallets",
     help: "How much is held by wallets with no trading history we've seen. They can be genuine newcomers or fresh wallets someone made to hide who is buying.",
   },
   simBag_regular: {
-    label: "Everyday traders",
-    help: "How much is held by wallets with ordinary, steady trading habits: they buy a few minutes in and hold a little longer. More of them usually means a broader, more natural crowd.",
+    label: "Slower everyday traders",
+    help: "How much is held by wallets with ordinary habits: smaller buys, usually about 4 minutes after launch, held a little longer. The coin is read about 1.5 minutes after launch, so most of them haven't arrived yet and this share is usually small. Fast, very active traders are counted separately.",
   },
   simBag_thin: {
     label: "Barely-used wallets",
@@ -216,10 +229,89 @@ export function shortPlace(p: number): string {
 /** A knob's name to show. */
 export const knobLabel = (k: { knob: string; label: string }) => KNOB_COPY[k.knob]?.label ?? k.label;
 
-/** The value at a whole percentile (clamped to 0..100). */
+/**
+ * The value at a percentile, 0 to 100 (clamped). A fraction lands between its two whole
+ * percentiles (user ask 2026-12-06: finer control than whole percentiles), straight between them.
+ */
 export function valueAt(pcts: readonly number[], p: number): number {
-  const i = Math.max(0, Math.min(100, Math.round(p)));
-  return pcts[i] ?? pcts[pcts.length - 1] ?? 0;
+  if (pcts.length === 0) return 0;
+  const c = Math.max(0, Math.min(100, Number.isFinite(p) ? p : 50));
+  const i = Math.floor(c);
+  const a = pcts[i] ?? pcts[pcts.length - 1]!;
+  const b = pcts[Math.min(100, i + 1)] ?? a;
+  return a + (b - a) * (c - i);
+}
+
+/** True when every percentile is a whole number: a count, read and typed in whole numbers. */
+export const wholeKnob = (pcts: readonly number[]) => pcts.every((v) => Number.isInteger(v));
+
+/** A knob's value at a percentile, whole on a count, to 4 decimals otherwise, inside its range. */
+export function knobValue(pcts: readonly number[], p: number): number {
+  const v = valueAt(pcts, p);
+  const lo = pcts[0] ?? v;
+  const hi = pcts[pcts.length - 1] ?? v;
+  const r = wholeKnob(pcts) ? Math.round(v) : Math.round(v * 10_000) / 10_000;
+  return Math.min(hi, Math.max(lo, r));
+}
+
+/** Percentiles carry two decimals: the slider's and the link's finest step. */
+export const roundPct = (p: number) => Math.round(Math.max(0, Math.min(100, p)) * 100) / 100;
+
+/**
+ * The percentile a typed value sits at, to two decimals: where it falls between the two whole
+ * percentiles around it. A value many coins share keeps pctOf's place (the median when it holds it).
+ */
+export function pctForValue(pcts: readonly number[], value: number): number {
+  if (pcts.length === 0) return 50;
+  if (value <= pcts[0]!) return 0;
+  if (value >= pcts[pcts.length - 1]!) return 100;
+  if (pcts.some((v) => Math.abs(v - value) <= 1e-9 * Math.max(1, Math.abs(value)))) return pctOf(pcts, value);
+  for (let i = 0; i < pcts.length - 1; i++) {
+    const a = pcts[i]!;
+    const b = pcts[i + 1]!;
+    if (value > a && value < b) return roundPct(i + (value - a) / (b - a));
+  }
+  return pctOf(pcts, value);
+}
+
+/**
+ * A value typed into a knob's box, made safe (user ask 2026-12-06: "safe and sanitized inputs,
+ * down to 0.00"): only digits and one decimal point, at most two decimals (whole on a count), a
+ * K / M / B suffix on a dollar knob, nothing longer than 16 characters, and kept inside the knob's
+ * range. Commas, spaces and a leading $ or trailing % are let go. Null for anything else.
+ */
+export function parseKnobInput(
+  raw: string,
+  k: { unit: string; pcts: readonly number[] },
+): { value: number; clamped: boolean } | null {
+  if (typeof raw !== "string" || raw.length > 16) return null;
+  let t = raw.trim().replace(/[\s,]/g, "");
+  if (k.unit === "USD") t = t.replace(/^\$/, "");
+  if (k.unit === "% of supply") t = t.replace(/%$/, "");
+  let scale = 1;
+  if (k.unit === "USD") {
+    const m = /^(.*?)([kKmMbB])$/.exec(t);
+    if (m) {
+      t = m[1]!;
+      scale = { k: 1e3, m: 1e6, b: 1e9 }[m[2]!.toLowerCase() as "k" | "m" | "b"];
+    }
+  }
+  const whole = wholeKnob(k.pcts) && scale === 1;
+  if (!(whole ? /^\d{1,12}$/ : /^(\d{1,12}(\.\d{0,2})?|\.\d{1,2})$/).test(t)) return null;
+  let value = Number(t) * scale;
+  if (!Number.isFinite(value)) return null;
+  value = wholeKnob(k.pcts) ? Math.round(value) : Math.round(value * 100) / 100;
+  const lo = k.pcts[0] ?? value;
+  const hi = k.pcts[k.pcts.length - 1] ?? value;
+  const clamped = Math.min(hi, Math.max(lo, value));
+  return { value: clamped, clamped: clamped !== value };
+}
+
+/** A value as it goes in a knob's box: plain digits, up to two decimals, no unit. */
+export function inputText(v: number | null, pcts: readonly number[]): string {
+  if (v === null || !Number.isFinite(v)) return "";
+  if (wholeKnob(pcts)) return String(Math.round(v));
+  return String(Math.round(v * 100) / 100);
 }
 
 /**
@@ -253,7 +345,7 @@ export function ordinal(n: number): string {
   return `${v}${["th", "st", "nd", "rd"][v % 10] ?? "th"}`;
 }
 
-const compactUsd = (v: number) => {
+export const compactUsd = (v: number) => {
   const a = Math.abs(v);
   if (a >= 1e9) return `$${(v / 1e9).toFixed(a >= 1e10 ? 0 : 1)}B`;
   if (a >= 1e6) return `$${(v / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M`;
@@ -276,7 +368,7 @@ export const KNOB_SECTIONS: { id: string; title: string; note: string; match: (k
   {
     id: "bags",
     title: "Who holds the coin",
-    note: "The share of the supply each kind of wallet holds when the coin is read. Moving one also changes how many wallets of that kind are in.",
+    note: "The share of the coin's total supply each kind of wallet holds when it is read, typically 1.5 minutes after launch. Much of a young coin's supply is still unsold, so these shares are small and don't add up to 100%. Moving one also changes how many wallets of that kind are in.",
     match: (k) => k.group !== null,
   },
   {
@@ -330,13 +422,16 @@ export function startPcts(knobs: readonly SimKnob[]): Record<string, number | nu
 export function settingsQuery(knobs: readonly SimKnob[], moved: Readonly<Record<string, number>>): string {
   return knobs
     .filter((k) => moved[k.knob] !== undefined)
-    .map((k) => `${k.knob}:${valueAt(k.pcts, moved[k.knob]!)}`)
+    .map((k) => `${k.knob}:${knobValue(k.pcts, moved[k.knob]!)}`)
     .join(",");
 }
 
 const HASH_RE = /^#?simulator(?:\?(.*))?$/;
 
-/** The knobs a #simulator link carries: `#simulator?k=knob.62,knob.8`, percentiles 0 to 100. */
+/**
+ * The knobs a #simulator link carries: `#simulator?k=knob.62,knob.8_25`, percentiles 0 to 100 with
+ * up to two decimals ("_" for the point).
+ */
 export function parseSimHash(hash: string): Record<string, number> {
   const m = HASH_RE.exec(hash);
   if (!m?.[1]) return {};
@@ -344,10 +439,13 @@ export function parseSimHash(hash: string): Record<string, number> {
   const out: Record<string, number> = {};
   for (const part of k.split(",")) {
     const [knob, raw, extra] = part.split(".");
-    const p = Number(raw);
+    // The link writes a fraction's point as "_" (the "." already parts knob from percentile).
+    const p = Number((raw ?? "").replace("_", "."));
     if (!knob || !/^[A-Za-z0-9_]{1,40}$/.test(knob) || raw === undefined || raw === "" || extra !== undefined)
       continue;
-    if (!Number.isInteger(p) || p < 0 || p > 100) continue;
+    // Whole percentiles, or with up to two decimals (a typed value lands between two).
+    if (!/^\d{1,3}$/.test(raw) && !/^\d{1,3}_\d{1,2}$/.test(raw)) continue;
+    if (!Number.isFinite(p) || p < 0 || p > 100) continue;
     out[knob] = p;
   }
   return out;
@@ -357,7 +455,7 @@ export function parseSimHash(hash: string): Record<string, number> {
 export function simHash(moved: Readonly<Record<string, number>>): string {
   const parts = Object.keys(moved)
     .sort()
-    .map((k) => `${k}.${moved[k]}`);
+    .map((k) => `${k}.${String(roundPct(moved[k]!)).replace(".", "_")}`);
   return parts.length > 0 ? `#simulator?k=${parts.join(",")}` : "#simulator";
 }
 
@@ -405,6 +503,23 @@ export function yDomain(bands: readonly (readonly SimBandPoint[])[]): { lo: numb
       max = Math.max(max, p.p90);
     }
   return { lo: Math.max(0.2, min * 0.9), hi: Math.min(12, max * 1.12) };
+}
+
+/**
+ * Market-cap ticks for a chart drawn in multiples of `base` dollars: round 1-2-5 dollar levels
+ * inside the range, as multiples, so the axis reads "$20K, $50K, $100K" whatever the start.
+ */
+export function mcapTicks(lo: number, hi: number, base: number): number[] {
+  if (!(base > 0)) return [];
+  const out: number[] = [];
+  const from = Math.floor(Math.log10(lo * base));
+  const to = Math.ceil(Math.log10(hi * base));
+  for (let e = from; e <= to; e++)
+    for (const s of [1, 2, 5]) {
+      const m = (s * 10 ** e) / base;
+      if (m >= lo && m <= hi) out.push(m);
+    }
+  return out;
 }
 
 /** Log-scale ticks inside the range, from a fixed ladder. */

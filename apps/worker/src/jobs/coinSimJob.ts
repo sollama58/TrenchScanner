@@ -49,6 +49,7 @@ interface DecisionRow {
   anchorAt: Date;
   labelValue: number;
   stoppedAt: Date | null;
+  hit10x: boolean | null;
   traits: Record<string, unknown>;
 }
 
@@ -60,7 +61,7 @@ export async function runCoinSimJob(opts: { now?: () => number } = {}): Promise<
   // The decision each tape was read against, graded: one row per coin (a tape has one outcome).
   const decisions = await prisma.$queryRaw<DecisionRow[]>`
     SELECT o."id", o."tokenId", k."mintAddress" AS mint, k."symbol", o."anchorAt",
-           o."labelValue", o."stoppedAt", ${SIM_TRAITS_SQL} AS traits
+           o."labelValue", o."stoppedAt", o."hit10xIn1h" AS "hit10x", ${SIM_TRAITS_SQL} AS traits
     FROM "TokenTradeTape" t
     JOIN "CandidateOutcome" o ON o."id" = t."outcomeId"
     JOIN "Token" k ON k."id" = t."tokenId"
@@ -110,7 +111,7 @@ export async function runCoinSimJob(opts: { now?: () => number } = {}): Promise<
   for (const d of decisions) {
     const tape = mixes.get(d.tokenId);
     if (!tape) continue;
-    const { win, stop } = simLabels(d);
+    const { win, stop, win4x, win10x } = simLabels(d);
     const p = paths.get(d.id);
     rows.push({
       tokenId: d.tokenId,
@@ -120,6 +121,8 @@ export async function runCoinSimJob(opts: { now?: () => number } = {}): Promise<
       inputs: simInputsOf(tape.mix, d.traits),
       win,
       stop,
+      win4x,
+      win10x,
       peak: p?.peak ?? null,
       path: p?.path ?? null,
       solIn: tape.solIn,

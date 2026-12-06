@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useState, type CSSProperties, type PointerEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { usePolling } from "../hooks";
 import { Skeleton } from "../components/Skeleton";
 import { useChartWidth } from "../components/useChartWidth";
@@ -8,9 +16,17 @@ import {
   bandPath,
   cleanMoved,
   clock,
+  compactUsd,
   deltaPts,
   fmtKnob,
+  inputText,
   knobSections,
+  knobValue,
+  parseKnobInput,
+  pctForValue,
+  roundPct,
+  wholeKnob,
+  mcapTicks,
   mult,
   KNOB_COPY,
   knobLabel,
@@ -21,11 +37,12 @@ import {
   simZone,
   smoothPath,
   startPcts,
-  valueAt,
   yDomain,
   yTicks,
   ZONE_WORD,
+  TIER_WINDOW,
   type SimBandPoint,
+  type SimTier,
   type SimKnob,
   type SimReading,
   type SimSummary,
@@ -42,6 +59,8 @@ import {
  */
 
 const READ_DEBOUNCE_MS = 220;
+const VIEW_KEY = "ts.simulator.view";
+type SimView = "mcap" | "multiple";
 const odds = (v: number | null) => (v === null ? "–" : `${v.toFixed(1)}%`);
 const share = (v: number) => `${Math.round(v * 100)}%`;
 const when = (iso: string) =>
@@ -136,6 +155,21 @@ function SimulatorView({
   const busy = q.stale || set !== asked;
 
   const movedCount = Object.keys(moved).length;
+  // The chart reads in market cap by default (user ask 2026-12-06): the generic coin's market cap
+  // (the knob's value) times the look-alikes' multiples. The choice is kept on this device.
+  const [view, setViewState] = useState<SimView>(() =>
+    window.localStorage?.getItem(VIEW_KEY) === "multiple" ? "multiple" : "mcap",
+  );
+  const setView = (v: SimView) => {
+    setViewState(v);
+    try {
+      window.localStorage?.setItem(VIEW_KEY, v);
+    } catch {
+      // Storage refused (private mode): the choice lasts this visit.
+    }
+  };
+  const mcapKnob = knobs.find((k) => k.knob === "mcapUsd") ?? null;
+  const mcapNow = mcapKnob ? knobValue(mcapKnob.pcts, moved.mcapUsd ?? start.mcapUsd ?? 50) : null;
   const setKnob = (k: string, p: number) =>
     setMoved((m) => {
       const next = { ...m };
@@ -169,7 +203,7 @@ function SimulatorView({
       label: knobLabel(k),
       unit: k.unit,
       pct: moved[k.knob]!,
-      value: valueAt(k.pcts, moved[k.knob]!),
+      value: knobValue(k.pcts, moved[k.knob]!),
     }));
 
   return (
@@ -190,8 +224,14 @@ function SimulatorView({
         <section className={`panel sim-stage${busy ? " busy" : ""}`} aria-busy={busy}>
           {r ? (
             <>
-              <OddsRow r={r} moved={movedCount > 0} />
-              <SimChart r={r} moved={movedCount > 0} />
+              <OddsRow r={r} moved={movedCount > 0} base={summary.model} />
+              <SimChart
+                r={r}
+                moved={movedCount > 0}
+                view={mcapKnob ? view : "multiple"}
+                onView={mcapKnob ? setView : null}
+                mcap={mcapNow}
+              />
             </>
           ) : q.error ? (
             <p className="error small">Couldn&apos;t read the coin: {q.error.message}</p>
@@ -265,6 +305,9 @@ function SimulatorView({
                 winPct: r.withKnobs.winPct,
                 untouchedWinPct: r.untouched.winPct,
                 stopPct: r.withKnobs.stopPct,
+                win4Pct: r.withKnobs.tiers?.["4x"] ?? null,
+                win10Pct: r.withKnobs.tiers?.["10x"] ?? null,
+                mcap: mcapKnob && view === "mcap" ? mcapNow : null,
                 peak: r.withKnobs.peak,
                 moved: movedList,
                 lookalikes: r.withKnobs.lookalikes.coins,
@@ -278,59 +321,83 @@ function SimulatorView({
   );
 }
 
-function OddsRow({ r, moved }: { r: SimReading; moved: boolean }) {
-  const win = deltaPts(r.withKnobs.winPct, r.untouched.winPct);
-  const stop = deltaPts(r.withKnobs.stopPct, r.untouched.stopPct);
+function OddsRow({
+  r,
+  moved,
+  base,
+}: {
+  r: SimReading;
+  moved: boolean;
+  base: NonNullable<SimSummary["model"]>;
+}) {
   const sign = (a: number | null, b: number | null) =>
     a === null || b === null ? 0 : Math.sign(Math.round((a - b) * 10));
   const la = r.withKnobs.lookalikes;
+  const tile = (
+    label: string,
+    now: number | null,
+    before: number | null,
+    sub: string,
+    opts: { hero?: boolean; worse?: boolean; missing?: boolean } = {},
+  ) => {
+    const d = deltaPts(now, before);
+    const dir = sign(now, before) * (opts.worse ? -1 : 1);
+    return (
+      <div className={`sim-odd${opts.hero ? " hero" : ""}`}>
+        <span className="sim-odd-label">{label}</span>
+        <span className="sim-odd-value num">{opts.missing ? "–" : odds(now)}</span>
+        <span className="sim-odd-sub">
+          {opts.missing ? (
+            "after the next hourly refit"
+          ) : (
+            <>
+              {moved && d ? <em className={`sim-delta ${["down", "flat", "up"][dir + 1]}`}>{d}</em> : null}
+              {sub}
+            </>
+          )}
+        </span>
+      </div>
+    );
+  };
+  const tier = (t: SimTier) => r.withKnobs.tiers?.[t] ?? null;
+  const tierBefore = (t: SimTier) => r.untouched.tiers?.[t] ?? null;
+  const typical = (v: number | null) => (moved ? `typical coin ${odds(v)}` : `all coins ${odds(v)}`);
   return (
-    <div className="sim-odds">
-      <div className="sim-odd hero">
-        <span className="sim-odd-label">2x before the stop</span>
-        <span className="sim-odd-value num">{odds(r.withKnobs.winPct)}</span>
-        <span className="sim-odd-sub">
-          {moved && win ? (
-            <em
-              className={`sim-delta ${["down", "flat", "up"][sign(r.withKnobs.winPct, r.untouched.winPct) + 1]}`}
-            >
-              {win}
-            </em>
-          ) : null}
-          {moved ? `typical coin ${odds(r.untouched.winPct)}` : "a typical coin"}
-        </span>
+    <>
+      <div className="sim-odds">
+        {tile(
+          `2x in ${TIER_WINDOW["2x"]}`,
+          r.withKnobs.winPct,
+          r.untouched.winPct,
+          typical(r.untouched.winPct),
+          {
+            hero: true,
+          },
+        )}
+        {tile(`4x in ${TIER_WINDOW["4x"]}`, tier("4x"), tierBefore("4x"), typical(tierBefore("4x")), {
+          missing: tier("4x") === null,
+        })}
+        {tile(`10x in ${TIER_WINDOW["10x"]}`, tier("10x"), tierBefore("10x"), typical(tierBefore("10x")), {
+          missing: tier("10x") === null,
+        })}
+        {tile("Stop first", r.withKnobs.stopPct, r.untouched.stopPct, "-50% before any 2x", { worse: true })}
       </div>
-      <div className="sim-odd">
-        <span className="sim-odd-label">Stop first</span>
-        <span className="sim-odd-value num">{odds(r.withKnobs.stopPct)}</span>
-        <span className="sim-odd-sub">
-          {moved && stop ? (
-            // More stops is worse: the colours turn round.
-            <em
-              className={`sim-delta ${["up", "flat", "down"][sign(r.withKnobs.stopPct, r.untouched.stopPct) + 1]}`}
-            >
-              {stop}
-            </em>
-          ) : null}
-          -50% before any 2x
+      <p className="sim-facts small">
+        <span>
+          Odds of each before a -50% stop. Across all coins: {odds(base.baseWinPct)} 2x
+          {base.baseTierPct?.["4x"] != null ? `, ${odds(base.baseTierPct["4x"])} 4x` : ""}
+          {base.baseTierPct?.["10x"] != null ? `, ${odds(base.baseTierPct["10x"])} 10x` : ""}.
         </span>
-      </div>
-      <div className="sim-odd">
-        <span className="sim-odd-label">15-minute peak</span>
-        <span className="sim-odd-value num">{mult(r.withKnobs.peak.p50)}</span>
-        <span className="sim-odd-sub">
-          most land {mult(r.withKnobs.peak.p10)} to {mult(r.withKnobs.peak.p90)}
+        <span>
+          15-minute peak <b className="num">{mult(r.withKnobs.peak.p50)}</b> (most land{" "}
+          {mult(r.withKnobs.peak.p10)} to {mult(r.withKnobs.peak.p90)})
         </span>
-      </div>
-      <div className="sim-odd">
-        <span className="sim-odd-label">Look-alikes</span>
-        <span className="sim-odd-value num">
-          {Math.round(la.winShare * la.coins)}
-          <small> of {la.coins} won</small>
+        <span>
+          Look-alikes: <b className="num">{Math.round(la.winShare * la.coins)}</b> of {la.coins} hit 2x,{" "}
+          {share(la.stopShare)} stopped first
         </span>
-        <span className="sim-odd-sub">{share(la.stopShare)} stopped first</span>
-      </div>
-    </div>
+      </p>
+    </>
   );
 }
 
@@ -339,7 +406,21 @@ function OddsRow({ r, moved }: { r: SimReading; moved: boolean }) {
  * their median path, the typical coin's median as a ghost when knobs are moved, and the 2x and
  * the stop marked. Log scale; the shapes glide to their new place as the knobs move.
  */
-function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
+function SimChart({
+  r,
+  moved,
+  view,
+  onView,
+  mcap,
+}: {
+  r: SimReading;
+  moved: boolean;
+  view: SimView;
+  /** Null hides the toggle (a model without a market cap knob). */
+  onView: ((v: SimView) => void) | null;
+  /** The coin's market cap at the decision. */
+  mcap: number | null;
+}) {
   const [boxRef, W] = useChartWidth(720, 300);
   const id = useId().replace(/:/g, "");
   const H = W < 520 ? 260 : 340;
@@ -366,6 +447,13 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
     b.map((p) => [x(p.sec), y(p[k])] as [number, number]);
   const end = band[band.length - 1]!;
   const hp = hover === null ? null : band[hover]!;
+  const inCap = view === "mcap" && mcap !== null && mcap > 0;
+  // A level in the view's terms: a market cap, or a multiple of the decision's price.
+  const lv = (m: number) => (inCap ? compactUsd(m * mcap!) : mult(m));
+  // The typical coin's median, at its own market cap when this coin's was moved.
+  // The typical coin's median from this coin's start, so the two paths compare move for move.
+  const ghostPts = ghost;
+  const ticks = inCap ? mcapTicks(lo, hi, mcap!) : yTicks(lo, hi);
 
   const onMove = (e: PointerEvent<SVGSVGElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -377,11 +465,38 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
 
   return (
     <div className="sim-chart" ref={boxRef}>
+      <div className="sim-chart-head">
+        <span className="sim-odd-label">
+          {inCap
+            ? `Market cap over 15 minutes, from ${compactUsd(mcap!)}`
+            : "Price over 15 minutes, as a multiple"}
+        </span>
+        {onView && (
+          <div className="sim-toggle" role="group" aria-label="Chart in">
+            <button
+              type="button"
+              className={view === "mcap" ? "on" : ""}
+              aria-pressed={view === "mcap"}
+              onClick={() => onView("mcap")}
+            >
+              Market cap
+            </button>
+            <button
+              type="button"
+              className={view === "multiple" ? "on" : ""}
+              aria-pressed={view === "multiple"}
+              onClick={() => onView("multiple")}
+            >
+              Multiple
+            </button>
+          </div>
+        )}
+      </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         height={H}
         role="img"
-        aria-label={`Prediction path: the look-alikes' median ends at ${mult(end.p50)} after 15 minutes`}
+        aria-label={`Prediction path: the look-alikes' median ends at ${lv(end.p50)} after 15 minutes`}
         onPointerMove={onMove}
         onPointerDown={onMove}
         onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
@@ -403,17 +518,17 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
             </feMerge>
           </filter>
         </defs>
-        {yTicks(lo, hi).map((m) => (
+        {ticks.map((m) => (
           <g key={m}>
             <line
               x1={pad.l}
               x2={W - pad.r}
               y1={y(m)}
               y2={y(m)}
-              className={m === 1 ? "sim-grid one" : "sim-grid"}
+              className={!inCap && m === 1 ? "sim-grid one" : "sim-grid"}
             />
             <text x={pad.l - 8} y={y(m) + 4} className="sim-tick" textAnchor="end">
-              {m}x
+              {inCap ? compactUsd(m * mcap!) : `${m}x`}
             </text>
           </g>
         ))}
@@ -440,13 +555,24 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
         />
         <line x1={pad.l} x2={W - pad.r} y1={y(2)} y2={y(2)} className="sim-mark win" />
         <text x={pad.l + 8} y={y(2) - 6} className="sim-mark-label win">
-          2x target
+          {inCap ? `2x · ${lv(2)}` : "2x target"}
         </text>
+        {hi >= 4 && (
+          <>
+            <line x1={pad.l} x2={W - pad.r} y1={y(4)} y2={y(4)} className="sim-mark win faint" />
+            <text x={pad.l + 8} y={y(4) - 6} className="sim-mark-label win faint">
+              {inCap ? `4x · ${lv(4)}` : "4x"}
+            </text>
+          </>
+        )}
+        {inCap && <line x1={pad.l} x2={W - pad.r} y1={y(1)} y2={y(1)} className="sim-grid one" />}
         <line x1={pad.l} x2={W - pad.r} y1={y(0.5)} y2={y(0.5)} className="sim-mark stop" />
         <text x={pad.l + 8} y={y(0.5) - 6} className="sim-mark-label stop">
-          -50% stop
+          {inCap ? `-50% stop · ${lv(0.5)}` : "-50% stop"}
         </text>
-        {ghost && ghost.length > 0 && <path className="sim-ghost" d={smoothPath(pts(ghost, "p50"))} />}
+        {ghostPts && ghostPts.length > 0 && (
+          <path className="sim-ghost" d={smoothPath(pts(ghostPts, "p50"))} />
+        )}
         <path className="sim-median" d={smoothPath(pts(band, "p50"))} filter={`url(#${id}-glow)`} />
         <circle className="sim-end" cx={x(end.sec)} cy={y(end.p50)} r={5} />
         {hp && (
@@ -457,7 +583,7 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
         )}
       </svg>
       <div className="sim-endtag" style={{ top: `${(y(end.p50) / H) * 100}%` }}>
-        {mult(end.p50)}
+        {lv(end.p50)}
       </div>
       {hp && (
         <div
@@ -466,13 +592,14 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
         >
           <strong>{clock(hp.sec)} after the decision</strong>
           <span>
-            Median <b className="num">{mult(hp.p50)}</b>
+            Median <b className="num">{lv(hp.p50)}</b>
+            {inCap && <span className="faint"> ({mult(hp.p50)})</span>}
           </span>
           <span>
-            Half between <b className="num">{mult(hp.p25)}</b> and <b className="num">{mult(hp.p75)}</b>
+            Half between <b className="num">{lv(hp.p25)}</b> and <b className="num">{lv(hp.p75)}</b>
           </span>
           <span>
-            8 in 10 between <b className="num">{mult(hp.p10)}</b> and <b className="num">{mult(hp.p90)}</b>
+            8 in 10 between <b className="num">{lv(hp.p10)}</b> and <b className="num">{lv(hp.p90)}</b>
           </span>
         </div>
       )}
@@ -493,6 +620,14 @@ function SimChart({ r, moved }: { r: SimReading; moved: boolean }) {
   );
 }
 
+const UNIT_SUFFIX: Record<string, string> = {
+  "% of supply": "%",
+  USD: "$",
+  "0 to 1": "",
+  wallets: "",
+  coins: "",
+};
+
 function KnobRow({
   k,
   start,
@@ -510,49 +645,154 @@ function KnobRow({
   const unknown = p === undefined && start === null;
   const at = p ?? start ?? 50;
   const zone = simZone(at);
-  const value = unknown ? null : valueAt(k.pcts, at);
+  const value = unknown ? null : knobValue(k.pcts, at);
   const style = { "--start-n": (start ?? 50) / 100 } as CSSProperties;
+  const name = knobLabel(k);
+  const lo = k.pcts[0] ?? 0;
+  const hi = k.pcts[100] ?? 0;
+  const set = (next: number) => onChange(roundPct(next));
+
+  // The typed value: a draft while the box has focus, the knob's value otherwise.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const text = draft;
+    setDraft(null);
+    if (text.trim() === "" || text === inputText(value, k.pcts)) return setNote(null);
+    const read = parseKnobInput(text, k);
+    if (!read) {
+      setNote(`Type a number${wholeKnob(k.pcts) ? "" : " (up to 2 decimals)"}.`);
+      return;
+    }
+    setNote(
+      read.clamped
+        ? `Kept inside the range we've seen: ${fmtKnob(lo, k.unit)} to ${fmtKnob(hi, k.unit)}.`
+        : null,
+    );
+    set(pctForValue(k.pcts, read.value));
+  };
+  // Arrow keys move a whole percentile (ten with Shift), Home and End go to the ends.
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    const by = e.shiftKey ? 10 : 1;
+    const go: Record<string, number> = {
+      ArrowRight: at + by,
+      ArrowUp: at + by,
+      ArrowLeft: at - by,
+      ArrowDown: at - by,
+      PageUp: at + 10,
+      PageDown: at - 10,
+      Home: 0,
+      End: 100,
+    };
+    if (go[e.key] === undefined) return;
+    e.preventDefault();
+    set(go[e.key]!);
+  };
+  const suffix = UNIT_SUFFIX[k.unit] ?? "";
   return (
     <div className={`sim-knob zone-${zone}${p !== undefined ? " moved" : ""}${unknown ? " unknown" : ""}`}>
       <div className="sim-knob-head">
         <span className="sim-knob-name">
-          <label htmlFor={id}>{knobLabel(k)}</label>
-          {KNOB_COPY[k.knob] && <HelpTip text={KNOB_COPY[k.knob]!.help} label={knobLabel(k)} />}
+          <label htmlFor={id}>{name}</label>
+          {KNOB_COPY[k.knob] && <HelpTip text={KNOB_COPY[k.knob]!.help} label={name} />}
         </span>
-        <span className="sim-knob-value num">{unknown ? "unknown" : fmtKnob(value, k.unit)}</span>
+        <span className={`sim-input${suffix === "$" ? " pre" : ""}`}>
+          {suffix === "$" && <i aria-hidden>$</i>}
+          <input
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={16}
+            aria-label={`${name}, exact value${suffix === "%" ? " in % of supply" : suffix === "$" ? " in US dollars" : ""}`}
+            placeholder={unknown ? "unknown" : ""}
+            value={draft ?? (unknown ? "" : inputText(value, k.pcts))}
+            onFocus={(e) => {
+              setDraft(unknown ? "" : inputText(value, k.pcts));
+              e.currentTarget.select();
+            }}
+            onChange={(e) => setDraft(e.target.value.slice(0, 16))}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") {
+                setDraft(null);
+                setNote(null);
+                e.currentTarget.blur();
+              }
+            }}
+          />
+          {suffix && suffix !== "$" && <i aria-hidden>{suffix}</i>}
+        </span>
       </div>
-      <div className="sim-range-wrap" style={style}>
-        {start !== null && <span className="sim-start" title="Where a typical coin sits" aria-hidden />}
-        <input
-          id={id}
-          type="range"
-          className="sim-range"
-          min={0}
-          max={100}
-          step={1}
-          value={at}
-          onChange={(e) => onChange(Number(e.target.value))}
-          aria-valuetext={
-            unknown ? "unknown" : `${fmtKnob(value, k.unit)}, ${placeWords(at)}, ${ZONE_WORD[zone]}`
-          }
-        />
+      <div className="sim-slider">
+        <button
+          type="button"
+          className="sim-nudge"
+          aria-label={`${name}: one percentile lower`}
+          disabled={at <= 0}
+          onClick={() => set(Math.ceil(at) - 1)}
+        >
+          −
+        </button>
+        <div className="sim-range-wrap" style={style}>
+          {start !== null && <span className="sim-start" title="Where a typical coin sits" aria-hidden />}
+          <input
+            id={id}
+            type="range"
+            className="sim-range"
+            min={0}
+            max={100}
+            step="any"
+            value={at}
+            onChange={(e) => set(Number(e.target.value))}
+            onKeyDown={onKey}
+            aria-valuetext={
+              unknown ? "unknown" : `${fmtKnob(value, k.unit)}, ${placeWords(at)}, ${ZONE_WORD[zone]}`
+            }
+          />
+        </div>
+        <button
+          type="button"
+          className="sim-nudge"
+          aria-label={`${name}: one percentile higher`}
+          disabled={at >= 100}
+          onClick={() => set(Math.floor(at) + 1)}
+        >
+          +
+        </button>
       </div>
       <div className="sim-knob-foot small">
+        <button
+          type="button"
+          className="sim-end-btn"
+          onClick={() => set(0)}
+          title="Set to the lowest we've seen"
+        >
+          {fmtKnob(lo, k.unit)}
+        </button>
         <span className={`sim-pct zone-${zone}`}>
           {unknown
-            ? "not set: drag to set it"
+            ? "not set: drag or type to set it"
             : `${ZONE_WORD[zone][0]!.toUpperCase()}${ZONE_WORD[zone].slice(1)} · ${placeWords(at)}`}
+          {k.filled < 0.9 && <span className="faint"> · read on {Math.round(k.filled * 100)}% of coins</span>}
+          {p !== undefined && (
+            <button type="button" className="link sim-reset" onClick={() => (setNote(null), onReset())}>
+              {start === null ? "clear" : "reset"}
+            </button>
+          )}
         </span>
-        <span className="faint">
-          {fmtKnob(k.pcts[0] ?? null, k.unit)} to {fmtKnob(k.pcts[100] ?? null, k.unit)}
-          {k.filled < 0.9 ? ` · read on ${Math.round(k.filled * 100)}% of coins` : ""}
-        </span>
-        {p !== undefined && (
-          <button type="button" className="link sim-reset" onClick={onReset}>
-            {start === null ? "clear" : "reset"}
-          </button>
-        )}
+        <button
+          type="button"
+          className="sim-end-btn"
+          onClick={() => set(100)}
+          title="Set to the highest we've seen"
+        >
+          {fmtKnob(hi, k.unit)}
+        </button>
       </div>
+      {note && <p className="sim-note small">{note}</p>}
     </div>
   );
 }

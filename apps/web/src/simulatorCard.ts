@@ -16,6 +16,8 @@ import {
 import {
   bandPath,
   clock,
+  compactUsd,
+  mcapTicks,
   fmtKnob,
   mult,
   shortPlace,
@@ -40,6 +42,11 @@ export interface SimCardData {
   winPct: number | null;
   untouchedWinPct: number | null;
   stopPct: number | null;
+  /** The 4x within 30 minutes and 10x within the hour (null when the model has no read yet). */
+  win4Pct: number | null;
+  win10Pct: number | null;
+  /** Draws the chart in market cap from this start (the page's default view), else in multiples. */
+  mcap: number | null;
   peak: { p10: number; p50: number; p90: number };
   moved: { label: string; unit: string; value: number; pct: number }[];
   lookalikes: number;
@@ -57,7 +64,10 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number, x1: nu
   const base = BODY_BOTTOM - 26;
   const left = x0 + 52;
   const right = x1 - 8;
-  const { lo, hi } = yDomain([d.band, ...(d.untouched ? [d.untouched] : [])]);
+  const cap = d.mcap !== null && d.mcap > 0 ? d.mcap : null;
+  const ghost = d.untouched;
+  const { lo, hi } = yDomain([d.band, ...(ghost ? [ghost] : [])]);
+  const lv = (m: number) => (cap ? compactUsd(m * cap) : mult(m));
   const x = (sec: number) => left + (sec / 900) * (right - left);
   const y = (m: number) => {
     const v = Math.min(Math.log(hi), Math.max(Math.log(lo), Math.log(Math.max(m, 1e-3))));
@@ -68,8 +78,8 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number, x1: nu
 
   ctx.textBaseline = "middle";
   ctx.font = `500 15px ${FONT}`;
-  for (const t of yTicks(lo, hi)) {
-    ctx.strokeStyle = t === 1 ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.07)";
+  for (const t of cap ? mcapTicks(lo, hi, cap) : yTicks(lo, hi)) {
+    ctx.strokeStyle = !cap && t === 1 ? "rgba(255, 255, 255, 0.22)" : "rgba(255, 255, 255, 0.07)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(left, y(t));
@@ -77,7 +87,7 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number, x1: nu
     ctx.stroke();
     ctx.fillStyle = MUTED;
     ctx.textAlign = "right";
-    ctx.fillText(`${t}x`, left - 10, y(t));
+    ctx.fillText(cap ? compactUsd(t * cap) : `${t}x`, left - 10, y(t));
   }
   ctx.textBaseline = "top";
   for (const s of [0, 300, 600, 900]) {
@@ -117,15 +127,15 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number, x1: nu
     fill("p90", "p10", 0.2, 0.08);
     fill("p75", "p25", 0.36, 0.18);
   }
-  mark(2, UP, "2x");
-  mark(0.5, DOWN, "-50% stop");
+  mark(2, UP, cap ? `2x · ${lv(2)}` : "2x");
+  mark(0.5, DOWN, cap ? `-50% stop · ${lv(0.5)}` : "-50% stop");
 
-  if (d.untouched && d.untouched.length > 0) {
+  if (ghost && ghost.length > 0) {
     ctx.save();
     ctx.setLineDash([6, 6]);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = 2;
-    ctx.stroke(new Path2D(smoothPath(pts(d.untouched, "p50"))));
+    ctx.stroke(new Path2D(smoothPath(pts(ghost, "p50"))));
     ctx.restore();
   }
   if (d.band.length > 0) {
@@ -151,7 +161,7 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number, x1: nu
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     ctx.fillStyle = INK;
-    ctx.fillText(`${mult(end.p50)} at ${clock(end.sec)}`, x(end.sec) - 4, y(end.p50) - 12);
+    ctx.fillText(`${lv(end.p50)} at ${clock(end.sec)}`, x(end.sec) - 4, y(end.p50) - 12);
   }
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
@@ -171,7 +181,7 @@ function side(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number) {
   ctx.textAlign = "left";
   ctx.fillStyle = MUTED;
   ctx.font = `600 13px ${FONT}`;
-  ctx.fillText("2X BEFORE THE STOP", ix, top + 24);
+  ctx.fillText("2X IN 15 MIN, BEFORE THE STOP", ix, top + 24);
   ctx.fillStyle = INK;
   ctx.font = `800 44px ${FONT}`;
   const big = odds(d.winPct);
@@ -192,7 +202,7 @@ function side(ctx: CanvasRenderingContext2D, d: SimCardData, x0: number) {
   ctx.fillText(
     clip(
       ctx,
-      `Stop first ${odds(d.stopPct)} · peak ${mult(d.peak.p50)} (${mult(d.peak.p10)}-${mult(d.peak.p90)})`,
+      `4x in 30 min ${odds(d.win4Pct)} · 10x in 1 hour ${odds(d.win10Pct)} · stop ${odds(d.stopPct)}`,
       iw,
     ),
     ix,

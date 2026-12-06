@@ -143,6 +143,9 @@ describe.skipIf(!dbAvailable)("coin simulator page", () => {
     expect(g.withKnobs.lookalikes.band[0]).toHaveProperty("p25");
     expect(g.withKnobs.lookalikes.traded).toHaveLength(BUYER_GROUPS.length);
     expect(g.withKnobs.lookalikes.paths).toBeUndefined();
+    // This fit has no 4x or 10x winners, so those odds are unknown rather than made up.
+    expect(g.withKnobs.tiers).toEqual({ "4x": null, "10x": null });
+    expect(summary.model.baseTierPct).toEqual({ "4x": null, "10x": null });
     expect(g.untouched.lookalikes.band).toHaveLength(SIM_PATH_POINTS);
 
     const refused = await get(`/coin-sim/generic?set=${simBagInput("web")}:${web.pcts[100] + 5}`);

@@ -9,6 +9,7 @@ import {
   SIM_GROUP_LABELS,
   SIM_KNOB_LABELS,
   SIM_KNOBS,
+  SIM_TIERS,
   simBagInput,
   simBaseline,
   simKnobPcts,
@@ -113,6 +114,7 @@ const lookalikeView = (near: SimLookalikes) => ({
   coins: near.coins,
   winShare: near.winShare,
   stopShare: near.stopShare,
+  tierShare: near.tierShare,
   withPath: near.withPath,
   band: near.band,
   peak: near.peak,
@@ -148,6 +150,13 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
         windowTo: model.windowTo,
         baseWinPct: Math.round(model.baseWin * 1000) / 10,
         baseStopPct: Math.round(model.baseStop * 1000) / 10,
+        // The 4x and 10x tiers' base rates (null until a fit has their heads).
+        baseTierPct: Object.fromEntries(
+          SIM_TIERS.map((t) => {
+            const h = model.tiers?.[t];
+            return [t, h ? Math.round(h.base * 1000) / 10 : null];
+          }),
+        ),
         withPath: m.library.filter((c) => c.path !== null).length,
       },
       knobs: knobList(model, m.base),
@@ -185,6 +194,7 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
       untouched: {
         winPct: untouched.reading.winPct,
         stopPct: untouched.reading.stopPct,
+        tiers: untouched.reading.tiers,
         peak: untouched.reading.peak,
         lookalikes: {
           winShare: untouched.near.winShare,
@@ -195,6 +205,7 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
       withKnobs: {
         winPct: withKnobs.winPct,
         stopPct: withKnobs.stopPct,
+        tiers: withKnobs.tiers,
         peak: withKnobs.peak,
         lookalikes: lookalikeView(near),
       },
