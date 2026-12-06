@@ -984,6 +984,10 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
     stage("bubbleMapAtAlert", none, () =>
       prisma.bubbleMapAtAlert.deleteMany({ where: { alertAt: { lt: snapshotCutoff } } }),
     ),
+    // Called coins' Overhang readings (overhangJob.ts): recorded only, kept as long as the snapshots.
+    stage("overhangReading", none, () =>
+      prisma.overhangReading.deleteMany({ where: { alertAt: { lt: snapshotCutoff } } }),
+    ),
     // Maps kept at the first screen pass and at an opened filter catch (BubbleMapMoment): as long
     // as the alert's, except a screen pass of a coin no filter matched and no model called, which
     // goes with that coin's own untracked scan history. A row another row's sameAsId points at

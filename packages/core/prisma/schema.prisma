@@ -4111,6 +4111,52 @@ model BubbleMapAtAlert {
   @@index([alertAt])
 }
 
+/// A coin's Overhang reading (core's wallets/overhang.ts; owner pick 2026-12-06, the Long Tail
+/// hackathon): the profit its largest wallets have not sold, from CoinGecko's top holders and top
+/// traders on the Analyst key, kept by the scanner's overhangJob.ts around the coin's model call:
+/// "alert" within a couple of minutes of it, "after" about five minutes on. One row per coin and
+/// kind. Recorded only: nothing screens, scores or alerts on it. A reading CoinGecko had nothing
+/// for is kept too (walletsRead 0), since how soon it knows a new coin is what is being measured.
+/// Swept on the snapshot horizon (cleanupJob.ts).
+model OverhangReading {
+  id               String    @id @default(cuid())
+  mintAddress      String
+  /// "alert" or "after".
+  kind             String
+  /// The model call (CuratedAlert.createdAt) the reading is pinned to, and that call's row.
+  alertAt          DateTime
+  curatedAlertId   String?
+  readAt           DateTime
+  /// The market the profit was measured at: the alert's own figures for "alert", the coin's
+  /// newest scan snapshot for "after". Null where the scan had none.
+  priceUsd         Float?
+  liquidityUsd     Float?
+  marketCapUsd     Float?
+  holdersRead      Int
+  tradersRead      Int
+  /// CoinGecko's own stamp on its holder list (last_updated_at); null when it sent none.
+  holdersUpdatedAt DateTime?
+  /// OverhangSummary's figures (wallets/overhang.ts).
+  walletsRead      Int
+  walletsWithBasis Int
+  walletsInProfit  Int
+  walletsUnderwater Int
+  unsoldProfitUsd  Float
+  underwaterUsd    Float
+  realizedUsd      Float
+  top5Share        Float?
+  overhang         Float?
+  overhangToMcap   Float?
+  underwaterShare  Float?
+  /// The wallets read, packed (PackedOverhangWallet[]), so a later study can re-cut them by our
+  /// own labels (bundles, snipers, KOL sides).
+  wallets          Json
+  createdAt        DateTime  @default(now())
+
+  @@unique([mintAddress, kind])
+  @@index([alertAt])
+}
+
 /// A coin's bubble map kept at a moment other than its first model call (user ask 2026-10-16):
 /// "screen", when it first passed the safety screen inside the band (the Stream's entry), kept by
 /// the scan for everyone; "filter", when a user's filter first caught it and that user opened it,

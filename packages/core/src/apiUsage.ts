@@ -87,7 +87,11 @@ export function answeredStatus(lines: readonly ApiCallLine[], status: number): b
   // CoinGecko's paid on-chain API bills a pool it doesn't know (404) like any answer, and the day's
   // budget (coingeckoBudget.ts) is read back from the credits counted here: uncounted, a run of
   // unknown pools spent the plan unseen (API audit 2026-10-23).
-  if (provider === "coingecko" || provider === COINGECKO_SECONDS_PROVIDER)
+  if (
+    provider === "coingecko" ||
+    provider === COINGECKO_SECONDS_PROVIDER ||
+    provider === COINGECKO_OVERHANG_PROVIDER
+  )
     return status === 404 && lines[0]!.credits > 0;
   return false;
 }
@@ -117,6 +121,11 @@ export function jupiterCredits(pathname: string): number {
 
 /** ApiUsage's provider for CoinGecko's one-second candles on the Analyst key (datasources/coingeckoSeconds.ts). */
 export const COINGECKO_SECONDS_PROVIDER = "coingecko-analyst";
+/**
+ * ApiUsage's provider for Overhang's top traders and top holders on the same Analyst key
+ * (datasources/coingeckoOverhang.ts): counted apart from the candles, so each has its own day's cap.
+ */
+export const COINGECKO_OVERHANG_PROVIDER = "coingecko-overhang";
 
 /** CoinGecko's paid API bills one credit a call; the free GeckoTerminal API has no credits. */
 const COINGECKO_PRO_CREDITS = 1;
@@ -210,10 +219,14 @@ export function classifyApiRequest(url: string, httpMethod: string, body: unknow
   // CoinGecko's one-second candles are read only with the Analyst key (COINGECKO_ANALYST_API_KEY,
   // datasources/coingeckoSeconds.ts), on the same host as the paid plan: named apart by their path,
   // so they are never read back as the paid plan's day (coingeckoBudget.ts counts "coingecko").
+  // Overhang's top traders and top holders (datasources/coingeckoOverhang.ts) likewise.
+  const analystKey = parsed.hostname === "pro-api.coingecko.com";
   const provider =
-    parsed.hostname === "pro-api.coingecko.com" && /\/ohlcv\/second$/.test(parsed.pathname)
+    analystKey && /\/ohlcv\/second$/.test(parsed.pathname)
       ? COINGECKO_SECONDS_PROVIDER
-      : providerOf(parsed.hostname);
+      : analystKey && /\/top_(traders|holders)$/.test(parsed.pathname)
+        ? COINGECKO_OVERHANG_PROVIDER
+        : providerOf(parsed.hostname);
   // Helius Sender (sender.helius-rpc.com, regional ones like ewr-sender.helius-rpc.com) bills no
   // credits: the trade panel's resends every 2 s read as ~38 credits a trade (audit 2026-10-19),
   // and its keyless GET /ping (the trade canary's and the API's health checks) read as 100 each,

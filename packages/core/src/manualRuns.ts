@@ -124,6 +124,7 @@ export const MANUAL_RUN_EXCLUDED: Readonly<Partial<Record<HeartbeatJob, string>>
   "live-price": "Already runs every minute.",
   "candidate-watch": "Already runs every minute; its cadence is the label resolution.",
   "match-peaks": "Already runs every couple of minutes.",
+  overhang: "Already runs every few seconds.",
   "label-regrade": "Already runs every minute until history is re-graded.",
   "candle-peaks": "Already runs every minute.",
   "trade-tape": "Already runs every minute.",

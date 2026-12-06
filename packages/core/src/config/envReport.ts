@@ -118,8 +118,8 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     key: "COINGECKO_ANALYST_API_KEY",
     group: "Data providers",
     kind: "secret",
-    on: { api: "optional" },
-    note: "CoinGecko Analyst key (expires 2026-12-31) for the chart's 1-second candles.",
+    on: { api: "optional", scanner: "optional" },
+    note: "CoinGecko Analyst key (expires 2026-12-31): the chart's 1-second candles (api) and Overhang's readings (scanner).",
   },
   { key: "JUPITER_API_KEY", group: "Data providers", kind: "secret", on: { scanner: "optional" } },
   {
