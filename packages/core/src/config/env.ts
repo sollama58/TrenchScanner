@@ -121,13 +121,22 @@ const envSchema = z.object({
   // 1s/5s/15s/30s timeframes' newest page reads the coin's pool's `/ohlcv/second` page from it, a
   // call every few seconds per coin open there. Its calls are counted apart and never touch the
   // paid plan's budget above. Empty, or once CoinGecko refuses it: those timeframes draw from
-  // Pump.fun's pages, the tapes and the stream, as before. Read by the API only.
+  // Pump.fun's pages, the tapes and the stream, as before. Read by the API for the candles, and by
+  // the scanner for Overhang's readings (below).
   COINGECKO_ANALYST_API_KEY: pastedKey,
   // The API's calls a minute on it. The Analyst plan allows 500.
   COINGECKO_ANALYST_REQUESTS_PER_MINUTE: z.coerce.number().int().positive().default(250),
   // Its credits a UTC day (one call, one credit). The Analyst plan's 500,000 a month over the key's
   // ~25 days left is ~20,000 a day; past the cap 1-second candles stop until midnight UTC.
   COINGECKO_ANALYST_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(18_000),
+  // Overhang (owner pick 2026-12-06, the Long Tail hackathon; wallets/overhang.ts): the scanner's
+  // overhangJob.ts reads each called coin's top holders and top traders from the same Analyst key,
+  // twice (at the call and about five minutes on), two credits a reading, and records them. Its
+  // credits a UTC day, counted apart from the candles' above: ~800 called coins a day is ~3,200.
+  // 0, or no key on the scanner: no readings.
+  COINGECKO_OVERHANG_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(5_000),
+  // How often the job looks for called coins without a reading.
+  OVERHANG_INTERVAL_SECONDS: z.coerce.number().min(5).default(20),
   // A Jupiter API key (portal.jup.ag). With one, the jobs that only need a price - the outcome
   // watcher and the empty-wallet check - ask Jupiter first and DexScreener only for what it missed,
   // leaving DexScreener's per-IP budget to the scan and fast-match, and the scan reads young

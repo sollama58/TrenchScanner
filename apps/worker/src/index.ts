@@ -11,6 +11,7 @@ import {
   createLogger,
   prisma,
   DexScreenerClient,
+  CoinGeckoOverhangClient,
   GeckoTerminalClient,
   configureCoinGeckoBudget,
   JupiterClient,
@@ -130,6 +131,7 @@ import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
 import { refreshKolAvatars } from "./jobs/kolAvatars.js";
+import { runOverhangJob } from "./jobs/overhangJob.js";
 import {
   INTERRUPTED_RUN_RETRY_MS,
   keepCadenceDelayMs,
@@ -1097,6 +1099,27 @@ async function main() {
     scheduleInterval("match-peaks", runMatchPeaks, env.MATCH_PEAKS_INTERVAL_MINUTES, {
       deadlineMinutes: 15,
     }),
+  );
+  // Called coins' Overhang readings (overhangJob.ts; owner pick 2026-12-06): top holders and top
+  // traders from CoinGecko on the Analyst key, recorded only. Scheduled with or without the key, so
+  // its heartbeat stays fresh when the key is removed after 2026-12-31; without one a pass is a no-op.
+  const overhangClient =
+    env.COINGECKO_ANALYST_API_KEY && env.COINGECKO_OVERHANG_DAILY_CREDITS > 0
+      ? new CoinGeckoOverhangClient({
+          apiKey: env.COINGECKO_ANALYST_API_KEY,
+          perMinute: env.COINGECKO_ANALYST_REQUESTS_PER_MINUTE,
+          dailyCredits: env.COINGECKO_OVERHANG_DAILY_CREDITS,
+        })
+      : null;
+  schedule("overhang", () =>
+    scheduleInterval(
+      "overhang",
+      () => runOverhangJob({ client: overhangClient }),
+      env.OVERHANG_INTERVAL_SECONDS / 60,
+      {
+        deadlineMinutes: 10,
+      },
+    ),
   );
   // Every alert's Peak/ATH from the coin's own minute candles, for PEAK_TRACKING_DAYS after the
   // coin's latest alert (candlePeaks.ts): a few dozen Pump.fun calls a minute at most.
