@@ -53,7 +53,7 @@ function syntheticRows(n: number): SimTrainingRow[] {
       mint: `m${i}`,
       symbol: null,
       anchorAt: new Date(T0 + i * 60_000),
-      inputs: simInputsOf(mix, { devBuySupplyPct: rand() * 20 }),
+      inputs: simInputsOf(mix, { devBuySupplyPct: rand() * 20, mcapUsd: 7_000 + rand() * 20_000 }),
       win,
       stop: !win && rand() < 0.4,
       peak,
@@ -127,6 +127,10 @@ describe.skipIf(!dbAvailable)("coin simulator page", () => {
     expect(web.pcts).toHaveLength(101);
     expect(web.pcts[100]).toBeGreaterThan(25);
     expect(web.value).toBeCloseTo(web.pcts[50], 1);
+    // The generic coin starts at the lowest market cap read, not the median.
+    const mcap = summary.knobs.find((k: { knob: string }) => k.knob === "mcapUsd");
+    expect(mcap.value).toBe(mcap.pcts[0]);
+    expect(mcap.value).toBeLessThan(mcap.pcts[50]);
 
     const untouched = (await get("/coin-sim/generic")).json();
     expect(untouched.settings).toEqual({});

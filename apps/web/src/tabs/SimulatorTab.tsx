@@ -543,10 +543,6 @@ function SimChart({
         onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)}
       >
         <defs>
-          <linearGradient id={`${id}-outer`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--sim-cloud)" stopOpacity="0.16" />
-            <stop offset="100%" stopColor="var(--sim-cloud)" stopOpacity="0.04" />
-          </linearGradient>
           <linearGradient id={`${id}-inner`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--sim-cloud)" stopOpacity="0.5" />
             <stop offset="100%" stopColor="var(--sim-cloud)" stopOpacity="0.2" />
@@ -584,11 +580,6 @@ function SimChart({
             {s === 0 ? "Decision" : `${s / 60} min`}
           </text>
         ))}
-        <path
-          className="sim-cloud"
-          d={bandPath(pts(band, "p90"), pts(band, "p10"))}
-          fill={`url(#${id}-outer)`}
-        />
         <path
           className="sim-cloud"
           d={bandPath(pts(band, "p75"), pts(band, "p25"))}
@@ -649,7 +640,7 @@ function SimChart({
           <i className="sw median" /> median path
         </span>
         <span>
-          <i className="sw cloud" /> half / 8 in 10 of {r.withKnobs.lookalikes.withPath} look-alikes
+          <i className="sw cloud" /> middle half of {r.withKnobs.lookalikes.withPath} look-alikes
         </span>
         {ghost && (
           <span>
