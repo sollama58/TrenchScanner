@@ -7,6 +7,8 @@ import {
   launchFigures,
   parseLaunchBuyers,
   sniperShareOfTop10,
+  WASH_WINDOW_SLOTS,
+  washHeldPct,
   type RawLaunchTx,
 } from "./launchBuyers.js";
 import { HeliusClient } from "./helius.js";
@@ -56,6 +58,129 @@ const buy = (wallet: string, amount: number, curveBefore = 800) =>
     [CURVE, "curveAta", curveBefore, curveBefore - amount],
     [wallet, `${wallet}-ata`, null, amount],
   ]);
+
+describe("washed bundles", () => {
+  // Supply 1000: the curve takes 900, the dev 100 in the create (slot 50).
+  const createAt = tx(
+    [
+      [CURVE, "curveAta", null, 900],
+      [DEV, "devAta", null, 100],
+    ],
+    { slot: 50 },
+  );
+  const move = (slot: number, moves: [string, string, number | null, number][]) => tx(moves, { slot });
+
+  it("finds the dev's bundle sold and bought back by other wallets in the same slot", () => {
+    const sniper = move(51, [
+      [CURVE, "curveAta", 900, 880],
+      ["s", "s-ata", null, 20],
+    ]);
+    // Slot 53: the dev sells its 100, then x and y buy 60 and 45 back after it.
+    const sell = move(53, [
+      [CURVE, "curveAta", 880, 980],
+      [DEV, "devAta", 100, 0],
+    ]);
+    const x = move(53, [
+      [CURVE, "curveAta", 980, 920],
+      ["x", "x-ata", null, 60],
+    ]);
+    const y = move(53, [
+      [CURVE, "curveAta", 920, 875],
+      ["y", "y-ata", null, 45],
+    ]);
+    const reading = parseLaunchBuyers(MINT, [createAt, sniper, sell, x, y], 25)!;
+    expect(reading.washSold).toBe(100);
+    expect(reading.washRebuyers).toEqual([
+      { wallet: "x", tokenAccount: "x-ata", bought: 60, slot: 53 },
+      { wallet: "y", tokenAccount: "y-ata", bought: 45, slot: 53 },
+    ]);
+    expect(launchFigures(reading)).toMatchObject({ washSoldPct: 10, washRebuyers: 2 });
+    // x still holds 60 and y sold out: 6% of the supply.
+    expect(
+      washHeldPct(
+        reading.washRebuyers!,
+        new Map([
+          ["x-ata", 60],
+          ["y-ata", 0],
+        ]),
+        reading.supply,
+      ),
+    ).toBe(6);
+  });
+
+  it("finds a bundle washed inside one transaction, sold in pieces", () => {
+    const early = move(51, [
+      [CURVE, "curveAta", 900, 850],
+      ["b", "b-ata", null, 50],
+    ]);
+    const half = move(52, [
+      [CURVE, "curveAta", 850, 875],
+      ["b", "b-ata", 50, 25],
+    ]);
+    const swap = move(52, [
+      [CURVE, "curveAta", 875, 852],
+      ["b", "b-ata", 25, 0],
+      ["n", "n-ata", null, 48],
+    ]);
+    const reading = parseLaunchBuyers(MINT, [createAt, early, half, swap], 25)!;
+    expect(reading.washSold).toBe(50);
+    expect(reading.washRebuyers?.map((b) => b.wallet)).toEqual(["n"]);
+  });
+
+  it("leaves out buys before the sale, other slots, small sales, mismatched sizes and late slots", () => {
+    const early = move(51, [
+      [CURVE, "curveAta", 900, 850],
+      ["b", "b-ata", null, 50],
+    ]);
+    // A buy before the sale in the same slot, the sale, and a buy back in the next slot.
+    const before = move(52, [
+      [CURVE, "curveAta", 850, 800],
+      ["p", "p-ata", null, 50],
+    ]);
+    const sell = move(52, [
+      [CURVE, "curveAta", 800, 850],
+      ["b", "b-ata", 50, 0],
+    ]);
+    const nextSlot = move(53, [
+      [CURVE, "curveAta", 850, 800],
+      ["q", "q-ata", null, 50],
+    ]);
+    expect(parseLaunchBuyers(MINT, [createAt, early, before, sell, nextSlot], 25)!.washSold).toBe(0);
+    // Bought back at twice the size: not the same amount.
+    const twice = move(52, [
+      [CURVE, "curveAta", 850, 750],
+      ["q", "q-ata", null, 100],
+    ]);
+    expect(parseLaunchBuyers(MINT, [createAt, early, sell, twice], 25)!.washSold).toBe(0);
+    // Under 1% of the supply sold.
+    const tiny = move(52, [
+      [CURVE, "curveAta", 850, 855],
+      ["b", "b-ata", 50, 45],
+    ]);
+    const tinyBack = move(52, [
+      [CURVE, "curveAta", 855, 850],
+      ["q", "q-ata", null, 5],
+    ]);
+    expect(parseLaunchBuyers(MINT, [createAt, early, tiny, tinyBack], 25)!.washSold).toBe(0);
+    // Past the first ~5 seconds.
+    const late = 50 + WASH_WINDOW_SLOTS + 1;
+    const lateSell = move(late, [
+      [CURVE, "curveAta", 850, 900],
+      ["b", "b-ata", 50, 0],
+    ]);
+    const lateBack = move(late, [
+      [CURVE, "curveAta", 900, 850],
+      ["q", "q-ata", null, 50],
+    ]);
+    expect(parseLaunchBuyers(MINT, [createAt, early, lateSell, lateBack], 25)!.washSold).toBe(0);
+  });
+
+  it("is unknown without slots", () => {
+    const reading = parseLaunchBuyers(MINT, [create, buy("a", 10)], 25)!;
+    expect(reading.washSold).toBeUndefined();
+    expect(launchFigures(reading)).toMatchObject({ washSoldPct: null, washRebuyers: null });
+  });
+});
 
 describe("blockZeroHeldPct", () => {
   const b0 = [
@@ -144,6 +269,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: 20,
       blockZeroBuyers: 1,
       blockZeroBoughtPct: 1,
+      washSoldPct: 0,
+      washRebuyers: 0,
     });
     expect(reading.blockZeroBuyers).toEqual([{ wallet: "a", tokenAccount: "a-ata", bought: 10, slot: 100 }]);
   });
@@ -158,6 +285,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: 0,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      washSoldPct: null,
+      washRebuyers: null,
     });
     expect(launchFigures({ buyers: [], supply: 0, devBought: 0, createSlot: null })).toEqual({
       firstBuyersSupplyPct: null,
@@ -165,6 +294,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: null,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      washSoldPct: null,
+      washRebuyers: null,
     });
   });
 

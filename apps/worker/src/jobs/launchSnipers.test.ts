@@ -113,6 +113,9 @@ describe("resolveLaunchSnipers", () => {
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
       launchSameSizeWallets: 0,
+      washSoldPct: null,
+      washRebuyers: null,
+      washHeldPct: null,
     });
     await resolveLaunchSnipers(groups, f.helius, { ...opts, now: 60_000 });
     expect(f.getLaunchBuyersBatch).toHaveBeenCalledTimes(1);
@@ -228,6 +231,33 @@ describe("resolveLaunchSnipers", () => {
     expect(getTokenAccountBalances).toHaveBeenCalledTimes(2);
   });
 
+  it("reads the washed bundle's held share with the first buyers' balances", async () => {
+    const reading = (mint: string): LaunchBuyersResult => ({
+      status: "found",
+      complete: true,
+      buyers: buyers(mint, 25),
+      launchAt: null,
+      ...LAUNCH,
+      // 8% of the supply sold and bought back in slot 103 by two wallets outside the first buyers.
+      washSold: 8000,
+      washRebuyers: [
+        { wallet: `${mint}-x`, tokenAccount: `${mint}-x0`, bought: 5000, slot: 103 },
+        { wallet: `${mint}-y`, tokenAccount: `${mint}-y0`, bought: 3000, slot: 103 },
+      ],
+    });
+    const getLaunchBuyersBatch = vi.fn(async (mints: string[]) => new Map(mints.map((m) => [m, reading(m)])));
+    const getTokenAccountBalances = vi.fn(
+      async (accounts: string[]) =>
+        new Map(accounts.map((a) => [a, a.endsWith("-x0") ? 5000 : a.endsWith("-y0") ? 0 : 1000])),
+    );
+    const helius = { getLaunchBuyersBatch, getTokenAccountBalances } as unknown as HeliusClient;
+    const out = (await resolveLaunchSnipers([{ mintAddress: "A", contender: false }], helius, opts)).get(
+      "A",
+    )!;
+    expect(out).toMatchObject({ washSoldPct: 8, washRebuyers: 2, washHeldPct: 5 });
+    expect(getTokenAccountBalances.mock.calls[0]![0]).toEqual(expect.arrayContaining(["A-x0", "A-y0"]));
+  });
+
   it("loads a saved read instead of paying for it, and saves a new one", async () => {
     const f = fakeHelius({ found: { B: 25 } });
     const saved = new Map<string, StoredLaunchRead>([
@@ -285,6 +315,9 @@ describe("resolveLaunchSnipers", () => {
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
       launchSameSizeWallets: 0,
+      washSoldPct: null,
+      washRebuyers: null,
+      washHeldPct: null,
     });
     await resolveLaunchSnipers(groups, f.helius, { ...opts, now: 60_000 });
     expect(f.getLaunchBuyersBatch).toHaveBeenCalledTimes(1);
@@ -378,6 +411,9 @@ describe("withLaunchSnipers", () => {
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
       launchSameSizeWallets: null,
+      washSoldPct: null,
+      washRebuyers: null,
+      washHeldPct: null,
     };
     expect(withLaunchSnipers(undefined, snipers)).toEqual({
       ...EMPTY_TRADE_FLOW,

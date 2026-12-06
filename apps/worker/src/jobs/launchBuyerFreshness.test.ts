@@ -48,6 +48,9 @@ describe("withLaunchSnipers and the launch-buyer share", () => {
     blockZeroBuyers: null,
     blockZeroBoughtPct: null,
     launchSameSizeWallets: null,
+    washSoldPct: null,
+    washRebuyers: null,
+    washHeldPct: null,
   };
 
   it("carries the share with the launch shape", () => {

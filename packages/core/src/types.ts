@@ -271,6 +271,16 @@ export interface OnChainProfile {
   sameSizeGroupSolShare?: number;
   launchSameSizeWallets?: number;
   /**
+   * The washed bundle (datasources/launchBuyers.ts findWashedBundle, user ask 2026-12-05): in the
+   * launch's first ~5 seconds, the % of the supply sold and bought back in the same slot by other
+   * wallets, how many wallets bought it back, and the % of the supply they hold now. From the
+   * worker's launchSnipers.ts read; undefined until it lands, and with no slots to go by.
+   * Recorded as model inputs only.
+   */
+  washSoldPct?: number;
+  washRebuyers?: number;
+  washHeldPct?: number;
+  /**
    * The mean median hold time (seconds) of the newest buyers that have one on the wallet book
    * (wallets/walletScore.ts recentBuyersHoldMean). Undefined without a live page or the book.
    * Recorded as a model input only.

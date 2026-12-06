@@ -53,6 +53,15 @@ export interface LaunchBuyersReading {
    * still counts them all. Empty with no slots to go by; absent on readings built without it.
    */
   blockZeroBuyers?: LaunchBuyer[];
+  /**
+   * The washed bundle (user ask 2026-12-05, findWashedBundle): in the launch's first
+   * WASH_WINDOW_SLOTS slots, supply sold off in one slot and bought back in that same slot, after
+   * the sale, by other wallets. The tokens sold (base units, 0 when no slot matched) and the
+   * wallets that bought them back, with what each took there. Absent with no slots to go by, and
+   * on readings built before it.
+   */
+  washSold?: number;
+  washRebuyers?: LaunchBuyer[];
 }
 
 /** The launch's shape as the models read it (features firstBuyersSupplyPct and friends). */
@@ -69,6 +78,13 @@ export interface LaunchFigures {
    */
   blockZeroBuyers: number | null;
   blockZeroBoughtPct: number | null;
+  /**
+   * The washed bundle (findWashedBundle): % of the supply sold and bought back in the same slot in
+   * the launch's first seconds (0 when none), and how many wallets bought it back. Null with no
+   * slots, and on readings saved before the check.
+   */
+  washSoldPct: number | null;
+  washRebuyers: number | null;
 }
 
 /**
@@ -76,7 +92,10 @@ export interface LaunchFigures {
  * launch); the bundle count is null when the provider gave no slots.
  */
 export function launchFigures(
-  reading: Pick<LaunchBuyersReading, "buyers" | "supply" | "devBought" | "createSlot" | "blockZeroBuyers">,
+  reading: Pick<
+    LaunchBuyersReading,
+    "buyers" | "supply" | "devBought" | "createSlot" | "blockZeroBuyers" | "washSold" | "washRebuyers"
+  >,
 ): LaunchFigures {
   if (!(reading.supply > 0)) {
     return {
@@ -85,8 +104,12 @@ export function launchFigures(
       devBuySupplyPct: null,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      washSoldPct: null,
+      washRebuyers: null,
     };
   }
+  const washed =
+    reading.createSlot !== null && reading.washSold !== undefined && reading.washRebuyers !== undefined;
   const bought = reading.buyers.reduce((sum, b) => sum + b.bought, 0);
   const blockZero = reading.createSlot === null ? undefined : reading.blockZeroBuyers;
   return {
@@ -100,6 +123,8 @@ export function launchFigures(
     blockZeroBoughtPct: blockZero
       ? (blockZero.reduce((sum, b) => sum + b.bought, 0) / reading.supply) * 100
       : null,
+    washSoldPct: washed ? (reading.washSold! / reading.supply) * 100 : null,
+    washRebuyers: washed ? reading.washRebuyers!.length : null,
   };
 }
 
@@ -241,6 +266,8 @@ export function parseLaunchBuyers(
       slot: slotOf(create),
     });
   }
+  const wash =
+    createSlot === null ? null : findWashedBundle(mint, ok.slice(1), createSlot, curveOwner, supply);
   return {
     buyers: [...buyers.values()],
     launchAt: create.blockTime ? new Date(create.blockTime * 1000) : null,
@@ -249,7 +276,113 @@ export function parseLaunchBuyers(
     devAccounts,
     createSlot,
     blockZeroBuyers: [...blockZero.values()],
+    ...(wash ? { washSold: wash.sold, washRebuyers: wash.rebuyers } : {}),
   };
+}
+
+/**
+ * The slots after the create's that findWashedBundle reads: the create's own and the next 12,
+ * about 5 seconds at Solana's ~400 ms slots (user ask 2026-12-05: "only the first ~5s").
+ */
+export const WASH_WINDOW_SLOTS = 12;
+/** The least one wallet must sell in a slot, as % of the supply, for the sale to count as a bundle's. */
+export const WASH_MIN_SOLD_PCT = 1;
+/** The buy-back must come to within this share of the tokens sold, either way (0.3: 70% to 130%). */
+export const WASH_MATCH_TOLERANCE = 0.3;
+
+/**
+ * The washed bundle (user ask 2026-12-05): a wallet buys a large piece of the supply in an early
+ * block, then in a later block sells it and, in that same block, other wallets buy back about the
+ * same amount. Read on its own, the launch then looks clean: the dev or early buyer "sold", block
+ * zero is small, and the wallets now holding the bundle look like ordinary buyers.
+ *
+ * Read off the launch read's transactions (no new call), each slot in the first WASH_WINDOW_SLOTS
+ * after the create on its own. A slot matches when the wallets that each sold WASH_MIN_SOLD_PCT of
+ * the supply or more in it (across its transactions) were bought back by the other wallets (the
+ * curve aside) that bought in the same slot, in the first such sale's transaction or after it, to
+ * within WASH_MATCH_TOLERANCE of what they sold. Every matching slot adds to the total. Transactions
+ * are taken in the order the provider listed them (getTransactionsForAddress, sortOrder asc), as
+ * the order they ran in within a slot.
+ *
+ * What it can't tell: who owns the wallets. A busy slot whose ordinary buyers happen to absorb a
+ * sniper's exit at about the same size matches too, which is why it is recorded before anything
+ * decides on it.
+ */
+export function findWashedBundle(
+  mint: string,
+  txs: readonly RawLaunchTx[],
+  createSlot: number,
+  curveOwner: string | null,
+  supply: number,
+): { sold: number; rebuyers: LaunchBuyer[] } {
+  const out = { sold: 0, rebuyers: [] as LaunchBuyer[] };
+  if (!(supply > 0)) return out;
+  const last = createSlot + WASH_WINDOW_SLOTS;
+  const slots = new Map<number, Map<string, { delta: number; account: string }>[]>();
+  for (const tx of txs) {
+    const slot = typeof tx.slot === "number" && Number.isFinite(tx.slot) ? tx.slot : null;
+    if (slot === null || slot < createSlot || slot > last) continue;
+    const list = slots.get(slot) ?? [];
+    list.push(balanceChanges(tx, mint).owners);
+    slots.set(slot, list);
+  }
+  const minSold = (supply * WASH_MIN_SOLD_PCT) / 100;
+  const rebuyers = new Map<string, LaunchBuyer>();
+  for (const [slot, list] of slots) {
+    // Each wallet's sales across the slot (a bundle can sell in pieces), and its first sale's place.
+    const sales = new Map<string, { sold: number; first: number }>();
+    list.forEach((owners, i) => {
+      for (const [owner, change] of owners) {
+        if (owner === curveOwner || change.delta >= 0) continue;
+        const known = sales.get(owner);
+        if (known) known.sold += -change.delta;
+        else sales.set(owner, { sold: -change.delta, first: i });
+      }
+    });
+    const sellers = new Set<string>();
+    let sold = 0;
+    let firstSale = list.length;
+    for (const [owner, sale] of sales) {
+      if (sale.sold < minSold) continue;
+      sellers.add(owner);
+      sold += sale.sold;
+      firstSale = Math.min(firstSale, sale.first);
+    }
+    if (sold === 0) continue;
+    const bought = new Map<string, LaunchBuyer>();
+    for (const owners of list.slice(firstSale)) {
+      for (const [owner, change] of owners) {
+        if (owner === curveOwner || sellers.has(owner) || change.delta <= 0 || !change.account) continue;
+        const known = bought.get(owner);
+        if (known) known.bought += change.delta;
+        else bought.set(owner, { wallet: owner, tokenAccount: change.account, bought: change.delta, slot });
+      }
+    }
+    const back = [...bought.values()].reduce((sum, b) => sum + b.bought, 0);
+    if (Math.abs(back - sold) > sold * WASH_MATCH_TOLERANCE) continue;
+    out.sold += sold;
+    for (const b of bought.values()) {
+      const known = rebuyers.get(b.wallet);
+      if (known) known.bought += b.bought;
+      else rebuyers.set(b.wallet, b);
+    }
+  }
+  out.rebuyers = [...rebuyers.values()];
+  return out;
+}
+
+/**
+ * The % of `supply` the washed bundle's buy-back wallets (LaunchBuyersReading.washRebuyers) hold
+ * now, from their token accounts' current balances (base units; a closed account is 0). 0 when
+ * nothing was washed; null when any balance is missing or the supply is unknown, as
+ * blockZeroHeldPct.
+ */
+export function washHeldPct(
+  rebuyers: readonly LaunchBuyer[],
+  balances: ReadonlyMap<string, number>,
+  supply: number,
+): number | null {
+  return blockZeroHeldPct(rebuyers, balances, supply);
 }
 
 /** A buyer left holding under this share of what they bought counts as sold out (dust). */
