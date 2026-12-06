@@ -9,6 +9,7 @@ import {
   SIM_GROUP_LABELS,
   SIM_KNOB_LABELS,
   SIM_KNOBS,
+  SIM_MAX_SUPPLY_PCT,
   SIM_TIERS,
   simBagInput,
   simBaseline,
@@ -129,7 +130,10 @@ const knobList = (model: CoinSimParams, base: SimInputs) =>
     unit: SIM_KNOB_LABELS[k]?.unit ?? "",
     group: SIM_BAG_KNOB_GROUPS.find((g) => simBagInput(g) === k) ?? null,
     filled: model.ranges[k]!.filled,
-    pcts: simKnobPcts(model.ranges[k]!),
+    // Never below 0, and a share of supply never past 100% (user ask 2026-12-06).
+    pcts: simKnobPcts(model.ranges[k]!).map((v) =>
+      Math.max(0, SIM_KNOB_LABELS[k]?.unit === "% of supply" ? Math.min(SIM_MAX_SUPPLY_PCT, v) : v),
+    ),
     value: base[k] ?? null,
   }));
 
@@ -160,6 +164,16 @@ export async function registerCoinSimRoutes(app: FastifyInstance) {
         withPath: m.library.filter((c) => c.path !== null).length,
       },
       knobs: knobList(model, m.base),
+      // The bags of the groups that aren't knobs (they stay at the typical coin's), which the
+      // knobs' bags must leave room for: all the groups together hold at most the whole supply.
+      fixedBagPct:
+        Math.round(
+          BUYER_GROUPS.filter((g) => !SIM_BAG_KNOB_GROUPS.includes(g)).reduce(
+            (s, g) => s + Math.max(0, m.base[simBagInput(g)] ?? 0),
+            0,
+          ) * 10_000,
+        ) / 10_000,
+      maxSupplyPct: SIM_MAX_SUPPLY_PCT,
       groups: BUYER_GROUPS.map((g) => ({ group: g, label: SIM_GROUP_LABELS[g] })),
     };
   });

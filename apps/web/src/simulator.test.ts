@@ -3,6 +3,10 @@ import {
   cleanMoved,
   fmtKnob,
   knobSections,
+  bagsTotal,
+  capBagPct,
+  fitSupply,
+  startPcts,
   KNOB_COPY,
   knobValue,
   mcapTicks,
@@ -187,6 +191,29 @@ describe("simulator", () => {
     const count = { unit: "wallets", pcts: Array.from({ length: 101 }, (_, i) => i * 4) };
     expect(parseKnobInput("37", count)).toEqual({ value: 37, clamped: false });
     expect(parseKnobInput("37.5", count)).toBeNull();
+  });
+
+  it("keeps the wallet groups inside the whole supply", () => {
+    const wide = Array.from({ length: 101 }, (_, i) => i * 0.6); // 0% to 60%
+    const knobs = [
+      knob("simBag_web", wide, 30, "web"),
+      knob("simBag_newWallet", wide, 30, "newWallet"),
+      knob("devBuySupplyPct", wide, 5),
+    ];
+    const start = startPcts(knobs);
+    expect(bagsTotal(knobs, {}, start, 2)).toBeCloseTo(62, 6);
+    // With the other bag at 30% and 20% fixed, one pushed to its 60% top stops at the 50% left.
+    const c = capBagPct(knobs, {}, start, "simBag_web", 100, 20);
+    expect(c.capped).toBe(true);
+    expect(knobValue(wide, c.p)).toBeLessThanOrEqual(50 + 1e-9);
+    expect(knobValue(wide, c.p)).toBeGreaterThan(49.9);
+    expect(capBagPct(knobs, {}, start, "simBag_web", 60, 20)).toEqual({ p: 60, capped: false });
+    // Not a bag: untouched.
+    expect(capBagPct(knobs, {}, start, "devBuySupplyPct", 100, 2)).toEqual({ p: 100, capped: false });
+    // A link asking for both at the top is fitted, in order.
+    const fitted = fitSupply(knobs, { simBag_web: 100, simBag_newWallet: 100 }, start, 20);
+    expect(bagsTotal(knobs, fitted, start, 20)).toBeLessThanOrEqual(100 + 1e-9);
+    expect(bagsTotal(knobs, { simBag_web: 100, simBag_newWallet: 100 }, start, 20)).toBeGreaterThan(100);
   });
 
   it("puts round market caps on the axis", () => {

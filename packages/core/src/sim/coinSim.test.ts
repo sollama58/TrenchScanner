@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boostedMargin, prng, trainBoostedCurator, type BoostingRow } from "../curation/boosting.js";
 import { CANDIDATE_FEATURE_NAMES } from "../curation/features.js";
-import { BUYER_GROUPS } from "../wallets/webs.js";
+import { BUYER_GROUPS, type BuyerGroup } from "../wallets/webs.js";
 import {
   applySimKnobs,
   auc,
@@ -218,6 +218,22 @@ describe("fitCoinSim", () => {
     expect(readHigh.peak.p50).toBeLessThanOrEqual(readHigh.peak.p90);
 
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
+    // The groups' bags together can't pass the whole supply.
+    const full = Object.fromEntries(
+      ["web", "newWallet", "fastBot", "regular", "thin"].map((g) => [simBagInput(g as BuyerGroup), 25]),
+    );
+    expect(() =>
+      applySimKnobs(
+        {
+          ...model,
+          ranges: Object.fromEntries(
+            Object.entries(model.ranges).map(([k, r]) => [k, { ...r, pcts: undefined, lo: 0, hi: 60 }]),
+          ),
+        },
+        coin.inputs,
+        full,
+      ),
+    ).toThrow(/over 100%/);
 
     // Each knob reaches from its 0th to its 100th percentile (owner ask 2026-12-05), not only 2nd to 98th.
     const web = model.ranges[simBagInput("web")]!;

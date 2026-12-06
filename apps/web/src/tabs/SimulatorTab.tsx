@@ -19,6 +19,9 @@ import {
   compactUsd,
   deltaPts,
   fmtKnob,
+  bagsTotal,
+  capBagPct,
+  fitSupply,
   inputText,
   knobSections,
   knobValue,
@@ -122,7 +125,13 @@ function SimulatorView({
   const start = useMemo(() => startPcts(knobs), [knobs]);
   const sections = useMemo(() => knobSections(knobs), [knobs]);
   const [moved, setMoved] = useState<Record<string, number>>(() =>
-    cleanMoved(knobs, parseSimHash(window.location.hash)),
+    fitSupply(
+      knobs,
+      cleanMoved(knobs, parseSimHash(window.location.hash)),
+      startPcts(knobs),
+      summary.fixedBagPct ?? 0,
+      summary.maxSupplyPct ?? 100,
+    ),
   );
 
   // The URL carries the knobs, so the address bar is always a link to this coin. replaceState
@@ -135,7 +144,15 @@ function SimulatorView({
   useEffect(() => {
     const onHash = () => {
       if (window.location.hash.startsWith("#simulator"))
-        setMoved(cleanMoved(knobs, parseSimHash(window.location.hash)));
+        setMoved(
+          fitSupply(
+            knobs,
+            cleanMoved(knobs, parseSimHash(window.location.hash)),
+            startPcts(knobs),
+            summary.fixedBagPct ?? 0,
+            summary.maxSupplyPct ?? 100,
+          ),
+        );
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -170,13 +187,22 @@ function SimulatorView({
   };
   const mcapKnob = knobs.find((k) => k.knob === "mcapUsd") ?? null;
   const mcapNow = mcapKnob ? knobValue(mcapKnob.pcts, moved.mcapUsd ?? start.mcapUsd ?? 50) : null;
-  const setKnob = (k: string, p: number) =>
+  // The wallet groups can't hold more than the whole supply together: a bag knob pushed past the
+  // room the others leave stops there and says so.
+  const fixedBags = summary.fixedBagPct ?? 0;
+  const maxSupply = summary.maxSupplyPct ?? 100;
+  const [capped, setCapped] = useState<string | null>(null);
+  const setKnob = (k: string, want: number) => {
+    const { p, capped: hit } = capBagPct(knobs, moved, start, k, want, fixedBags, maxSupply);
+    setCapped(hit ? k : null);
     setMoved((m) => {
       const next = { ...m };
       if (start[k] === p) delete next[k];
       else next[k] = p;
       return next;
     });
+  };
+  const bagsNow = bagsTotal(knobs, moved, start, fixedBags);
   const resetKnob = (k: string) =>
     setMoved((m) => {
       const next = { ...m };
@@ -260,6 +286,20 @@ function SimulatorView({
               <header>
                 <h2>{sec.title}</h2>
                 {sec.note && <p className="faint small">{sec.note}</p>}
+                {sec.id === "bags" && (
+                  <div
+                    className="sim-supply"
+                    title="Each wallet is in one group, so together they hold at most the whole supply"
+                  >
+                    <span className="sim-supply-bar">
+                      <i style={{ width: `${Math.min(100, (bagsNow / maxSupply) * 100)}%` }} />
+                    </span>
+                    <span className="small">
+                      <b className="num">{fmtKnob(bagsNow, "% of supply")}</b> held by these groups together
+                      {fixedBags > 0.05 ? " (with latecomers)" : ""}, of {maxSupply}% at most
+                    </span>
+                  </div>
+                )}
               </header>
               {sec.knobs.map((k) => (
                 <KnobRow
@@ -269,6 +309,11 @@ function SimulatorView({
                   p={moved[k.knob]}
                   onChange={(p) => setKnob(k.knob, p)}
                   onReset={() => resetKnob(k.knob)}
+                  limit={
+                    capped === k.knob
+                      ? `Stopped here: with the other groups this would pass ${maxSupply}% of the supply.`
+                      : null
+                  }
                 />
               ))}
             </div>
@@ -634,12 +679,15 @@ function KnobRow({
   p,
   onChange,
   onReset,
+  limit,
 }: {
   k: SimKnob;
   start: number | null;
   p: number | undefined;
   onChange: (p: number) => void;
   onReset: () => void;
+  /** Why the knob stopped short of where it was pushed, if it did. */
+  limit: string | null;
 }) {
   const id = useId();
   const unknown = p === undefined && start === null;
@@ -792,7 +840,7 @@ function KnobRow({
           {fmtKnob(hi, k.unit)}
         </button>
       </div>
-      {note && <p className="sim-note small">{note}</p>}
+      {(note ?? limit) && <p className="sim-note small">{note ?? limit}</p>}
     </div>
   );
 }

@@ -761,6 +761,13 @@ async function fitTier(
   };
 }
 
+/** The most of the supply the buyer groups' bags may hold together (they never share a wallet). */
+export const SIM_MAX_SUPPLY_PCT = 100;
+
+/** The buyer groups' bags together, % of supply. */
+export const simBagsTotal = (inputs: SimInputs) =>
+  BUYER_GROUPS.reduce((s, g) => s + Math.max(0, inputs[simBagInput(g)] ?? 0), 0);
+
 /** A knob setting the model doesn't support. */
 export class SimRangeError extends Error {
   constructor(
@@ -808,6 +815,14 @@ export function applySimKnobs(
     } else {
       out[knob] = value;
     }
+  }
+  // Every wallet is in one group, so the bags can't hold more than the whole supply (user ask
+  // 2026-12-06: "make sure total supply doesn't exceed 100%").
+  const total = simBagsTotal(out);
+  if (total > SIM_MAX_SUPPLY_PCT + 1e-6) {
+    const err = new SimRangeError("supply", total, undefined);
+    err.message = `the wallet groups would hold ${Math.round(total * 100) / 100}% of the supply, over ${SIM_MAX_SUPPLY_PCT}%`;
+    throw err;
   }
   return out;
 }

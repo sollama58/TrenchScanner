@@ -37,6 +37,9 @@ export interface SimSummary {
   } | null;
   knobs?: SimKnob[];
   groups?: { group: string; label: string }[];
+  /** The bags of the groups that aren't knobs, and the most all the groups may hold together. */
+  fixedBagPct?: number;
+  maxSupplyPct?: number;
 }
 
 export interface SimBandPoint {
@@ -554,4 +557,67 @@ export function bandPath(upper: readonly [number, number][], lower: readonly [nu
   if (upper.length === 0) return "";
   const back = [...lower].reverse();
   return `${smoothPath(upper)} ${smoothPath(back, 0.5, false)} Z`;
+}
+
+/**
+ * What the wallet groups hold together, % of supply: every bag knob at its place (a knob that
+ * starts unknown counts 0) plus the groups that aren't knobs. Each wallet is in one group, so this
+ * can't pass the whole supply (user ask 2026-12-06).
+ */
+export function bagsTotal(
+  knobs: readonly SimKnob[],
+  moved: Readonly<Record<string, number>>,
+  start: Readonly<Record<string, number | null>>,
+  fixed = 0,
+): number {
+  return knobs
+    .filter((k) => k.group !== null)
+    .reduce((s, k) => {
+      const p = moved[k.knob] ?? start[k.knob];
+      return s + (p === undefined || p === null ? 0 : Math.max(0, knobValue(k.pcts, p)));
+    }, fixed);
+}
+
+/**
+ * A bag knob's place, pulled back so the groups together stay within `max`% of the supply.
+ * Other knobs pass through. `capped` says it was pulled back.
+ */
+export function capBagPct(
+  knobs: readonly SimKnob[],
+  moved: Readonly<Record<string, number>>,
+  start: Readonly<Record<string, number | null>>,
+  knob: string,
+  p: number,
+  fixed = 0,
+  max = 100,
+): { p: number; capped: boolean } {
+  const k = knobs.find((x) => x.knob === knob);
+  if (!k || k.group === null) return { p, capped: false };
+  const others = bagsTotal(
+    knobs.filter((x) => x.knob !== knob),
+    moved,
+    start,
+    fixed,
+  );
+  const room = max - others;
+  if (knobValue(k.pcts, p) <= room + 1e-9) return { p, capped: false };
+  let q = Math.min(p, pctForValue(k.pcts, Math.max(0, room)));
+  while (q > 0 && knobValue(k.pcts, q) > room + 1e-9) q = roundPct(q - 0.01);
+  return { p: Math.max(0, q), capped: true };
+}
+
+/** A link's knobs with each bag pulled back, in order, so the groups fit inside the supply. */
+export function fitSupply(
+  knobs: readonly SimKnob[],
+  moved: Readonly<Record<string, number>>,
+  start: Readonly<Record<string, number | null>>,
+  fixed = 0,
+  max = 100,
+): Record<string, number> {
+  const out: Record<string, number> = { ...moved };
+  for (const k of knobs) {
+    if (k.group === null || out[k.knob] === undefined) continue;
+    out[k.knob] = capBagPct(knobs, out, start, k.knob, out[k.knob]!, fixed, max).p;
+  }
+  return out;
 }

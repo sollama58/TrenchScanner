@@ -28192,3 +28192,25 @@ button.wlm-remove:hover:not(:disabled) {
     padding: 4px 8px;
   }
 }
+/* The wallet groups' bags together against the whole supply (user ask 2026-12-06). */
+.sim-supply {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  color: var(--ink-2);
+}
+.sim-supply-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.sim-supply-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--sim-cloud), color-mix(in srgb, var(--sim-cloud) 60%, #fff));
+  transition: width 0.3s;
+}

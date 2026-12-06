@@ -152,5 +152,7 @@ describe.skipIf(!dbAvailable)("coin simulator page", () => {
     expect(refused.statusCode).toBe(400);
     expect(refused.json().error).toMatch(/outside the supported range/);
     expect((await get("/coin-sim/generic?set=simBag_latecomer:1")).statusCode).toBe(400);
+    expect(summary.maxSupplyPct).toBe(100);
+    expect(summary.fixedBagPct).toBeGreaterThanOrEqual(0);
   }, 60_000);
 });
