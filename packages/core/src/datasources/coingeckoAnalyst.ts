@@ -36,16 +36,22 @@ export interface CoinGeckoAnalystOptions {
   provider: string;
   /** What rests when the cap is reached or the key refused, for the log line. */
   what: string;
+  /**
+   * Count only this process's spend (ApiUsage.process) against the cap: two services reading under
+   * one provider then each keep a day's cap of their own, and neither can spend the other's.
+   */
+  process?: string;
   baseUrl?: string;
   now?: () => number;
   /** Today's credits every process spent, as ApiUsage last counted them (tests replace it). */
   readSpent?: (dayStart: Date) => Promise<number>;
 }
 
-async function spentToday(provider: string, dayStart: Date): Promise<number> {
+async function spentToday(provider: string, process: string | undefined, dayStart: Date): Promise<number> {
   const rows = await prisma.$queryRaw<{ credits: bigint | number | null }[]>(Prisma.sql`
     SELECT SUM("credits") AS credits FROM "ApiUsage"
-    WHERE "bucket" >= ${dayStart} AND "provider" = ${provider}`);
+    WHERE "bucket" >= ${dayStart} AND "provider" = ${provider}
+      ${process === undefined ? Prisma.empty : Prisma.sql`AND "process" = ${process}`}`);
   return Number(rows[0]?.credits ?? 0);
 }
 
@@ -68,7 +74,8 @@ export class CoinGeckoAnalystClient {
   constructor(private readonly options: CoinGeckoAnalystOptions) {
     this.baseUrl = options.baseUrl ?? BASE_URL;
     this.now = options.now ?? Date.now;
-    this.readSpent = options.readSpent ?? ((dayStart) => spentToday(options.provider, dayStart));
+    this.readSpent =
+      options.readSpent ?? ((dayStart) => spentToday(options.provider, options.process, dayStart));
     this.headers = { accept: "application/json", "x-cg-pro-api-key": options.apiKey };
     this.gate = new RateGate({
       name: options.provider,
