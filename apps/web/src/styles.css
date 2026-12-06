@@ -28223,3 +28223,279 @@ button.wlm-remove:hover:not(:disabled) {
   background: linear-gradient(90deg, var(--sim-cloud), color-mix(in srgb, var(--sim-cloud) 60%, #fff));
   transition: width 0.3s;
 }
+
+/* ---------- The hackathon page: Overhang (tabs/HackathonTab.tsx) ---------- */
+.hack {
+  --hack-low: var(--series-3);
+  --hack-mid: var(--series-4);
+  --hack-high: var(--series-2);
+  --hack-max: var(--bad);
+}
+.hack .tone-low {
+  --tone: var(--hack-low);
+}
+.hack .tone-mid {
+  --tone: var(--hack-mid);
+}
+.hack .tone-high {
+  --tone: var(--hack-high);
+}
+.hack .tone-max {
+  --tone: var(--hack-max);
+}
+.hack h3 {
+  margin: 0 0 2px;
+}
+.hack-lede {
+  max-width: 68ch;
+  margin: 8px 0 16px;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.hack-form {
+  display: flex;
+  gap: 10px;
+  max-width: 720px;
+}
+.hack-form input {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.hack-error {
+  color: var(--bad-ink);
+  margin: 8px 0 0;
+}
+.hack-credit {
+  margin: 14px 0 0;
+  max-width: 68ch;
+}
+.hack-reading-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.hack-coin {
+  font-size: 22px;
+  letter-spacing: -0.02em;
+}
+.hack-coin .muted {
+  font-size: 14px;
+  font-weight: 400;
+}
+.hack-level {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.hack-level-value {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.hack-level-name {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hack-level-name::before,
+.hack-pill::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--tone);
+  flex: none;
+}
+.hack-meter {
+  margin: 22px 0 18px;
+}
+.hack-meter-track {
+  position: relative;
+  height: 12px;
+}
+.hack-meter-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--tone);
+  /* A 2px gap in the page's own colour between bands, so they read apart without relying on hue. */
+  border-right: 2px solid var(--surface-solid);
+}
+.hack-meter-band:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.hack-meter-band:nth-child(4) {
+  border-radius: 0 6px 6px 0;
+  border-right: none;
+}
+.hack-meter-pin {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface-solid);
+}
+.hack-meter-scale {
+  position: relative;
+  height: 34px;
+  margin-top: 8px;
+}
+.hack-meter-scale span {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12px;
+  overflow: hidden;
+}
+.hack-meter-scale b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hack-meter-scale i {
+  font-style: normal;
+  color: var(--muted);
+  font-size: 11px;
+}
+.hack-sentence {
+  font-size: 17px;
+  line-height: 1.45;
+  margin: 0 0 6px;
+  max-width: 70ch;
+}
+.hack-reading p:last-child {
+  margin-bottom: 0;
+}
+.hack-kpi {
+  min-height: 0;
+}
+.hack-kpi .kpi-value {
+  font-size: 26px;
+}
+.hack-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+}
+.hack-wallet:hover:not(:disabled) {
+  background: none;
+  color: var(--link);
+}
+.hack-kol {
+  color: var(--brand-ink);
+  border-color: color-mix(in srgb, var(--brand-a) 40%, transparent);
+}
+.hack-up {
+  color: var(--good-ink);
+}
+.hack-down {
+  color: var(--bad-ink);
+}
+.hack-coin-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex: none;
+  object-fit: cover;
+}
+.hack-coin-blank {
+  display: inline-block;
+  background: var(--surface-3);
+}
+.hack-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.hack-bands {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.hack-bands li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 64px 84px;
+  align-items: center;
+  gap: 12px;
+}
+.hack-band-name {
+  display: flex;
+  flex-direction: column;
+}
+.hack-band-bar {
+  height: 18px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.hack-band-fill {
+  display: block;
+  height: 100%;
+  width: var(--w);
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--tone);
+}
+.hack-band-rate {
+  text-align: right;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hack-band-n {
+  text-align: right;
+}
+.hack-signed-out {
+  padding-top: 18px;
+}
+.hack-more {
+  margin: 18px 4px 0;
+}
+@media (max-width: 860px) {
+  .hack-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .hack-form {
+    flex-direction: column;
+  }
+  .hack-level-value {
+    font-size: 30px;
+  }
+  .hack-meter-scale i {
+    display: none;
+  }
+  .hack-meter-scale b {
+    font-size: 11px;
+  }
+  .hack-bands li {
+    grid-template-columns: 96px minmax(0, 1fr) 60px;
+  }
+  .hack-band-n {
+    display: none;
+  }
+}

@@ -1109,6 +1109,8 @@ async function main() {
           apiKey: env.COINGECKO_ANALYST_API_KEY,
           perMinute: env.COINGECKO_ANALYST_REQUESTS_PER_MINUTE,
           dailyCredits: env.COINGECKO_OVERHANG_DAILY_CREDITS,
+          // Its own day's cap: the hackathon page's lookups (the API's) are capped apart.
+          process: `worker-${role}`,
         })
       : null;
   schedule("overhang", () =>

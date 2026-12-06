@@ -46,6 +46,7 @@ import {
   loadAdminTab,
   loadFdsaTab,
   loadSimulatorTab,
+  loadHackathonTab,
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
@@ -96,6 +97,7 @@ const LazySettingsTab = lazy(() => loadSettingsTab().then((m) => ({ default: m.S
 const LazyAdminTab = lazy(() => loadAdminTab().then((m) => ({ default: m.AdminTab })));
 const LazyFdsaTab = lazy(() => loadFdsaTab().then((m) => ({ default: m.FdsaTab })));
 const LazySimulatorTab = lazy(() => loadSimulatorTab().then((m) => ({ default: m.SimulatorTab })));
+const LazyHackathonTab = lazy(() => loadHackathonTab().then((m) => ({ default: m.HackathonTab })));
 const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.SignIn })));
 // The burn button (and its transaction builder) only matters to someone without access.
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
@@ -147,6 +149,11 @@ const ADMIN_TAB = { id: "admin" as Tab, label: "Admin", Icon: ShieldIcon };
 const FDSA_TAB = { id: "fdsa" as Tab, label: "FDSA" };
 /** The coin simulator (user ask 2026-12-05): its own page, linked from Utilities rather than the tab bar. */
 const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
+/**
+ * The Long Tail hackathon page (user ask 2026-12-06): Overhang's one home, at #hackathon, off the
+ * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
+ */
+const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
 /** Asyl, the wallet-link explorer: the tab bar's "Intel" opens it (user ask 2026-10-24). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
@@ -471,6 +478,7 @@ export function App() {
   const AdminTab = loaded.admin?.AdminTab ?? LazyAdminTab;
   const FdsaTab = loaded.fdsa?.FdsaTab ?? LazyFdsaTab;
   const SimulatorTab = loaded.simulator?.SimulatorTab ?? LazySimulatorTab;
+  const HackathonTab = loaded.hackathon?.HackathonTab ?? LazyHackathonTab;
   const SignIn = loaded.signin?.SignIn ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
@@ -564,7 +572,8 @@ export function App() {
   // A new tab, or signing in or out, is a new page: its load gets the full loader.
   useEffect(markNavigation, [tab, session.state]);
   const tabLabel =
-    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB].find((t) => t.id === tab)?.label ?? "";
+    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB, HACKATHON_TAB].find((t) => t.id === tab)
+      ?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
       ? `Loading ${tabLabel || "TrenchScanner"}`
@@ -580,9 +589,9 @@ export function App() {
   // One <h1> per view, for screen readers and outlines; the design shows the brand and the tab bar
   // instead. The sign-in page and the Utilities tab have their own visible one.
   const heading =
-    session.state === "signed-out" || (signedIn && tab === "utilities")
+    (session.state === "signed-out" && tab !== "hackathon") || (signedIn && tab === "utilities")
       ? null
-      : guest || signedIn
+      : guest || signedIn || session.state === "signed-out"
         ? `TrenchScanner: ${tabLabel}`
         : "TrenchScanner";
 
@@ -718,7 +727,21 @@ export function App() {
             The server didn&apos;t answer ({session.message}). It may be restarting; try again in a moment.
           </ThisIsFine>
         )}
-        {session.state === "signed-out" && (
+        {/* The hackathon page needs no session: a signed-out visitor's link opens it, not the sign-in page. */}
+        {session.state === "signed-out" && tab === "hackathon" && (
+          <div className="tab-view hack-signed-out">
+            <SectionBoundary label="This page" resetKey={tab}>
+              <Suspense fallback={<Boot />}>
+                <HackathonTab walletWindow={false} />
+              </Suspense>
+              <p className="muted small hack-more">
+                Overhang is part of TrenchScanner, which scans new Solana coins and alerts on the ones its
+                models rate. <a href="#">See the rest of it</a>.
+              </p>
+            </SectionBoundary>
+          </div>
+        )}
+        {session.state === "signed-out" && tab !== "hackathon" && (
           <Suspense fallback={<Boot />}>
             <SignIn
               onGuest={enterGuest}
@@ -745,6 +768,10 @@ export function App() {
               ) : tab === "lighthouse" ? (
                 <Suspense fallback={<Boot />}>
                   <LighthouseTab guest />
+                </Suspense>
+              ) : tab === "hackathon" ? (
+                <Suspense fallback={<Boot />}>
+                  <HackathonTab />
                 </Suspense>
               ) : (
                 <GuestLocked
@@ -787,6 +814,7 @@ export function App() {
                   {tab === "admin" && <AdminTab goTo={goTo} />}
                   {tab === "fdsa" && <FdsaTab />}
                   {tab === "simulator" && <SimulatorTab />}
+                  {tab === "hackathon" && <HackathonTab />}
                 </Suspense>
               </SectionBoundary>
             </div>
