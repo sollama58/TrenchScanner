@@ -148,6 +148,9 @@ const envSchema = z.object({
   COINGECKO_ANALYST_HARVEST_CHART_RESERVE: z.coerce.number().int().nonnegative().default(6_000),
   // Its calls a minute, beside the chart's: the plan allows 500 in all.
   COINGECKO_ANALYST_HARVEST_PER_MINUTE: z.coerce.number().int().positive().default(60),
+  // Then the book's top this-many wallets get one read each of their lifetime Solana profit
+  // (CgWalletPnl, user decision 2026-12-06), after the coins that won or were alerted on. 0 = none.
+  COINGECKO_ANALYST_WALLET_PNL_TOP: z.coerce.number().int().nonnegative().default(5_000),
   // "false" stops the harvest; the stored rows stay. Without the key it is off whatever this says.
   COINGECKO_ANALYST_HARVEST: z
     .enum(["true", "false"])

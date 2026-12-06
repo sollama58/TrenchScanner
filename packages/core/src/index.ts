@@ -31,6 +31,7 @@ export * from "./datasources/coingeckoAnalyst.js";
 export * from "./datasources/coingeckoSeconds.js";
 export * from "./datasources/coingeckoOverhang.js";
 export * from "./datasources/coingeckoTopTraders.js";
+export * from "./datasources/coingeckoWalletPnl.js";
 export * from "./datasources/jupiter.js";
 export * from "./datasources/quotePrice.js";
 export * from "./datasources/rateGate.js";

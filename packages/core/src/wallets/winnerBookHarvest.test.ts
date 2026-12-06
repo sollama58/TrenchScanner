@@ -1,14 +1,18 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "../db.js";
 import type { TopTrader, TopTradersResult } from "../datasources/coingeckoTopTraders.js";
+import type { WalletPnlResult } from "../datasources/coingeckoWalletPnl.js";
 import {
   analystSpentToday,
   claimCoins,
+  claimWallets,
+  enqueueBookWallets,
   enqueueGradedCoins,
   HarvestBudget,
   HARVEST_PRIORITY,
   startWinnerBookHarvest,
   storeTopTraders,
+  storeWalletPnl,
   winnerBookProgress,
   winnerBookWallets,
 } from "./winnerBookHarvest.js";
@@ -49,6 +53,8 @@ function trader(wallet: string, buyUsd: number, sellUsd: number): TopTrader {
 }
 
 async function clean() {
+  await prisma.cgWalletPnlCoin.deleteMany({});
+  await prisma.cgWalletPnl.deleteMany({});
   await prisma.cgTopTrader.deleteMany({});
   await prisma.cgTopTraderFetch.deleteMany({});
   await prisma.candidateOutcome.deleteMany({ where: { token: { mintAddress: { startsWith: "Wbk" } } } });
@@ -232,6 +238,135 @@ describe.skipIf(!dbAvailable)("winner book harvest", () => {
     } finally {
       await prisma.apiUsage.deleteMany({ where: { process: "test-wbk" } });
     }
+  });
+
+  it("reads the book's top wallets after the won and alerted coins, before the rest", async () => {
+    await outcome(MINTS.won, 20, { won: true });
+    await outcome(MINTS.alerted, 21, { kind: "match" });
+    await outcome(MINTS.plain, 22);
+    const shark = addr("Shark");
+    const fish = addr("Fish");
+    const order: string[] = [];
+    let stop: (() => Promise<void>) | null = null;
+    const idle = new Promise<void>((resolve) => {
+      stop = startWinnerBookHarvest({
+        apiKey: "k",
+        perMinute: 6_000,
+        dailyCredits: 1_000,
+        chartReserve: 0,
+        walletPnlTop: 1,
+        now: () => NOW,
+        readSpent: async () => 0,
+        // Both traders are in all three coins' top traders; the shark doubles on two.
+        fetch: async (mint) => {
+          order.push(`coin:${mint}`);
+          return { kind: "ok", traders: [trader(shark, 100, 300), trader(fish, 100, 120)] };
+        },
+        fetchWallet: async (wallet): Promise<WalletPnlResult> => {
+          order.push(`wallet:${wallet}`);
+          return {
+            kind: "ok",
+            pnl: {
+              realizedPnlUsd: 5_000,
+              unrealizedPnlUsd: 10,
+              tokens: 321,
+              coins: [
+                {
+                  mint: MINTS.won,
+                  symbol: "W",
+                  name: null,
+                  realizedPnlUsd: 200,
+                  unrealizedPnlUsd: null,
+                  avgBuyPriceUsd: null,
+                  avgSellPriceUsd: null,
+                  buyCount: 1,
+                  sellCount: 1,
+                  buyTokens: null,
+                  sellTokens: null,
+                  buyUsd: 100,
+                  sellUsd: 300,
+                },
+              ],
+            },
+          };
+        },
+        sleep: async () => {
+          resolve();
+          await new Promise((r) => setTimeout(r, 5));
+        },
+      });
+    });
+    await idle;
+    await stop!();
+    // With two coins read the book (3 coins at least) is still empty, so the plain coin goes next;
+    // the pass after it queues the book's best wallet, the shark (it doubled on all three).
+    expect(order).toEqual([
+      `coin:${MINTS.won}`,
+      `coin:${MINTS.alerted}`,
+      `coin:${MINTS.plain}`,
+      `wallet:${shark}`,
+    ]);
+    expect(await enqueueBookWallets(1)).toBe(0);
+    expect(await claimWallets(5, new Date(NOW))).toEqual([]);
+    const row = await prisma.cgWalletPnl.findUniqueOrThrow({ where: { wallet: shark } });
+    expect(row).toMatchObject({
+      status: "ok",
+      bookRank: 1,
+      realizedPnlUsd: 5_000,
+      tokens: 321,
+      coinsStored: 1,
+    });
+    expect(await prisma.cgWalletPnlCoin.findMany({ select: { wallet: true, mint: true } })).toEqual([
+      { wallet: shark, mint: MINTS.won },
+    ]);
+    await storeWalletPnl(shark, { kind: "missing" });
+    expect(await prisma.cgWalletPnl.findUniqueOrThrow({ where: { wallet: shark } })).toMatchObject({
+      status: "missing",
+    });
+    await storeWalletPnl(shark, {
+      kind: "ok",
+      pnl: { realizedPnlUsd: 1, unrealizedPnlUsd: null, tokens: 1, coins: [] },
+    });
+    expect((await winnerBookProgress()).walletPnl).toEqual([{ status: "ok", wallets: 1 }]);
+  });
+
+  it("queues the wallets once the alerted coins are read, ahead of the other coins", async () => {
+    // Three won coins make the book; a plain coin waits behind the wallet read.
+    const won = [addr("WonA"), addr("WonB"), addr("WonC")];
+    for (const [i, m] of won.entries()) await outcome(m, 20 + i, { won: true });
+    await outcome(MINTS.plain, 30);
+    const shark = addr("Shark");
+    const order: string[] = [];
+    let stop: (() => Promise<void>) | null = null;
+    const idle = new Promise<void>((resolve) => {
+      stop = startWinnerBookHarvest({
+        apiKey: "k",
+        perMinute: 6_000,
+        dailyCredits: 1_000,
+        chartReserve: 0,
+        walletPnlTop: 10,
+        now: () => NOW,
+        readSpent: async () => 0,
+        fetch: async (mint) => {
+          order.push(`coin:${mint}`);
+          return { kind: "ok", traders: [trader(shark, 100, 300)] };
+        },
+        fetchWallet: async (wallet) => {
+          order.push(`wallet:${wallet}`);
+          return { kind: "missing" };
+        },
+        sleep: async () => {
+          resolve();
+          await new Promise((r) => setTimeout(r, 5));
+        },
+      });
+    });
+    await idle;
+    await stop!();
+    expect(order).toEqual([...won.map((m) => `coin:${m}`), `wallet:${shark}`, `coin:${MINTS.plain}`]);
+    expect(await prisma.cgWalletPnl.findUniqueOrThrow({ where: { wallet: shark } })).toMatchObject({
+      status: "missing",
+    });
   });
 });
 
