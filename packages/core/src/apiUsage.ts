@@ -240,13 +240,13 @@ export function classifyApiRequest(
   // datasources/coingeckoSeconds.ts), on the same host as the paid plan: named apart by their path,
   // so they are never read back as the paid plan's day (coingeckoBudget.ts counts "coingecko").
   // Overhang's top traders and top holders (datasources/coingeckoOverhang.ts) likewise, and the
-  // winner book's top traders by the feature they run under (its harvest, WINNER_BOOK_FEATURE).
+  // winner book's top traders and wallet profits by the feature they run under (its harvest, WINNER_BOOK_FEATURE).
   const analystKey = parsed.hostname === "pro-api.coingecko.com";
   const winnerBook = analystKey && !!feature && feature.split("/").includes(WINNER_BOOK_FEATURE);
   const provider =
     analystKey && /\/ohlcv\/second$/.test(parsed.pathname)
       ? COINGECKO_SECONDS_PROVIDER
-      : winnerBook && /\/top_traders$/.test(parsed.pathname)
+      : winnerBook && /\/(top_traders|pnl)$/.test(parsed.pathname)
         ? COINGECKO_WINNER_BOOK_PROVIDER
         : analystKey && /\/top_(traders|holders)$/.test(parsed.pathname)
           ? COINGECKO_OVERHANG_PROVIDER

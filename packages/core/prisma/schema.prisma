@@ -4706,3 +4706,50 @@ model CgTopTrader {
   @@id([mint, wallet])
   @@index([wallet])
 }
+
+/// The winner book's top wallets (winnerBookWallets' order at queue time), each read once for its
+/// lifetime Solana profit from CoinGecko's Analyst key (wallets/winnerBookHarvest.ts, user decision
+/// 2026-12-06): the queue row and the totals. Kept for good after the key expires.
+model CgWalletPnl {
+  wallet           String    @id
+  /// Its place in the book when queued: 1 = the best.
+  bookRank         Int
+  /// "queued", "claimed", "ok", "missing" or "error", as CgTopTraderFetch.
+  status           String    @default("queued")
+  attempts         Int       @default(0)
+  claimedAt        DateTime?
+  fetchedAt        DateTime?
+  queuedAt         DateTime  @default(now())
+  /// Its realized and unrealized profit on every Solana coin it traded, in USD, as CoinGecko says.
+  realizedPnlUsd   Float?
+  unrealizedPnlUsd Float?
+  /// Solana coins it traded.
+  tokens           Int?
+  /// Of those, the coins stored in CgWalletPnlCoin (the read's first page, up to 300).
+  coinsStored      Int?
+
+  @@index([status, bookRank])
+}
+
+/// One coin of a CgWalletPnl wallet's read: its profit and trading on that coin, the largest
+/// realized profit first (up to 300 a wallet).
+model CgWalletPnlCoin {
+  wallet           String
+  mint             String
+  symbol           String?
+  name             String?
+  realizedPnlUsd   Float?
+  unrealizedPnlUsd Float?
+  avgBuyPriceUsd   Float?
+  avgSellPriceUsd  Float?
+  buyCount         Int?
+  sellCount        Int?
+  buyTokens        Float?
+  sellTokens       Float?
+  buyUsd           Float?
+  sellUsd          Float?
+  fetchedAt        DateTime @default(now())
+
+  @@id([wallet, mint])
+  @@index([mint])
+}

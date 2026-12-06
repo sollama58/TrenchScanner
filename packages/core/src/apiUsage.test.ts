@@ -117,6 +117,11 @@ describe("classifyApiRequest", () => {
       credits: 1,
     });
     expect(classifyApiRequest(traders, "GET", undefined, "overhang")[0]!.provider).toBe("coingecko-overhang");
+    // And its wallets' lifetime profit.
+    const pnl = "https://pro-api.coingecko.com/api/v3/onchain/wallets/x/pnl?networks=solana";
+    expect(classifyApiRequest(pnl, "GET", undefined, "winner-book")[0]!.provider).toBe(
+      "coingecko-winner-book",
+    );
     // The free host has no second timeframe and no key of ours.
     expect(
       classifyApiRequest(

@@ -72,6 +72,7 @@ async function main() {
           perMinute: env.COINGECKO_ANALYST_HARVEST_PER_MINUTE,
           dailyCredits: env.COINGECKO_ANALYST_DAILY_CREDITS,
           chartReserve: env.COINGECKO_ANALYST_HARVEST_CHART_RESERVE,
+          walletPnlTop: env.COINGECKO_ANALYST_WALLET_PNL_TOP,
         })
       : null;
   // A partner taken out of STATS_PARTNER_TOKENS loses its webhook along with its reads.
