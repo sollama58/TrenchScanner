@@ -1265,7 +1265,7 @@ const CURVE_RECHECK_MAX_MINTS = 5_000;
 /** A reading whose price has not moved at all for this long is suspect - see correctStalePrices. */
 const STALE_FLAT_MS = 10 * 60_000;
 /** Below this a suspect isn't worth a cross-check: under the watchlist's near-band floor. */
-const STALE_CHECK_MIN_MCAP_USD = 7_000;
+const STALE_CHECK_MIN_MCAP_USD = 5_000;
 /** How often one suspect mint is asked about. */
 const STALE_RECHECK_MS = 2 * 60_000;
 /** The cross-check's price further than this factor from DexScreener's replaces it. */

@@ -1,7 +1,7 @@
 import { PRICING_CHANGE_LABEL } from "../pricingChange";
 
 /**
- * A change's dashed line on an SVG time chart ("Pricing Methods Changed", "Floor Lowered to $7k";
+ * A change's dashed line on an SVG time chart ("Pricing Methods Changed", "Floor Lowered to $5k";
  * pricingChange.ts): from the plot's top to its baseline at `x`, labelled at the top on whichever
  * side has room.
  */

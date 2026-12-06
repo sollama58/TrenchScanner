@@ -9,7 +9,7 @@ const logger = createLogger("entry-watch");
 
 /**
  * Of the curated band's floor, how close a young launch must be to be watched between cycles:
- * at 40% of $7k, a launch from $2.8k up. Was 60% ($4.2k up) until 2026-11-02: the fast path
+ * at 40% of $5k, a launch from $2k up ($2.8k up while the floor was $7k). Was 60% ($4.2k up) until 2026-11-02: the fast path
  * handed off few launches because most crossed the floor from further down between two cycle
  * reads, so the watch was widened (audit 2026-11-02, user decision).
  */

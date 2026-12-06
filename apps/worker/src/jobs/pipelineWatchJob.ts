@@ -649,7 +649,7 @@ type BothPrices = { at: number; ours: number; other: number };
 /**
  * SOL's dollar price wrong or frozen (program audit 2026-11-28, FD-6). The worker had one source
  * for it, DexScreener's wrapped-SOL price, tested only for being above zero, and it prices every
- * bonding-curve coin in dollars: the 7k to 1M band, the candles and the labels' curve scale. A
+ * bonding-curve coin in dollars: the 5k to 1M band, the candles and the labels' curve scale. A
  * constant error cancels in a 2x label, which is a ratio; a step inside a window or a price that
  * stops while SOL moves does not. `readings` are oldest first. Notify-only: nothing restarts for it.
  */

@@ -14,10 +14,18 @@ export const PRICING_CHANGE_LABEL = "Pricing Methods Changed";
 export const FLOOR_CHANGE_AT = Date.parse("2026-10-20T03:00:00Z");
 export const FLOOR_CHANGE_LABEL = "Floor Lowered to $7k";
 
+/**
+ * When the band floor came down again, from $7k to $5k (user decision 2026-12-06: market caps
+ * have come down): calls go out, and the models train, from $5k.
+ */
+export const FLOOR_5K_CHANGE_AT = Date.parse("2026-12-06T02:00:00Z");
+export const FLOOR_5K_CHANGE_LABEL = "Floor Lowered to $5k";
+
 /** Every change the time charts mark, oldest first. */
 export const CHART_CHANGES: readonly { at: number; label: string }[] = [
   { at: PRICING_CHANGE_AT, label: PRICING_CHANGE_LABEL },
   { at: FLOOR_CHANGE_AT, label: FLOOR_CHANGE_LABEL },
+  { at: FLOOR_5K_CHANGE_AT, label: FLOOR_5K_CHANGE_LABEL },
 ];
 
 /** A marked change on a chart: where it falls (a slot or a point, as the chart counts) and its label. */
