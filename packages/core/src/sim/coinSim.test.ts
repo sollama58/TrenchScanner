@@ -220,7 +220,10 @@ describe("fitCoinSim", () => {
     expect(() => applySimKnobs(model, coin.inputs, { [simBagInput("web")]: 90 })).toThrow(SimRangeError);
     // The groups' bags together can't pass the whole supply.
     const full = Object.fromEntries(
-      ["web", "newWallet", "fastBot", "regular", "thin"].map((g) => [simBagInput(g as BuyerGroup), 25]),
+      ["web", "newWallet", "fastBot", "regular", "launchSniper"].map((g) => [
+        simBagInput(g as BuyerGroup),
+        25,
+      ]),
     );
     expect(() =>
       applySimKnobs(

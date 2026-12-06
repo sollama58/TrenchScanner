@@ -131,8 +131,8 @@ export const KNOB_COPY: Record<string, { label: string; help: string }> = {
     help: "How much of the supply is held by groups of wallets that keep buying and selling the same coins within seconds of each other. A big share means a few coordinated players can push the price up, or dump it, together.",
   },
   simBag_webCreatorTied: {
-    label: "Coordinated groups tied to the creator",
-    help: "How much is held by coordinated wallet groups that include a wallet which has launched coins itself. These groups often sit close to the dev and can exit together early.",
+    label: "Coordinated groups with a coin launcher",
+    help: "How much is held by coordinated wallet groups (as above) where at least one wallet has launched a coin of its own in the last month. It is not a link to this coin's creator, and most coins have none: for wallets tied to this coin's dev, see the dev buy, bundles and creator-linked knobs.",
   },
   simBag_fastBot: {
     label: "Fast, very active traders",
@@ -146,21 +146,9 @@ export const KNOB_COPY: Record<string, { label: string; help: string }> = {
     label: "Slower everyday traders",
     help: "How much is held by wallets with ordinary habits: smaller buys, usually about 4 minutes after launch, held a little longer. The coin is read about 1.5 minutes after launch, so most of them haven't arrived yet and this share is usually small. Fast, very active traders are counted separately.",
   },
-  simBag_thin: {
-    label: "Barely-used wallets",
-    help: "How much is held by wallets that have traded only 1 to 4 coins. Too little history to say how they behave, and sometimes throwaway wallets.",
-  },
   simBag_launchSniper: {
-    label: "Launch snipers",
-    help: "How much is held by wallets that buy in the first few seconds after launch and usually sell within seconds. A big share often means selling into the first pump.",
-  },
-  simBag_quickFlipper: {
-    label: "Quick flippers",
-    help: "How much is held by wallets that usually sell within about a minute of buying. Expect selling pressure soon after they get in.",
-  },
-  simBag_singleShot: {
-    label: "One-and-done traders",
-    help: "How much is held by wallets that typically buy a coin once and sell it once, then move on. They rarely add to a position.",
+    label: "Habitual launch snipers",
+    help: "How much is held by wallets whose habit, across many coins, is to buy in the first few seconds after launch and sell within seconds. A big share often means selling into the first pump. Block 0 snipers below counts the wallets that actually bought in this coin's launch block.",
   },
   devBuySupplyPct: {
     label: "Creator's own buy at launch",
@@ -179,12 +167,12 @@ export const KNOB_COPY: Record<string, { label: string; help: string }> = {
     help: "How many wallets hold the coin at the moment of the read. More holders usually means wider interest.",
   },
   blockZeroHeldPct: {
-    label: "Held by first-block buyers",
-    help: "How much is still held by wallets that bought in the very first block after launch, before anyone could react. Usually snipers or insiders.",
+    label: "Block 0 snipers",
+    help: "How much of the supply is still held by wallets that bought in the launch block itself (block 0), before anyone could react. Usually snipers or insiders. They overlap the groups above, so this share is not part of the supply total.",
   },
   linkedCreatorPct: {
     label: "Held by wallets linked to the creator",
-    help: "How much is held by wallets with on-chain links to the creator, such as being funded by the same wallet. A large share can be the dev's supply in disguise.",
+    help: "How much the top holders hold when the creator, or the wallet that funded the creator, paid for them, or the coin or SOL reached them from such a wallet. It only catches those direct trails, so most coins read 0% even when the dev is likely behind more of the supply. The dev's own buy and bundled buys are separate knobs.",
   },
   kolTopHolderPct: {
     label: "Held by known callers (KOLs)",
@@ -238,19 +226,16 @@ export const knobLabel = (k: { knob: string; label: string }) => KNOB_COPY[k.kno
  */
 export const KNOB_SHORT: Record<string, string> = {
   simBag_web: "Wallet groups",
-  simBag_webCreatorTied: "Creator groups",
+  simBag_webCreatorTied: "Launcher groups",
   simBag_fastBot: "Active traders",
   simBag_newWallet: "New wallets",
   simBag_regular: "Everyday traders",
-  simBag_thin: "Barely-used wallets",
   simBag_launchSniper: "Snipers",
-  simBag_quickFlipper: "Flippers",
-  simBag_singleShot: "One-and-done",
   devBuySupplyPct: "Dev buy",
   bundledSupplyPct: "Bundled",
   top10HolderPct: "Top 10",
   holderCount: "Holders",
-  blockZeroHeldPct: "First block",
+  blockZeroHeldPct: "Block 0 snipers",
   linkedCreatorPct: "Creator-linked",
   kolTopHolderPct: "KOL holdings",
   kolFirstBuyers: "KOL first buyers",
@@ -405,7 +390,9 @@ export const KNOB_SECTIONS: { id: string; title: string; note: string; match: (k
     id: "bags",
     title: "Who holds the coin",
     note: "The share of the coin's total supply each kind of wallet holds when it is read, typically 1.5 minutes after launch. Much of a young coin's supply is still unsold, so these shares are small and don't add up to 100%. Moving one also changes how many wallets of that kind are in.",
-    match: (k) => k.group !== null,
+    // Block 0 snipers sit with the holders (owner ask 2026-12-06) though they are a trait, not a
+    // group: they overlap the groups, so they stay out of the supply total.
+    match: (k) => k.group !== null || k.knob === "blockZeroHeldPct",
   },
   {
     id: "launch",
@@ -417,7 +404,6 @@ export const KNOB_SECTIONS: { id: string; title: string; note: string; match: (k
         "bundledSupplyPct",
         "top10HolderPct",
         "holderCount",
-        "blockZeroHeldPct",
         "linkedCreatorPct",
         "mcapUsd",
       ].includes(k.knob),
