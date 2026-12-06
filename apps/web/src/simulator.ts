@@ -513,16 +513,16 @@ export const clock = (sec: number) =>
   `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
 
 /**
- * The chart's y range in log space: from just under the band's lowest 10th percentile to just over
- * its highest 90th, always showing 1x, the -50% stop and the 2x, and never past 0.2x or 12x.
+ * The chart's y range in log space: from just under the band's lowest 25th percentile to just over
+ * its highest 75th (only the middle half is drawn since 2026-12-06), always showing 1x, the -50% stop and the 2x, and never past 0.2x or 12x.
  */
 export function yDomain(bands: readonly (readonly SimBandPoint[])[]): { lo: number; hi: number } {
   let min = 0.45;
   let max = 2.2;
   for (const b of bands)
     for (const p of b) {
-      min = Math.min(min, p.p10);
-      max = Math.max(max, p.p90);
+      min = Math.min(min, p.p25);
+      max = Math.max(max, p.p75);
     }
   return { lo: Math.max(0.2, min * 0.9), hi: Math.min(12, max * 1.12) };
 }

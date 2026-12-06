@@ -118,7 +118,8 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData) {
     ctx.fillText(label, left + 8, y(m) - 4);
   };
 
-  // The cloud: 10-90% faint, 25-75% stronger, as the page draws it.
+  // The cloud: the look-alikes' middle half (25-75%) alone, as the page draws it (owner pick
+  // 2026-12-06: the 10-90% band read as too wide).
   const fill = (upper: keyof SimBandPoint, lower: keyof SimBandPoint, a: number, b: number) => {
     const g = ctx.createLinearGradient(0, top, 0, base);
     g.addColorStop(0, `rgba(57, 135, 229, ${a})`);
@@ -127,7 +128,6 @@ function chart(ctx: CanvasRenderingContext2D, d: SimCardData) {
     ctx.fill(new Path2D(bandPath(pts(d.band, upper), pts(d.band, lower))));
   };
   if (d.band.length > 0) {
-    fill("p90", "p10", 0.13, 0.05);
     fill("p75", "p25", 0.36, 0.18);
   }
   mark(2, UP, cap ? `2x · ${lv(2)}` : "2x");
@@ -208,8 +208,7 @@ function legend(ctx: CanvasRenderingContext2D, d: SimCardData) {
   };
   let x = PAD;
   x = legendItem(ctx, x, cy, "Median path", line(LINE, 3.5, []));
-  x = legendItem(ctx, x, cy, "Half of look-alikes", swatch(0.42));
-  x = legendItem(ctx, x, cy, "8 in 10", swatch(0.14));
+  x = legendItem(ctx, x, cy, "Middle half of look-alikes", swatch(0.42));
   if (d.untouched && d.untouched.length > 0) {
     legendItem(ctx, x, cy, "Typical coin", line(GHOST, 2, [6, 4]));
   }

@@ -82,7 +82,7 @@ async function currentModel(): Promise<Stored> {
   loading ??= loadCoinSim(latest.id)
     .then((m) => {
       if (!m) return null;
-      const base = simBaseline(m.model);
+      const base = genericBase(m.model);
       const reading = simRead(m.model, base);
       const near = lookalikes(m.model, m.library, reading, base);
       cached = { ...m, base, untouched: { reading, near } };
@@ -90,6 +90,21 @@ async function currentModel(): Promise<Stored> {
     })
     .finally(() => (loading = null));
   return loading;
+}
+
+/**
+ * The generic coin: every input at the training coins' median, except the market cap, which starts
+ * at the lowest one read (owner ask 2026-12-06: "start at a lower mcap, closer to where we first
+ * detect tokens"). The scanner reads nothing under MCAP_FILTER_MIN ($7K), so that floor is as low
+ * as the data goes.
+ */
+export function genericBase(model: CoinSimParams): SimInputs {
+  const base = simBaseline(model);
+  const range = model.ranges.mcapUsd;
+  const floor = range ? simKnobPcts(range)[0] : undefined;
+  return typeof floor === "number" && Number.isFinite(floor) && floor > 0
+    ? { ...base, mcapUsd: floor }
+    : base;
 }
 
 /** Test hook. */
