@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type CSSProperties, type PointerEv
 import { usePolling } from "../hooks";
 import { Skeleton } from "../components/Skeleton";
 import { useChartWidth } from "../components/useChartWidth";
-import { CheckIcon, LinkIcon, ShareIcon, SlidersIcon } from "../components/Icons";
+import { CheckIcon, InfoIcon, LinkIcon, ShareIcon, SlidersIcon } from "../components/Icons";
 import { ShareImageDialog } from "../components/ShareImageDialog";
 import {
   bandPath,
@@ -12,8 +12,10 @@ import {
   fmtKnob,
   knobSections,
   mult,
-  ordinal,
+  KNOB_COPY,
+  knobLabel,
   parseSimHash,
+  placeWords,
   settingsQuery,
   simHash,
   simZone,
@@ -164,7 +166,7 @@ function SimulatorView({
   const movedList = knobs
     .filter((k) => moved[k.knob] !== undefined)
     .map((k) => ({
-      label: k.label,
+      label: knobLabel(k),
       unit: k.unit,
       pct: moved[k.knob]!,
       value: valueAt(k.pcts, moved[k.knob]!),
@@ -201,13 +203,16 @@ function SimulatorView({
         <section className="sim-knobs" aria-label="Knobs">
           <div className="sim-legend-zones small">
             <span>
-              <i className="zone-mid" /> typical (40-60th)
+              <i className="zone-mid" /> typical: the middle 20% of coins
             </span>
             <span>
-              <i className="zone-near" /> uncommon
+              <i className="zone-near" /> less common
             </span>
             <span>
-              <i className="zone-edge" /> extreme (outer quarters)
+              <i className="zone-edge" /> rare: the lowest or highest quarter
+            </span>
+            <span>
+              <i className="zone-tick" /> where a typical coin sits
             </span>
           </div>
           {sections.map((sec) => (
@@ -510,7 +515,10 @@ function KnobRow({
   return (
     <div className={`sim-knob zone-${zone}${p !== undefined ? " moved" : ""}${unknown ? " unknown" : ""}`}>
       <div className="sim-knob-head">
-        <label htmlFor={id}>{k.label}</label>
+        <span className="sim-knob-name">
+          <label htmlFor={id}>{knobLabel(k)}</label>
+          {KNOB_COPY[k.knob] && <HelpTip text={KNOB_COPY[k.knob]!.help} label={knobLabel(k)} />}
+        </span>
         <span className="sim-knob-value num">{unknown ? "unknown" : fmtKnob(value, k.unit)}</span>
       </div>
       <div className="sim-range-wrap" style={style}>
@@ -525,17 +533,19 @@ function KnobRow({
           value={at}
           onChange={(e) => onChange(Number(e.target.value))}
           aria-valuetext={
-            unknown ? "unknown" : `${fmtKnob(value, k.unit)}, ${ordinal(at)} percentile, ${ZONE_WORD[zone]}`
+            unknown ? "unknown" : `${fmtKnob(value, k.unit)}, ${placeWords(at)}, ${ZONE_WORD[zone]}`
           }
         />
       </div>
       <div className="sim-knob-foot small">
         <span className={`sim-pct zone-${zone}`}>
-          {unknown ? "not set" : `${ordinal(at)} pct · ${ZONE_WORD[zone]}`}
+          {unknown
+            ? "not set: drag to set it"
+            : `${ZONE_WORD[zone][0]!.toUpperCase()}${ZONE_WORD[zone].slice(1)} · ${placeWords(at)}`}
         </span>
         <span className="faint">
           {fmtKnob(k.pcts[0] ?? null, k.unit)} to {fmtKnob(k.pcts[100] ?? null, k.unit)}
-          {k.filled < 0.9 ? ` · on ${Math.round(k.filled * 100)}% of coins` : ""}
+          {k.filled < 0.9 ? ` · read on ${Math.round(k.filled * 100)}% of coins` : ""}
         </span>
         {p !== undefined && (
           <button type="button" className="link sim-reset" onClick={onReset}>
@@ -592,5 +602,20 @@ function WhoTraded({ r, groups }: { r: SimReading; groups: { group: string; labe
         <span>bag = % of supply held at the decision</span>
       </p>
     </section>
+  );
+}
+
+/**
+ * A knob's explanation: an (i) beside its name that shows the text on hover, on keyboard focus,
+ * and on a tap (a tap focuses it), so it works on phones too.
+ */
+function HelpTip({ text, label }: { text: string; label: string }) {
+  return (
+    <span className="sim-help" tabIndex={0} role="button" aria-label={`What is "${label}"?`}>
+      <InfoIcon size={13} />
+      <span className="sim-help-tip" role="tooltip">
+        {text}
+      </span>
+    </span>
   );
 }
