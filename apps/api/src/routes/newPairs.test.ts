@@ -13,15 +13,14 @@ const TAG = `newpairs-test-${Date.now()}`;
 const MINT = "8RwatZUYnjbJrTkty9AFa9QNEsyNajUYtA5uKksgeUzK";
 
 describe.skipIf(!dbAvailable)("New Pairs routes", () => {
-  const apps: Record<"on" | "off", FastifyInstance | null> = { on: null, off: null };
+  const apps: Record<"on", FastifyInstance | null> = { on: null };
   const cookies = { admin: "", reader: "" };
   let savedSettings: Awaited<ReturnType<typeof prisma.newPairSettings.findMany>> = [];
 
   beforeAll(async () => {
     const base = loadEnv();
-    const on: Env = { ...base, ADMIN_WALLET_ADDRESSES: ADMIN_WALLET, NEWPAIRS_ENABLED: true };
+    const on: Env = { ...base, ADMIN_WALLET_ADDRESSES: ADMIN_WALLET };
     apps.on = await buildServer(on);
-    apps.off = await buildServer({ ...on, NEWPAIRS_ENABLED: false });
     const signer = createSessionSigner(on.JWT_SECRET, on.SESSION_TTL_HOURS);
     const admin = await prisma.user.create({ data: { walletAddress: `${TAG}-admin` } });
     const reader = await prisma.user.create({ data: { walletAddress: `${TAG}-reader` } });
@@ -38,16 +37,12 @@ describe.skipIf(!dbAvailable)("New Pairs routes", () => {
     for (const s of savedSettings) await prisma.newPairSettings.create({ data: s });
     await prisma.user.deleteMany({ where: { walletAddress: { startsWith: TAG } } });
     await apps.on?.close();
-    await apps.off?.close();
   });
 
   const as = (who: "admin" | "reader") => ({ [SESSION_COOKIE_NAME]: cookies[who] });
 
-  it("needs a signed-in user, and answers 404 while NEWPAIRS_ENABLED is off", async () => {
+  it("needs a signed-in user", async () => {
     expect((await apps.on!.inject({ method: "GET", url: "/new-pairs" })).statusCode).toBe(401);
-    expect(
-      (await apps.off!.inject({ method: "GET", url: "/new-pairs", cookies: as("reader") })).statusCode,
-    ).toBe(404);
   });
 
   it("lists for any signed-in user, free, and checks the window and the mint", async () => {
@@ -72,7 +67,7 @@ describe.skipIf(!dbAvailable)("New Pairs routes", () => {
     ).toBe(403);
     const preview = await apps.on!.inject({ method: "GET", url: "/admin/new-pairs", cookies: as("admin") });
     expect(preview.statusCode).toBe(200);
-    expect(preview.json()).toMatchObject({ enabled: true, detectors: expect.any(Array) });
+    expect(preview.json()).toMatchObject({ detectors: expect.any(Array) });
   });
 
   it("saves settings, refuses out-of-range values, and applies the blocklist at once", async () => {

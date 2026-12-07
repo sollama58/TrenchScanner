@@ -5,7 +5,7 @@ const logger = createLogger("newpairs");
 
 /**
  * New Pairs (core's newPairs/, moved from HolDEX on 2026-12-07): the Utilities list of tokens that
- * graduated in the last 14 days. Two jobs, both only with NEWPAIRS_ENABLED:
+ * graduated in the last 14 days. Two jobs, always on (user ask 2026-12-07):
  *
  *  - newpairs (every 5 minutes): discovery off the launchpads' marker accounts (free public RPC
  *    first, Helius getTransactionsForAddress when it lags), then Jupiter's market read for new,

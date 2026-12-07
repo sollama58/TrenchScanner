@@ -16,8 +16,8 @@ const windowSchema = z.enum(
 
 /**
  * The Utilities tab's New Pairs (core newPairs/, moved from HolDEX on 2026-12-07): open to
- * anyone signed in, no Burn Credits (user decision "Signed-in users, free"). 404 while
- * NEWPAIRS_ENABLED is off, so the page can say the feature is not on yet.
+ * anyone signed in, no Burn Credits (user decision "Signed-in users, free"). Always on
+ * (user ask 2026-12-07).
  *
  *   GET /new-pairs?window=3d|7d|14d    the listed tokens, best score first
  *   GET /new-pairs/:mint               one listed token's page
@@ -27,7 +27,6 @@ export async function registerNewPairRoutes(app: FastifyInstance, { env }: { env
   const cache = new Map<string, { at: number; body: unknown }>();
 
   app.get("/", { config: { rateLimit: LIST_RATE_LIMIT } }, async (request, reply) => {
-    if (!env.NEWPAIRS_ENABLED) return reply.code(404).send({ error: "New Pairs is not on yet" });
     const q = z.object({ window: windowSchema.optional() }).safeParse(request.query);
     if (!q.success) return reply.code(400).send({ error: "window must be 3d, 7d or 14d" });
     const windowKey = q.data.window ?? newPairs.DEFAULT_NEWPAIR_WINDOW;
@@ -42,7 +41,6 @@ export async function registerNewPairRoutes(app: FastifyInstance, { env }: { env
   });
 
   app.get("/:mint", { config: { rateLimit: TOKEN_RATE_LIMIT } }, async (request, reply) => {
-    if (!env.NEWPAIRS_ENABLED) return reply.code(404).send({ error: "New Pairs is not on yet" });
     const { mint } = request.params as { mint: string };
     if (!isMintAddress(mint)) return reply.code(400).send({ error: "not a token address" });
     const token = await newPairs.buildNewPairToken(mint);
@@ -65,7 +63,6 @@ export async function registerAdminNewPairRoutes(app: FastifyInstance, { env }: 
   const ceiling = env.NEWPAIRS_HELIUS_DAILY_CREDITS;
 
   app.get("/new-pairs", async () => ({
-    enabled: env.NEWPAIRS_ENABLED,
     ...(await newPairs.buildNewPairPreview()),
   }));
 

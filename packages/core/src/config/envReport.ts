@@ -210,14 +210,6 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
   },
   // ---- New Pairs
   {
-    key: "NEWPAIRS_ENABLED",
-    group: "New Pairs",
-    kind: "setting",
-    on: { api: "optional", scanner: "optional" },
-    same: true,
-    note: "Utilities' New Pairs. Off until set to true on both: the API serves the page, the scanner runs its jobs.",
-  },
-  {
     key: "NEWPAIRS_HELIUS_DAILY_CREDITS",
     group: "New Pairs",
     kind: "setting",
