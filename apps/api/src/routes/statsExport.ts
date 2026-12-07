@@ -48,6 +48,8 @@ export const EXPORT_DATASETS = [
   "top-models",
   "telegram-sent",
   "push-sent",
+  "fdsa-reviews",
+  "fdsa-positions",
 ] as const;
 export type ExportDataset = (typeof EXPORT_DATASETS)[number];
 
@@ -773,6 +775,116 @@ const AI_REVIEW_COLUMNS = [
   "playbookId",
 ] as const;
 
+/**
+ * FDSA's reviews (FdsaReview: every screen, decide and revise call), windowed on createdAt. The
+ * FDSA tab's own list stops at the newest 200 with no way further back, so a calibration read
+ * over a month of decides had no source (model evaluation 2026-12-07).
+ *
+ * Not the brief and not the reasoning: the brief carries launcher-written text and both are long
+ * free text; a call is joined to its coin and grade by tokenId and candidateOutcomeId. `risks`
+ * stays, as the ai-reviews export keeps it: a decide under the trade bar is stored as a pass with
+ * the bar named there.
+ */
+const FDSA_REVIEW_COLUMNS = [
+  "id",
+  "tokenId",
+  "candidateOutcomeId",
+  "curatedAlertId",
+  "positionId",
+  "createdAt",
+  "alertAt",
+  "stage",
+  "model",
+  "answeredBy",
+  "effort",
+  "promptVersion",
+  "playbookId",
+  "decision",
+  "score",
+  "probability2x",
+  "probability4x",
+  "conviction",
+  "exitPlan",
+  "risks",
+  "error",
+  "refused",
+  "inputTokens",
+  "outputTokens",
+  "cacheReadTokens",
+  "cacheWriteTokens",
+  "costUsd",
+  "latencyMs",
+  "anchorPriceUsd",
+  "anchorMcapUsd",
+] as const;
+
+/**
+ * FDSA's paper positions (FdsaPosition), open and closed, windowed on createdAt, each with its
+ * fills. /stats/ops/fdsa/positions shows the newest closed ones only. SOL amounts are numbers
+ * (the rows hold lamports as BIGINT, which JSON can't carry); `returnPct` is the closed
+ * position's proceeds over what it paid, fees on both sides, null while it is open. The mint is
+ * the coin's, and no wallet is on these rows: the desk trades on paper.
+ */
+const FDSA_POSITION_COLUMNS = [
+  "id",
+  "mode",
+  "mint",
+  "symbol",
+  "tokenId",
+  "reviewId",
+  "candidateOutcomeId",
+  "curatedAlertId",
+  "createdAt",
+  "signalAt",
+  "verdictAt",
+  "openedAt",
+  "closedAt",
+  "status",
+  "swapInSol",
+  "feesSol",
+  "proceedsSol",
+  "returnPct",
+  "soldFraction",
+  "partialsTaken",
+  "peakMultiple",
+  "lastMultiple",
+  "floorMultiple",
+  "planVersion",
+  "exitPlan",
+  "closeReason",
+  "error",
+  "fills",
+] as const;
+
+const LAMPORTS_PER_SOL = 1_000_000_000;
+const sol = (lamports: bigint) => Number(lamports) / LAMPORTS_PER_SOL;
+
+type FdsaPositionRow = Prisma.FdsaPositionGetPayload<{ include: { fills: true } }>;
+
+/** One position as its export record (see FDSA_POSITION_COLUMNS). */
+export function fdsaPositionRecord(p: FdsaPositionRow): Rec {
+  const paid = sol(p.swapInLamports) + sol(p.feesLamports);
+  const rec: Rec = {
+    ...p,
+    swapInSol: sol(p.swapInLamports),
+    feesSol: sol(p.feesLamports),
+    proceedsSol: sol(p.proceedsLamports),
+    returnPct: p.status !== "open" && paid > 0 ? (sol(p.proceedsLamports) / paid - 1) * 100 : null,
+    fills: [...p.fills]
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((f) => ({
+        at: f.createdAt,
+        side: f.side,
+        reason: f.reason,
+        planVersion: f.planVersion,
+        sol: sol(f.lamports),
+        feeSol: sol(f.feeLamports),
+        multiple: f.multiple,
+      })),
+  };
+  return Object.fromEntries(FDSA_POSITION_COLUMNS.map((c) => [c, rec[c] ?? null]));
+}
+
 /** One screen tick's fields, in the order screenPages packs them. */
 const SCREEN_TICK_COLUMNS = [
   "tSec",
@@ -1291,7 +1403,36 @@ function pagesFor(q: ExportQuery, since: Date, until: Date, pageSize?: number): 
         until,
         pageSize,
       );
+    case "fdsa-reviews":
+      return createdAtPages(
+        (where, take) =>
+          prisma.fdsaReview.findMany({
+            where,
+            orderBy: ORDER,
+            take,
+            select: {
+              ...Object.fromEntries(FDSA_REVIEW_COLUMNS.map((c) => [c, true])),
+              id: true,
+              createdAt: true,
+            },
+          }),
+        since,
+        until,
+        pageSize,
+      );
+    case "fdsa-positions":
+      return fdsaPositionPages(since, until, pageSize);
   }
+}
+
+async function* fdsaPositionPages(since: Date, until: Date, pageSize = EXPORT_PAGE_SIZE) {
+  const pages = createdAtPages(
+    (where, take) => prisma.fdsaPosition.findMany({ where, orderBy: ORDER, take, include: { fills: true } }),
+    since,
+    until,
+    pageSize,
+  );
+  for await (const page of pages) yield (page as unknown as FdsaPositionRow[]).map(fdsaPositionRecord);
 }
 
 // ---- Encoding ----
@@ -1325,6 +1466,10 @@ export function csvColumns(dataset: ExportDataset): string[] {
       return [...TELEGRAM_SENT_COLUMNS];
     case "push-sent":
       return [...PUSH_SENT_COLUMNS];
+    case "fdsa-reviews":
+      return [...FDSA_REVIEW_COLUMNS];
+    case "fdsa-positions":
+      return [...FDSA_POSITION_COLUMNS];
   }
 }
 
