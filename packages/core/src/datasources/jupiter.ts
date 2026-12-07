@@ -260,6 +260,29 @@ export class JupiterClient {
     return parseJupiterMovingLaunches(body);
   }
 
+  /**
+   * Jupiter's own rows for up to 100 mints, unparsed: New Pairs (newPairs/market.ts) maps the
+   * fields it stores itself. Unlike the scan's lookups this throws on a failed call, so the
+   * caller can tell "Jupiter is down" from "Jupiter has never heard of these". Shares the scan's
+   * gate, without priority.
+   */
+  async searchRaw(mintAddresses: string[]): Promise<unknown[]> {
+    const unique = [...new Set(mintAddresses)];
+    if (unique.length === 0) return [];
+    if (unique.length > BATCH_SIZE) throw new Error(`searchRaw: at most ${BATCH_SIZE} mints a call`);
+    const gate = {
+      acquire: () => this.gate.acquire(Infinity, false),
+      throttled: (delayMs: number) => this.gate.throttled(delayMs),
+    };
+    const body = await fetchJson<unknown>(`${this.baseUrl}/tokens/v2/search?query=${unique.join(",")}`, {
+      gate,
+      headers: this.headers,
+      timeoutMs: 15_000,
+      retries: 2,
+    });
+    return Array.isArray(body) ? body : [];
+  }
+
   /** Calls sent, 429 pauses and time spent queued since the last call, then reset. */
   takeCallStats(): RateGateStats {
     return this.gate.takeStats();

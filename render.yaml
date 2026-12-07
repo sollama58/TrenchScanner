@@ -209,6 +209,13 @@ services:
         value: "12"
       - key: HELIUS_API_KEY
         sync: false
+      # New Pairs on Utilities (user decisions 2026-12-07). Off ("false", the schema default) until
+      # the owner sets it to "true" on both the API and the worker; not synced so a merge never
+      # flips it back. The credit ceiling is the most the admin panel can allow a day.
+      - key: NEWPAIRS_ENABLED
+        sync: false
+      - key: NEWPAIRS_HELIUS_DAILY_CREDITS
+        value: "10000"
       # Optional: a CoinGecko paid-plan key for the market-data fallback (see .env.example).
       - key: COINGECKO_API_KEY
         sync: false
@@ -426,6 +433,13 @@ services:
         sync: false
       - key: HELIUS_API_KEY
         sync: false
+      # New Pairs on Utilities (user decisions 2026-12-07). Off ("false", the schema default) until
+      # the owner sets it to "true" on both the API and the worker; not synced so a merge never
+      # flips it back. The credit ceiling is the most the admin panel can allow a day.
+      - key: NEWPAIRS_ENABLED
+        sync: false
+      - key: NEWPAIRS_HELIUS_DAILY_CREDITS
+        value: "10000"
       # Optional: a CoinGecko paid-plan key for the market-data fallback (see .env.example).
       - key: COINGECKO_API_KEY
         sync: false

@@ -39,6 +39,12 @@ export const ADMIN_SECTIONS = [
   { id: "screen", label: "Safety screen", group: "Scanning", blurb: "What the screen rejected, and why." },
   { id: "filters", label: "Filters", group: "Scanning", blurb: "Every saved filter and its recent hits." },
   {
+    id: "newpairs",
+    label: "New Pairs",
+    group: "Scanning",
+    blurb: "Utilities' New Pairs: its pipeline, floors, credit budget and name blocklist.",
+  },
+  {
     id: "feedsim",
     label: "Feed simulator",
     group: "Scanning",

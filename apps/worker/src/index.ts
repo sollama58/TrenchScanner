@@ -130,6 +130,7 @@ import { runCoinSimJob } from "./jobs/coinSimJob.js";
 import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
+import { createNewPairsJobs } from "./jobs/newPairsJob.js";
 import { refreshKolAvatars } from "./jobs/kolAvatars.js";
 import { runOverhangJob } from "./jobs/overhangJob.js";
 import {
@@ -1453,6 +1454,38 @@ async function main() {
         },
       ),
     );
+  // New Pairs on Utilities (jobs/newPairsJob.ts), only with NEWPAIRS_ENABLED (user decisions
+  // 2026-12-07). Their own Helius client, so the heartbeat's credit count is their own.
+  if (env.NEWPAIRS_ENABLED && runsJob(role, "newpairs")) {
+    const newPairJobs = createNewPairsJobs(
+      {
+        helius: env.HELIUS_API_KEY ? new HeliusClient({ apiKey: env.HELIUS_API_KEY }) : null,
+        jupiter: jupiter ?? null,
+      },
+      {
+        creditCeiling: env.NEWPAIRS_HELIUS_DAILY_CREDITS,
+        detectors: env.NEWPAIRS_DETECTORS,
+        discoverySource: env.NEWPAIRS_DISCOVERY_SOURCE,
+        rpcUrls: env.NEWPAIRS_RPC_URLS,
+      },
+    );
+    schedule("newpairs", () =>
+      scheduleInterval(
+        "newpairs",
+        () => withJobLock("newpairs", () => newPairJobs.runMain(), { stopWhenLockLost: true }),
+        5,
+        { deadlineMinutes: 20, abandonOnDeadline: true },
+      ),
+    );
+    schedule("newpairs-holders", () =>
+      scheduleInterval(
+        "newpairs-holders",
+        () => withJobLock("newpairs-holders", () => newPairJobs.runHolders(), { stopWhenLockLost: true }),
+        10,
+        { deadlineMinutes: 20, abandonOnDeadline: true },
+      ),
+    );
+  }
   // Cleanup, outcome tracking and the AI judge each run under a lock shared by every worker
   // process (see withJobLock): a deploy's old and new trainer side by side ran each of them twice.
   schedule("cleanup", () =>

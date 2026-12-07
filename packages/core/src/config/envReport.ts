@@ -208,6 +208,23 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     on: { scanner: "expected" },
     note: "FDSA's own daily Claude cap, apart from AI_DAILY_BUDGET_USD.",
   },
+  // ---- New Pairs
+  {
+    key: "NEWPAIRS_ENABLED",
+    group: "New Pairs",
+    kind: "setting",
+    on: { api: "optional", scanner: "optional" },
+    same: true,
+    note: "Utilities' New Pairs. Off until set to true on both: the API serves the page, the scanner runs its jobs.",
+  },
+  {
+    key: "NEWPAIRS_HELIUS_DAILY_CREDITS",
+    group: "New Pairs",
+    kind: "setting",
+    on: { api: "expected", scanner: "expected" },
+    same: true,
+    note: "The most Helius credits New Pairs may spend a day; the admin panel can lower it.",
+  },
   // ---- Sign-in and access
   { key: "JWT_SECRET", group: "Sign-in and access", kind: "secret", on: { api: "required" } },
   { key: "SESSION_TTL_HOURS", group: "Sign-in and access", kind: "setting", on: { api: "expected" } },
