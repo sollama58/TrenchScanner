@@ -4753,3 +4753,188 @@ model CgWalletPnlCoin {
   @@id([wallet, mint])
   @@index([mint])
 }
+
+/// New Pairs (moved from HolDEX on 2026-12-07, owner's ask): every token that graduated from a
+/// launchpad's bonding curve to a real pool in the last 14 days, scored on its holders and market
+/// (src/newPairs/). Shown on the Utilities tab. One row per mint: the first graduation seen wins.
+/// Names, symbols and logo URLs are creator-written text: stored trimmed, never interpreted.
+model NewPairToken {
+  id              BigInt    @id @default(autoincrement())
+  mint            String    @unique
+  /// The detector that found it (launchpads.ts DETECTORS).
+  detector        String
+  launchpad       String?
+  quoteMint       String?
+  graduatedAt     DateTime
+  graduatedSource String
+  graduationSig   String?
+  graduationSlot  BigInt?
+  /// new → active | below_floor → active | (deleted).
+  status          String    @default("new")
+  createdAt       DateTime  @default(now())
+  // Market tier, from Jupiter's Tokens v2 batch search (DexScreener when Jupiter fails)
+  name            String?
+  symbol          String?
+  logoUri         String?
+  decimals        Int?
+  jupLaunchpad    String?
+  devWallet       String?
+  tokenProgram    String?
+  graduatedPool   String?
+  priceUsd        Float?
+  mcap            Float?
+  liquidity       Float?
+  holderCount     Int?
+  peakMcap        Float?
+  peakMcapAt      DateTime?
+  /// { stats: {"5m"|"1h"|"6h"|"24h": {...}}, audit, organicScore, circSupply, totalSupply }
+  market          Json?
+  marketAt        DateTime?
+  marketSource    String?
+  holdersAt       DateTime?
+  activeAt        DateTime?
+  nextMarketAt    DateTime?
+  recheckStep     Int       @default(0)
+  nextRecheckAt   DateTime?
+  lastPointAt     DateTime?
+  // Score (score.ts), written by the scoring pass
+  score           Float?
+  scoreParts      Json?
+  scoredAt        DateTime?
+  rugged          Boolean   @default(false)
+  holdersPending  Boolean   @default(true)
+  /// Why the safety cuts keep it off the list (safety.ts), null when listed.
+  unlistedReason  String?
+  /// Set from the admin panel: stays stored and tracked, off the list and the holder shortlist.
+  hidden          Boolean   @default(false)
+  hiddenAt        DateTime?
+  /// What the scorer saw as the token passed 1, 3, 7 and 14 days (replay.ts).
+  marks           Json      @default("{}")
+
+  points  NewPairPoint[]
+  samples NewPairHolderSample[]
+
+  @@index([graduatedAt(sort: Desc)])
+  @@index([status, graduatedAt(sort: Desc)])
+  @@index([status, score(sort: Desc)])
+  @@index([status, nextMarketAt])
+  @@index([status, nextRecheckAt])
+}
+
+/// A New Pairs token's stored series: hourly for its first 3 days, then every 3 hours.
+model NewPairPoint {
+  tokenId     BigInt
+  at          DateTime
+  priceUsd    Float?
+  mcap        Float?
+  liquidity   Float?
+  holderCount Int?
+  source      String?
+  token       NewPairToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+
+  @@id([tokenId, at])
+}
+
+/// One top-50 holder check of a shortlisted New Pairs token (pools, curves, lockers and burn
+/// wallets left out). The wallet rows are kept for each token's newest two samples only.
+model NewPairHolderSample {
+  id          BigInt               @id @default(autoincrement())
+  tokenId     BigInt
+  takenAt     DateTime
+  holderCount Int?
+  dustCount   Int?
+  accounts    Int?
+  pages       Int?
+  complete    Boolean              @default(true)
+  top1Pct     Float?
+  top10Pct    Float?
+  top50Pct    Float?
+  devPct      Float?
+  retention12 Float?
+  newIn       Int?
+  exits       Int?
+  equalBags   Boolean              @default(false)
+  credits     Int?
+  token       NewPairToken         @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  entries     NewPairHolderEntry[]
+
+  @@index([tokenId, takenAt(sort: Desc)])
+}
+
+model NewPairHolderEntry {
+  sampleId BigInt
+  rank     Int
+  wallet   String
+  /// Raw token units (a u64 can pass 2^53).
+  amount   Decimal             @db.Decimal(40, 0)
+  sample   NewPairHolderSample @relation(fields: [sampleId], references: [id], onDelete: Cascade)
+
+  @@id([sampleId, rank])
+}
+
+/// Per graduation detector: where it has read up to and its run health.
+model NewPairDetector {
+  id             String    @id
+  cursorSig      String?
+  cursorSlot     BigInt?
+  cursorTime     DateTime?
+  caughtUpAt     DateTime?
+  lastRunAt      DateTime?
+  lastOkAt       DateTime?
+  lastHeliusAt   DateTime?
+  lastSource     String?
+  lastError      String?
+  foundTotal     BigInt    @default(0)
+  unhandledTotal BigInt    @default(0)
+}
+
+/// Helius credits New Pairs spent per UTC day and source ("newpairs:discover", "newpairs:holders").
+/// Its daily cap is checked against this table.
+model NewPairCreditDay {
+  day     DateTime @db.Date
+  source  String
+  credits BigInt   @default(0)
+
+  @@id([day, source])
+}
+
+/// One small row per listed token, written when it ages out at 14 days and kept 180 days: the
+/// data the score weights are tuned on.
+model NewPairArchive {
+  mint           String   @id
+  detector       String?
+  launchpad      String?
+  name           String?
+  symbol         String?
+  graduatedAt    DateTime
+  archivedAt     DateTime @default(now())
+  marks          Json     @default("{}")
+  finalScore     Float?
+  finalHolders   Int?
+  finalMcap      Float?
+  finalLiquidity Float?
+  firstMcap      Float?
+  peakMcap       Float?
+  rugged         Boolean  @default(false)
+  hidden         Boolean  @default(false)
+  unlistedReason String?
+
+  @@index([archivedAt])
+}
+
+/// New Pairs settings the admin panel changes. One row, id "newpairs". The daily credits can only
+/// be lowered here: NEWPAIRS_HELIUS_DAILY_CREDITS is the ceiling.
+model NewPairSettings {
+  id              String   @id @default("newpairs")
+  minMcap         Float    @default(25000)
+  minLiquidity    Float    @default(5000)
+  shortlistSize   Int      @default(50)
+  dailyCredits    Int?
+  /// Names never listed (complete matches, case ignored). Read as safety.ts DEFAULT_BLOCKED_NAMES
+  /// until blockedNamesSet.
+  blockedNames    String[]
+  /// Set when blockedNames was saved; an empty list then means "none", not "the default".
+  blockedNamesSet Boolean  @default(false)
+  updatedBy       String?
+  updatedAt       DateTime @updatedAt
+}

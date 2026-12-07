@@ -28499,3 +28499,43 @@ button.wlm-remove:hover:not(:disabled) {
     display: none;
   }
 }
+
+/* Utilities › New Pairs (tabs/NewPairs.tsx). */
+.new-pairs .section-head {
+  align-items: flex-start;
+  gap: 16px;
+}
+.new-pairs-table .new-pair-row {
+  cursor: pointer;
+}
+.new-pairs-table .new-pair-row:hover,
+.new-pairs-table .new-pair-row.on {
+  background: color-mix(in srgb, var(--series-1) 8%, transparent);
+}
+.new-pair-token {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.new-pair-token img,
+.new-pair-token > :first-child {
+  border-radius: 50%;
+  flex: none;
+}
+.new-pair-more {
+  padding: 4px 0 8px;
+}
+.new-pair-more .warn {
+  color: var(--warn-ink);
+}
+.new-pair-holders {
+  columns: 2;
+  margin: 4px 0 0;
+  padding-left: 22px;
+}
+@media (max-width: 640px) {
+  .new-pair-holders {
+    columns: 1;
+  }
+}

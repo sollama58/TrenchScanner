@@ -82,6 +82,7 @@ import { registerExtensionRoutes } from "./routes/extension.js";
 import { registerModelAlertSocket } from "./routes/modelAlertSocket.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerUtilityRoutes } from "./routes/utilities.js";
+import { registerAdminNewPairRoutes, registerNewPairRoutes } from "./routes/newPairs.js";
 import { registerXPreviewRoutes } from "./routes/xPreview.js";
 import { registerWalletRoutes } from "./routes/wallets.js";
 import { registerAsylRoutes } from "./routes/asyl.js";
@@ -866,6 +867,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
     viewStamps,
     walletLive,
   });
+  // The Utilities tab's New Pairs: signed in, free (core newPairs/; user decisions 2026-12-07).
+  await app.register(registerNewPairRoutes, { prefix: "/new-pairs", env });
   // Hover previews of a coin's X link, read through FxTwitter so the browser never loads X.
   await app.register(registerXPreviewRoutes, { prefix: "/x-preview" });
   await app.register(registerSettingsRoutes, { prefix: "/settings", env });
@@ -933,6 +936,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
       await registerAdminFreeAccessRoutes(instance, { env });
       // Pro Mode: who besides the admins sees the token modal's Trade panel.
       await registerAdminProModeRoutes(instance, { env });
+      // New Pairs: its pipeline, floors, credit budget, name blocklist and per-token hide.
+      await registerAdminNewPairRoutes(instance, { env });
     },
     { prefix: "/admin" },
   );

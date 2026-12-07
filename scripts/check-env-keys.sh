@@ -73,6 +73,9 @@ REQUIRED=(
   "trenchscanner-trainer WORKER_ROLE"
   "trenchscanner-api HELIUS_API_KEY"
   "trenchscanner-worker HELIUS_API_KEY"
+  # New Pairs (core newPairs/): the worker runs its jobs, the API serves the Utilities page.
+  "trenchscanner-api NEWPAIRS_ENABLED"
+  "trenchscanner-worker NEWPAIRS_ENABLED"
   "trenchscanner-worker ANTHROPIC_API_KEY"
   "trenchscanner-trainer ANTHROPIC_API_KEY"
   "trenchscanner-api TELEGRAM_BOT_TOKEN"

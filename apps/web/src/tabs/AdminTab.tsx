@@ -20,6 +20,7 @@ import { EnvAdmin } from "./AdminEnv";
 import { AdminActionLog, DbDumps, TableBackups } from "./AdminSecurity";
 import { adminCall } from "../tradeConfirm";
 import { FeedSimAdmin } from "./AdminFeedSim";
+import { NewPairsAdmin } from "./AdminNewPairs";
 import { FiltersAdmin, Lookups, SafetyScreen, TokenSageAdmin } from "./AdminInsights";
 import {
   adminGroups,
@@ -130,6 +131,7 @@ export function AdminTab({ goTo }: { goTo: (tab: "model") => void }) {
         {section === "tokensage" && <TokenSageAdmin />}
         {section === "screen" && <SafetyScreen />}
         {section === "filters" && <FiltersAdmin />}
+        {section === "newpairs" && <NewPairsAdmin />}
         {section === "feedsim" && <FeedSimAdmin />}
         {section === "users" && <Users />}
         {section === "access" && <Access />}

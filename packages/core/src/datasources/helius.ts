@@ -1,4 +1,5 @@
 import { CURVE_READ_BYTES, decodeCurve, type CurveState } from "../curation/curveTape.js";
+import type { RawTransaction } from "../newPairs/detectors.js";
 import { fetchJson } from "./httpClient.js";
 import {
   LAUNCHLAB_LIKELY_QUOTES,
@@ -2804,6 +2805,140 @@ export class HeliusClient {
     const data = res.result.data;
     const token = res.result.paginationToken ?? null;
     return { status: "ok", txs: data, paginationToken: data.length < LAUNCH_TX_PAGE ? null : token };
+  }
+
+  /**
+   * One page of any address's transactions, oldest first, with full details: New Pairs'
+   * graduation detectors read a launchpad's migration marker account this way
+   * (newPairs/discover.ts). getTransactionsForAddress, failed ones filtered out, up to 100 a page
+   * for 10 credits, from `fromSlot` (inclusive) or `fromBlockTime` (unix seconds). Helius-only:
+   * "unsupported" elsewhere.
+   */
+  async getAddressTransactionsPage(
+    address: string,
+    opts: { fromSlot?: number; fromBlockTime?: number; paginationToken?: string } = {},
+  ): Promise<
+    | { status: "ok"; txs: RawTransaction[]; paginationToken: string | null }
+    | { status: "unsupported" }
+    | { status: "failed" }
+  > {
+    if (!this.gtfaUsable) return { status: "unsupported" };
+    const responses = await this.sendBatch<{ data?: RawTransaction[]; paginationToken?: string | null }>(
+      [
+        {
+          id: address,
+          method: "getTransactionsForAddress",
+          params: [
+            address,
+            {
+              transactionDetails: "full",
+              sortOrder: "asc",
+              limit: LAUNCH_TX_PAGE,
+              encoding: "json",
+              maxSupportedTransactionVersion: MAX_TRANSACTION_VERSION,
+              filters: {
+                status: "succeeded",
+                ...(opts.fromSlot !== undefined ? { slot: { gte: opts.fromSlot } } : {}),
+                ...(opts.fromSlot === undefined && opts.fromBlockTime !== undefined
+                  ? { blockTime: { gte: opts.fromBlockTime } }
+                  : {}),
+              },
+              ...(opts.paginationToken ? { paginationToken: opts.paginationToken } : {}),
+            },
+          ],
+        },
+      ],
+      20_000,
+    );
+    const res = responses.get(address);
+    if (res?.error?.code === RPC_METHOD_NOT_FOUND) {
+      this.gtfaUnavailable = true;
+      return { status: "unsupported" };
+    }
+    if (!res || res.error || !Array.isArray(res.result?.data)) {
+      if (res?.error) logger.warn("rpc error on address transactions page", { address, error: res.error });
+      return { status: "failed" };
+    }
+    const data = res.result.data;
+    const token = res.result.paginationToken ?? null;
+    return { status: "ok", txs: data, paginationToken: data.length < LAUNCH_TX_PAGE ? null : token };
+  }
+
+  /**
+   * Every token account of one mint, as owner and raw amount, with the mint's supply and
+   * decimals: New Pairs' top-50 holder check (newPairs/holderJob.ts). The mint account is one
+   * getMultipleAccounts (1 credit), the accounts tokenAccountsOfMints' getProgramAccountsV2 walk
+   * (1 credit a page of up to 10,000). `pages` is how many accounts pages that took, for the
+   * caller's credit count.
+   */
+  async getMintTokenAccounts(mint: string): Promise<
+    | {
+        status: "ok";
+        supply: bigint;
+        decimals: number | null;
+        accounts: { owner: string; amount: bigint }[];
+        pages: number;
+      }
+    | { status: "failed"; reason: string }
+  > {
+    const mints = await this.getMultipleAccounts<{
+      owner?: unknown;
+      data?: { parsed?: { info?: { supply?: unknown; decimals?: unknown } } };
+    }>([mint], { encoding: "jsonParsed" });
+    const account = mints.get(mint);
+    const value = account && account !== "failed" ? account.value : null;
+    const info = value?.data?.parsed?.info;
+    if (
+      typeof value?.owner !== "string" ||
+      !(TOKEN_PROGRAM_IDS as readonly string[]).includes(value.owner) ||
+      typeof info?.supply !== "string" ||
+      !/^\d+$/.test(info.supply)
+    ) {
+      return { status: "failed", reason: account === "failed" ? "mint read failed" : "not a token mint" };
+    }
+    this.gpaErrors.delete(mint);
+    const rows = (await this.tokenAccountsOfMints(new Map([[mint, value.owner]]))).get(mint);
+    if (!rows) {
+      const why = this.gpaErrors.get(mint);
+      this.gpaErrors.delete(mint);
+      return { status: "failed", reason: `token accounts unreadable${why ? ` (${why})` : ""}` };
+    }
+    const accounts: { owner: string; amount: bigint }[] = [];
+    for (const row of rows) {
+      const data = row?.account?.data;
+      const b64 = Array.isArray(data) && typeof data[0] === "string" ? data[0] : null;
+      if (!b64) continue;
+      const bytes = Buffer.from(b64, "base64");
+      if (bytes.length < 40) continue;
+      accounts.push({ owner: bs58.encode(bytes.subarray(0, 32)), amount: bytes.readBigUInt64LE(32) });
+    }
+    return {
+      status: "ok",
+      supply: BigInt(info.supply),
+      decimals: typeof info.decimals === "number" ? info.decimals : null,
+      accounts,
+      pages: Math.max(1, Math.ceil(rows.length / GPA_V2_PAGE_LIMIT)),
+    };
+  }
+
+  /**
+   * Which of these addresses exist and the program that owns each: New Pairs drops a top wallet
+   * that is a program's account (a pool, curve, locker or vesting vault). One getMultipleAccounts
+   * per 100. Null for an address with no account.
+   */
+  async getAccountOwners(addresses: string[]): Promise<Map<string, string | null> | "failed"> {
+    const out = new Map<string, string | null>();
+    if (addresses.length === 0) return out;
+    const read = await this.getMultipleAccounts<{ owner?: unknown }>(addresses, {
+      encoding: "base64",
+      dataSlice: { offset: 0, length: 0 },
+    });
+    for (const a of addresses) {
+      const r = read.get(a);
+      if (r === "failed" || r === undefined) return "failed";
+      out.set(a, typeof r.value?.owner === "string" ? r.value.owner : null);
+    }
+    return out;
   }
 
   /**
