@@ -15,7 +15,19 @@ const STATS_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
 const modelsQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(30).default(7) });
 /** How long one /stats/models answer stands - see modelsCaches. */
 const MODELS_CACHE_MS = 60_000;
-const featuresQuerySchema = z.object({ hours: z.coerce.number().int().min(1).max(48).default(6) });
+/** The row kinds a CandidateOutcome is banked as (the export's SAMPLE_KINDS). */
+const FEATURE_ROW_KINDS = ["hourly", "event", "second", "entry", "emission", "match"] as const;
+/** How far back a window may end: the rows are kept 90 days (CANDIDATE_OUTCOME_RETENTION_DAYS). */
+const MAX_FEATURES_HOURS_AGO = 90 * 24;
+const featuresQuerySchema = z.object({
+  hours: z.coerce.number().int().min(1).max(48).default(6),
+  /** Only this row kind's rows. Default: every kind, pooled, as before. */
+  kind: z.enum(FEATURE_ROW_KINDS).optional(),
+  /** The window ends this many hours ago: 168 is the same hours a week back. Default 0 (now). */
+  hoursAgo: z.coerce.number().int().min(0).max(MAX_FEATURES_HOURS_AGO).default(0),
+});
+/** Most windows the fill report keeps cached at once (hours x kind x hoursAgo is unbounded). */
+const FEATURE_FILL_CACHE_MAX = 64;
 
 /**
  * The two reads a daily check-in needs beside /stats/hit-rates, behind the same STATS_API_TOKEN:
@@ -92,9 +104,10 @@ export async function registerStatsModelRoutes(app: FastifyInstance, opts: { env
     },
   );
 
-  // One cache per window (hours is 1-48, so at most 48 of them).
+  // One cache per window asked for (hours, kind and how long ago it ends), the oldest dropped
+  // past FEATURE_FILL_CACHE_MAX so a script walking back through the weeks can't grow it forever.
   const featureFillCaches = new Map<
-    number,
+    string,
     SharedCache<Awaited<ReturnType<typeof buildFeatureFillReport>>>
   >();
   app.get(
@@ -106,16 +119,24 @@ export async function registerStatsModelRoutes(app: FastifyInstance, opts: { env
         reply.code(400).send({ error: "invalid_query", details: parsed.error.flatten() });
         return;
       }
-      const { hours } = parsed.data;
+      const { hours, kind, hoursAgo } = parsed.data;
       reply.header("cache-control", "no-store");
       // jsonb_each over every row of the window: one fill per window serves every reader for a
       // minute, so polling it can't keep the database busy with it.
-      let cache = featureFillCaches.get(hours);
+      const key = `${hours}|${kind ?? ""}|${hoursAgo}`;
+      let cache = featureFillCaches.get(key);
       if (!cache) {
         cache = new SharedCache(60_000);
-        featureFillCaches.set(hours, cache);
+        if (featureFillCaches.size >= FEATURE_FILL_CACHE_MAX) {
+          const oldest = featureFillCaches.keys().next().value;
+          if (oldest !== undefined) featureFillCaches.delete(oldest);
+        }
+        featureFillCaches.set(key, cache);
       }
-      return cache.get(() => buildFeatureFillReport(new Date(Date.now() - hours * HOUR_MS)));
+      return cache.get(() => {
+        const until = new Date(Date.now() - hoursAgo * HOUR_MS);
+        return buildFeatureFillReport(new Date(until.getTime() - hours * HOUR_MS), until, kind);
+      });
     },
   );
 }
@@ -129,7 +150,16 @@ export async function registerStatsModelRoutes(app: FastifyInstance, opts: { env
 /** Inputs that legitimately read 0 on every row of a window, so all-zero is not a dead wire. */
 const ZERO_IS_NORMAL: ReadonlySet<string> = new Set(["ctxWeekend"]);
 
-export async function buildFeatureFillReport(since: Date, until: Date = new Date()) {
+/**
+ * `kind` narrows the report to one row kind. Without it the top-level figures pool every kind, as
+ * they always have, and `kinds` splits them: a decision row ("event", "entry", "second") and an
+ * hourly background sample carry different inputs by design (a two-second-old coin has no
+ * five-minute window), so a pooled fill rate cannot say whether an input the models decide on is
+ * arriving where they decide (live audit 2026-12-04, api-gap 1; model evaluation 2026-12-07). Ask
+ * for the same window ending earlier (the route's `hoursAgo`) to see what the fill was then.
+ */
+export async function buildFeatureFillReport(since: Date, until: Date = new Date(), kind?: string) {
+  const onlyKind = kind ?? null;
   // The denominator is counted on its own: jsonb_each yields nothing for a row whose features
   // are `{}`, so counting rows through the join below left those rows out and overstated every
   // input's fill rate - which is exactly the case the "under 10%" flag exists to catch.
@@ -137,6 +167,7 @@ export async function buildFeatureFillReport(since: Date, until: Date = new Date
     SELECT co."sampleKind" AS kind, count(*) AS rows
     FROM "CandidateOutcome" co
     WHERE co."anchorAt" >= ${since} AND co."anchorAt" < ${until}
+      AND (${onlyKind}::text IS NULL OR co."sampleKind" = ${onlyKind})
     GROUP BY 1`;
   const rows = await prisma.$queryRaw<
     {
@@ -161,6 +192,7 @@ export async function buildFeatureFillReport(since: Date, until: Date = new Date
     FROM "CandidateOutcome" co
     CROSS JOIN LATERAL jsonb_each(co."features"::jsonb) e
     WHERE co."anchorAt" >= ${since} AND co."anchorAt" < ${until}
+      AND (${onlyKind}::text IS NULL OR co."sampleKind" = ${onlyKind})
     GROUP BY 1, 2`;
 
   // Pooled over sample kinds: the hourly and event rows are what the models train and decide on.
@@ -199,19 +231,41 @@ export async function buildFeatureFillReport(since: Date, until: Date = new Date
       avg: p && present > 0 ? round(p.sum / present) : null,
     };
   });
+  // Present on under 10% of the rows, or present but zero on every one of them - except an input
+  // whose 0 is the everyday value (the weekend flag reads 0 all week).
+  const isDead = (feature: string, presentPct: number | null, zeroPct: number | null) =>
+    (presentPct ?? 0) < 10 || (zeroPct !== null && zeroPct === 100 && !ZERO_IS_NORMAL.has(feature));
+  // The same fill, one row kind at a time: each input's share of that kind's rows, its zero share
+  // where it is present, and the kind's own dead list (the pooled rule, on that kind's rows).
+  const perKind = new Map<string, Map<string, { present: number; zeros: number }>>();
+  for (const r of rows) {
+    let byFeature = perKind.get(r.kind);
+    if (!byFeature) perKind.set(r.kind, (byFeature = new Map()));
+    byFeature.set(r.feature, { present: Number(r.present), zeros: Number(r.zeros) });
+  }
+  const kinds = Object.fromEntries(
+    [...rowsByKind.entries()].map(([k, kindRows]) => {
+      const byFeature = perKind.get(k);
+      const presentPct: Record<string, number | null> = {};
+      const zeroPct: Record<string, number | null> = {};
+      const dead: string[] = [];
+      for (const name of CANDIDATE_FEATURE_NAMES) {
+        const f = byFeature?.get(name);
+        const present = f?.present ?? 0;
+        presentPct[name] = pct(present, kindRows);
+        zeroPct[name] = pct(f?.zeros ?? 0, present);
+        if (isDead(name, presentPct[name]!, zeroPct[name]!)) dead.push(name);
+      }
+      return [k, { rows: kindRows, dead, presentPct, zeroPct }];
+    }),
+  );
   return {
     window: { since, until },
+    kind: onlyKind,
     rows: totalRows,
     rowsByKind: Object.fromEntries(rowsByKind),
-    // Present on under 10% of the window's rows, or present but zero on every one of them - except
-    // an input whose 0 is the everyday value (the weekend flag reads 0 all week).
-    dead: features
-      .filter(
-        (f) =>
-          (f.presentPct ?? 0) < 10 ||
-          (f.zeroPct !== null && f.zeroPct === 100 && !ZERO_IS_NORMAL.has(f.feature)),
-      )
-      .map((f) => f.feature),
+    dead: features.filter((f) => isDead(f.feature, f.presentPct, f.zeroPct)).map((f) => f.feature),
     features,
+    kinds,
   };
 }

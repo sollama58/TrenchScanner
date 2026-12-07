@@ -99,6 +99,70 @@ describe.skipIf(!dbAvailable)("buildFeatureFillReport", () => {
     expect(report.dead).not.toContain("uniqueBuyers5m");
     expect(report.dead).not.toContain("mcapUsd");
   });
+
+  // The pooled figure hid this: an input filled on every decision row and on no hourly one reads
+  // 40% pooled, which says nothing about the rows the seats decide on (live audit 2026-12-04).
+  it("splits the fill by row kind, each with its own dead list", async () => {
+    const report = await buildFeatureFillReport(at(0), at(60));
+    expect(report.kind).toBeNull();
+    expect(Object.keys(report.kinds).sort()).toEqual(["event", "hourly"]);
+    expect(report.kinds.event).toMatchObject({ rows: 2 });
+    expect(report.kinds.hourly).toMatchObject({ rows: 3 });
+    expect(report.kinds.event!.presentPct.uniqueBuyers5m).toBe(100);
+    expect(report.kinds.hourly!.presentPct.uniqueBuyers5m).toBe(0);
+    expect(report.kinds.event!.dead).not.toContain("uniqueBuyers5m");
+    expect(report.kinds.hourly!.dead).toContain("uniqueBuyers5m");
+    // Zero on every row that carries it, in both kinds.
+    expect(report.kinds.event!.zeroPct.devSoldShare).toBe(100);
+    expect(report.kinds.event!.dead).toContain("devSoldShare");
+    // One hourly row of three has no features at all and one lacks the key: it still counts.
+    expect(report.kinds.hourly!.presentPct.mcapUsd).toBeCloseTo(66.7, 1);
+  });
+
+  it("narrows to one row kind when asked", async () => {
+    const report = await buildFeatureFillReport(at(0), at(60), "event");
+    expect(report.kind).toBe("event");
+    expect(report.rows).toBe(2);
+    expect(report.rowsByKind).toEqual({ event: 2 });
+    const byName = new Map(report.features.map((f) => [f.feature, f]));
+    expect(byName.get("uniqueBuyers5m")).toMatchObject({ presentPct: 100, min: 12, max: 30, avg: 21 });
+    expect(Object.keys(report.kinds)).toEqual(["event"]);
+  });
+
+  it("reads an earlier window: the rows before the cut, none after it", async () => {
+    // The window's end is what `hoursAgo` moves: only the two event rows sit before minute 2.
+    const earlier = await buildFeatureFillReport(at(0), at(2));
+    expect(earlier.rows).toBe(2);
+    expect(earlier.rowsByKind).toEqual({ event: 2 });
+    const later = await buildFeatureFillReport(at(2), at(60));
+    expect(later.rowsByKind).toEqual({ hourly: 3 });
+  });
+});
+
+describe.skipIf(!dbAvailable)("GET /stats/features", () => {
+  it("takes a row kind and how long ago the window ends, and refuses an unknown kind", async () => {
+    const app = await buildServer({ ...loadEnv(), STATS_API_TOKEN: TOKEN });
+    try {
+      const headers = { authorization: `Bearer ${TOKEN}` };
+      const res = await app.inject({
+        method: "GET",
+        url: "/stats/features?hours=6&kind=event&hoursAgo=168",
+        headers,
+      });
+      expect(res.statusCode).toBe(200);
+      const body = res.json();
+      expect(body.kind).toBe("event");
+      const ended = Date.now() - new Date(body.window.until).getTime();
+      expect(Math.abs(ended - 168 * 3_600_000)).toBeLessThan(60_000);
+      expect(new Date(body.window.until).getTime() - new Date(body.window.since).getTime()).toBe(
+        6 * 3_600_000,
+      );
+      const bad = await app.inject({ method: "GET", url: "/stats/features?kind=nonsense", headers });
+      expect(bad.statusCode).toBe(400);
+    } finally {
+      await app.close();
+    }
+  });
 });
 
 describe.skipIf(!dbAvailable)("GET /stats/models", () => {
