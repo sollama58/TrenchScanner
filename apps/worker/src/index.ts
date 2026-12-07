@@ -1454,9 +1454,9 @@ async function main() {
         },
       ),
     );
-  // New Pairs on Utilities (jobs/newPairsJob.ts), only with NEWPAIRS_ENABLED (user decisions
+  // New Pairs on Utilities (jobs/newPairsJob.ts), always on (user decisions
   // 2026-12-07). Their own Helius client, so the heartbeat's credit count is their own.
-  if (env.NEWPAIRS_ENABLED && runsJob(role, "newpairs")) {
+  if (runsJob(role, "newpairs")) {
     const newPairJobs = createNewPairsJobs(
       {
         helius: env.HELIUS_API_KEY ? new HeliusClient({ apiKey: env.HELIUS_API_KEY }) : null,

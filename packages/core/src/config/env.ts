@@ -202,12 +202,9 @@ const envSchema = z.object({
 
   // New Pairs (ported from HolDEX, user decisions 2026-12-07 "Ship filter on HolDEX, then port"
   // and "Signed-in users, free"): tokens that graduated from Pump.fun, Meteora DBC and LaunchLab in
-  // the last 14 days, scored on holder growth, with the rug and fake-holder cuts. Off until the
-  // owner turns it on: "true" runs the worker's newpairs jobs and opens the Utilities page.
-  NEWPAIRS_ENABLED: z
-    .enum(["true", "false"])
-    .default("false")
-    .transform((v) => v === "true"),
+  // the last 14 days, scored on holder growth, with the rug and fake-holder cuts. Always on (user
+  // ask 2026-12-07, "hardcode it to turned on"); NEWPAIRS_HELIUS_DAILY_CREDITS=0 stops its Helius
+  // spend, and NEWPAIRS_DISCOVERY_SOURCE=free keeps discovery off Helius.
   // Ceiling on the Helius credits New Pairs spends a day (discovery fallback plus holder samples,
   // counted in NewPairCreditDay). The admin panel can lower it, never raise it.
   NEWPAIRS_HELIUS_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(10_000),

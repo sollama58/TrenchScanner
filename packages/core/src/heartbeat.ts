@@ -130,7 +130,7 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   // The scanner: the service SOLANA_TRACKER_API_KEY is set on, beside the other provider keys.
   "kol-wallets": "scanner",
   // New Pairs (core newPairs/): free-RPC discovery, Jupiter market reads and Helius holder samples.
-  // The scanner holds the Jupiter and Helius keys; only scheduled with NEWPAIRS_ENABLED.
+  // The scanner holds the Jupiter and Helius keys; always on.
   newpairs: "scanner",
   "newpairs-holders": "scanner",
 };

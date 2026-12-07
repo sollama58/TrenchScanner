@@ -21,15 +21,12 @@ import {
  * Utilities > New Pairs (moved from HolDEX on 2026-12-07; signed-in users, free): tokens that
  * graduated from Pump.fun, Meteora DBC or LaunchLab in the last days, ranked by holder growth and
  * market quality, with rugs, fake holder books, concentrated supply, live authorities, Jupiter's
- * suspicious flag and blocked names already taken out. Renders nothing while the API answers 404
- * (NEWPAIRS_ENABLED off).
+ * suspicious flag and blocked names already taken out.
  */
 export function NewPairs() {
   const [span, setSpan] = useState<NewPairWindow>("7d");
   const { data, error } = usePolling<NewPairList>(`/new-pairs?window=${span}`, 60_000);
   const [open, setOpen] = useState<string | null>(null);
-
-  if (error instanceof ApiError && error.status === 404) return null;
 
   return (
     <section className="panel new-pairs">

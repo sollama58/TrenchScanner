@@ -17,7 +17,6 @@ interface NewPairSettings {
 
 /** Mirrors apps/api routes/newPairs.ts GET /admin/new-pairs (core buildNewPairPreview). */
 interface NewPairPreview {
-  enabled: boolean;
   counts: Partial<
     Record<"waiting" | "belowFloor" | "active" | "hidden" | "rugged" | "unlisted" | "holdersChecked", number>
   > & {
@@ -63,12 +62,6 @@ export function NewPairsAdmin() {
       <Load q={q}>
         {(d) => (
           <>
-            {!d.enabled && (
-              <p className="error small">
-                New Pairs is off: set NEWPAIRS_ENABLED to "true" on trenchscanner-api and trenchscanner-worker
-                to start the jobs and show it on Utilities.
-              </p>
-            )}
             <div className="kpis">
               <Kpi
                 label="Listed candidates"
