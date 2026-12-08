@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CardField, NarrativeNoteReadiness, QuickLink } from "../api";
+import type { CardField, FeedAppearance, NarrativeNoteReadiness, QuickLink } from "../api";
 import {
   CARD_FIELD_GROUPS,
   HIDE_BELOW_MCAP,
@@ -17,6 +17,7 @@ import { FIB_LEVELS } from "../chartDrawings";
 import { CHART_INDICATOR_IDS, type ChartIndicatorId } from "../chartEvents";
 import { useNarrativeNoteReadiness } from "../narrativeNote";
 import { useIsAdmin } from "../session";
+import { CheckIcon, PlusIcon } from "./Icons";
 
 /** The bubble maps' names that can be shown or hidden kind by kind (user ask 2026-10-16). */
 const NAME_KINDS = [
@@ -156,11 +157,23 @@ export function HideAlertsControls() {
   );
 }
 
-/** What each card shows: its pills, stat tiles, links and extras. */
-export function CardFieldControls() {
+/** Where a card setting shows on the card, so the Customize preview can light that part up. */
+export type CardZone = "header" | "prices" | "tiles" | "extras";
+
+const ZONE_OF_GROUP: Record<string, CardZone> = {
+  Header: "header",
+  "Price boxes": "prices",
+  "Stat tiles": "tiles",
+  Extras: "extras",
+};
+
+/** The card fields with a switch of their own (off by default) besides the hidden list. */
+type OptInKey =
+  "reasons" | "sniperTop10" | "largest" | "kolBundled" | "transferred" | "devTile" | "feesBadge";
+
+/** Which card fields show, and the switch for each (several are opt-in flags of their own). */
+export function useCardFields() {
   const look = useAppearance();
-  const narrative = useNarrativeNoteReadiness();
-  const narrativeShown = look.narrativeNote ?? narrative?.ready ?? false;
   const hidden = useMemo(() => new Set(look.hidden), [look.hidden]);
   const shown = (f: CardField) =>
     !hidden.has(f) &&
@@ -171,100 +184,169 @@ export function CardFieldControls() {
     (f !== "kolBundled" || look.kolBundled) &&
     (f !== "transferred" || look.transferred) &&
     (f !== "fees" || look.feesBadge);
-  const toggleField = (f: CardField) =>
-    f === "reasons" ||
-    f === "sniperTop10" ||
-    f === "largest" ||
-    f === "kolBundled" ||
-    f === "transferred" ||
-    f === "dev" ||
-    f === "fees"
-      ? // Opt-in: switching it on also unhides it, in case an older preset hid it.
-        setAppearance({
-          [f === "dev" ? "devTile" : f === "fees" ? "feesBadge" : f]: !shown(f),
-          hidden: look.hidden.filter((x) => x !== f),
-        })
-      : setAppearance({ hidden: hidden.has(f) ? look.hidden.filter((x) => x !== f) : [...look.hidden, f] });
+  const optIn = (f: CardField): OptInKey | null =>
+    f === "reasons" || f === "sniperTop10" || f === "largest" || f === "kolBundled" || f === "transferred"
+      ? f
+      : f === "dev"
+        ? "devTile"
+        : f === "fees"
+          ? "feesBadge"
+          : null;
+  const toggle = (f: CardField) => {
+    const key = optIn(f);
+    if (key)
+      // Opt-in: switching it on also unhides it, in case an older preset hid it.
+      setAppearance({ [key]: !shown(f), hidden: look.hidden.filter((x) => x !== f) });
+    else setAppearance({ hidden: hidden.has(f) ? look.hidden.filter((x) => x !== f) : [...look.hidden, f] });
+  };
+  /** Every field of a group on at once. */
+  const showAll = (fields: readonly CardField[]) => {
+    const patch: Partial<Pick<FeedAppearance, OptInKey>> = {};
+    for (const f of fields) {
+      const key = optIn(f);
+      if (key) patch[key] = true;
+    }
+    setAppearance({ ...patch, hidden: look.hidden.filter((x) => !fields.includes(x)) });
+  };
+  return { look, shown, toggle, showAll };
+}
 
+/** One thing on the card, on (a tick) or off (a plus to add it). */
+function FieldChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
   return (
-    <>
-      <div className="field-groups">
-        {CARD_FIELD_GROUPS.map((g) => (
-          <div key={g.title} className="field-group">
-            <h4>{g.title}</h4>
-            <div className="scope-pills">
-              {g.fields.map((f) => {
-                const on = shown(f.id);
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    className={`scope-pill${on ? " on" : ""}`}
-                    aria-pressed={on}
-                    onClick={() => toggleField(f.id)}
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
+    <button type="button" className={`cz-chip${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>
+      {on ? <CheckIcon size={12} /> : <PlusIcon size={12} />}
+      {label}
+    </button>
+  );
+}
+
+/**
+ * What each card shows (Customize redesign, user ask 2026-12-08): the card's parts top to bottom,
+ * each a row of chips with how many are on, so a part maps straight onto the preview beside it.
+ * Every change calls onChange with the part it touched, for the preview to light it up.
+ */
+export function CardContentControls({ onChange }: { onChange?: (zone: CardZone) => void }) {
+  const { look, shown, toggle, showAll } = useCardFields();
+  const narrative = useNarrativeNoteReadiness();
+  const narrativeShown = look.narrativeNote ?? narrative?.ready ?? false;
+  const touch = (zone: CardZone, f: () => void) => () => {
+    f();
+    onChange?.(zone);
+  };
+  const extra = (zone: CardZone) =>
+    zone === "header"
+      ? [
+          {
+            key: "narrative",
+            label: "Narrative agrees / warns",
+            on: narrativeShown,
+            flip: () => setAppearance({ narrativeNote: !narrativeShown }),
+          },
+          {
+            key: "search",
+            label: "Search button",
+            on: look.cardSearch,
+            flip: () => setAppearance({ cardSearch: !look.cardSearch }),
+          },
+        ]
+      : zone === "tiles"
+        ? [
+            {
+              key: "volume",
+              label: "Volume 5m, 1h, 24h",
+              on: look.volume,
+              // Switching volume on also unhides it, in case an older preset hid the old tile.
+              flip: () =>
+                setAppearance({ volume: !look.volume, hidden: look.hidden.filter((x) => x !== "vol") }),
+            },
+          ]
+        : [];
+  return (
+    <div className="cz-zones">
+      {CARD_FIELD_GROUPS.map((g, i) => {
+        const zone = ZONE_OF_GROUP[g.title] ?? "extras";
+        const extras = extra(zone);
+        const total = g.fields.length + extras.length;
+        const on = g.fields.filter((f) => shown(f.id)).length + extras.filter((x) => x.on).length;
+        const allFields = g.fields.every((f) => shown(f.id));
+        return (
+          <section key={g.title} className="cz-zone" aria-labelledby={`cz-zone-${zone}`}>
+            <div className="cz-zone-head">
+              <h4 id={`cz-zone-${zone}`}>
+                <span className="cz-zone-n">{i + 1}</span>
+                {zone === "extras" ? "Footer and extras" : g.title}
+              </h4>
+              <span className="faint small">
+                {on} of {total} shown
+                {!allFields && (
+                  <>
+                    {" · "}
+                    <button
+                      type="button"
+                      className="link small"
+                      onClick={touch(zone, () => showAll(g.fields.map((f) => f.id)))}
+                    >
+                      Show all
+                    </button>
+                  </>
+                )}
+              </span>
             </div>
-          </div>
-        ))}
-      </div>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={look.cardSearch}
-          onChange={() => setAppearance({ cardSearch: !look.cardSearch })}
-        />
-        Search button on each card
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={look.volume}
-          // Switching volume on also unhides it, in case an older preset hid the old tile.
-          onChange={() =>
-            setAppearance({ volume: !look.volume, hidden: look.hidden.filter((x) => x !== "vol") })
-          }
-        />
-        Volume tiles: 5m, 1h and 24h
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={look.scoreColor}
-          onChange={() => setAppearance({ scoreColor: !look.scoreColor })}
-        />
-        Color the score: red for the lowest 10% of recent alerts, green for the top 10%
-      </label>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={narrativeShown}
-          onChange={() => setAppearance({ narrativeNote: !narrativeShown })}
-        />
-        Narrative model&rsquo;s &ldquo;agrees&rdquo; / &ldquo;warns&rdquo; on other models&rsquo; alerts
-      </label>
-      <p className="faint small check-hint">
-        {look.narrativeNote === null ? (
-          <>Automatic: {narrativeAutoHint(narrative)}</>
-        ) : (
-          <>
-            Set by you.{" "}
-            <button type="button" className="link" onClick={() => setAppearance({ narrativeNote: null })}>
-              Go back to automatic
-            </button>{" "}
-            ({narrativeAutoHint(narrative)})
-          </>
-        )}
-      </p>
+            <div className="cz-chips">
+              {g.fields.map((f) => (
+                <FieldChip
+                  key={f.id}
+                  on={shown(f.id)}
+                  label={f.label}
+                  onClick={touch(zone, () => toggle(f.id))}
+                />
+              ))}
+              {extras.map((x) => (
+                <FieldChip key={x.key} on={x.on} label={x.label} onClick={touch(zone, x.flip)} />
+              ))}
+            </div>
+            {zone === "header" && (
+              <p className="faint small cz-zone-note">
+                Narrative note:{" "}
+                {look.narrativeNote === null ? (
+                  <>automatic, {narrativeAutoHint(narrative)}</>
+                ) : (
+                  <>
+                    set by you.{" "}
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={touch("header", () => setAppearance({ narrativeNote: null }))}
+                    >
+                      Go back to automatic
+                    </button>{" "}
+                    ({narrativeAutoHint(narrative)})
+                  </>
+                )}
+              </p>
+            )}
+            {zone === "tiles" && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={look.scoreColor}
+                  onChange={touch("tiles", () => setAppearance({ scoreColor: !look.scoreColor }))}
+                />
+                Color the score: red for the lowest 10% of recent alerts, green for the top 10%
+              </label>
+            )}
+          </section>
+        );
+      })}
       {look.hidden.length > 0 && (
-        <button type="button" className="ghost small-btn" onClick={() => setAppearance({ hidden: [] })}>
-          Show everything
-        </button>
+        <div>
+          <button type="button" className="ghost small-btn" onClick={() => setAppearance({ hidden: [] })}>
+            Show everything
+          </button>
+        </div>
       )}
-    </>
+    </div>
   );
 }
 

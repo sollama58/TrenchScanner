@@ -502,6 +502,23 @@ button.sb-portfolio:hover:not(:disabled) {
   flex-wrap: wrap;
   white-space: normal;
 }
+/* One line: the label, the chip and its score side by side, the model's name cut short when the
+   card is narrow. Wrapping inside the pill stacked them in a column, and a box narrower than its
+   chip let the conviction mark draw over the name (seen in Customize's preview, 2026-12-08). The
+   rate sentence beside it moves to the next line instead. */
+.meta-row > .pill-calls {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+  white-space: nowrap;
+}
+.pill-calls .model-chip {
+  min-width: 0;
+}
+.pill-calls .model-chip .pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pill-calls-lead {
   font-size: 10.5px;
   color: var(--muted);
