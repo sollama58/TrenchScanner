@@ -25,8 +25,11 @@ import { TokenModal } from "../components/TokenModal";
 import {
   ChartIcon,
   ClockIcon,
+  CloseIcon,
   EditIcon,
+  EyeIcon,
   FlameIcon,
+  RocketIcon,
   SearchIcon,
   SlidersIcon,
   StarIcon,
@@ -43,6 +46,7 @@ import { GetAsdfCard } from "../components/GetAsdf";
 import { BuyAsdfDialog } from "../components/BuyAsdfDialog";
 import { SideWalletChecker } from "./SideWalletChecker";
 import { NewPairs } from "./NewPairs";
+import { CoinScene, NewPairsScene, SidesScene, SmallScene, WalletScene } from "../components/UtilityScenes";
 
 /** Why a lookup costs nothing (apps/api lookupGate.ts freeLookupReason), or "open" for a re-open. */
 export type FreeReason = "tracked" | "traded" | "own" | "open";
@@ -191,91 +195,121 @@ function lookupError(e: unknown): string {
  * succeeds, and a lookup can be re-opened free for an hour.
  * Behind the subscription, like every other tab: credits pay for each lookup on top of it.
  *
- * A toolbar beside the tools (user ask 2026-10-17) jumps to each one and marks the one in view:
- * a labeled rail on a wide window, icons alone on a narrower one, a strip along the top on a phone.
+ * The balance and burning for more stay on the page; every other tool is a tile that opens it in
+ * its own modal (user pick 2026-12-08, mock-up E "Bento hero", which replaced the 2026-10-17 rail
+ * of jump links): the four main tools as large animated tiles, the rest as illustrated cards.
  */
 export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
   const { data, error, reload } = usePolling<UtilitiesOverview>("/utilities", 60_000);
   const [openMint, setOpenMint] = useState<string | null>(null);
+  const [tool, setTool] = useState<ToolId | null>(null);
+
+  const cost = (utility: "token" | "wallet") => (
+    <UtilCost>{plural(data?.prices.cost[utility] ?? 1, "credit")}</UtilCost>
+  );
 
   return (
     <div className="utilities">
-      <ToolRail />
-      <div className="stack util-main">
-        <header className="util-intro">
-          <span className="eyebrow">
-            <ToolsIcon size={13} /> Utilities
-          </span>
-          <h1>Look up any coin or wallet</h1>
-          <p className="muted">
-            Each lookup costs Burn Credits, which you get by burning {SYMBOL} from this wallet. A credit is
-            only taken once the lookup works, and you can re-open it free for an hour. Coins and wallets
-            TrenchScanner already tracks are free to look up, and the form says so before you run it. The coin
-            simulator, New Pairs, the Side Wallet Checker and Wallets to watch are free. With Pro Mode you can
-            also label up to 25 wallets of your own, seen by you alone. Subscribers also get 5 free credits a
-            day, used before their balance.
-          </p>
-        </header>
+      <header className="util-intro">
+        <span className="eyebrow">
+          <ToolsIcon size={13} /> Utilities
+        </span>
+        <h1>Tools for every coin and wallet</h1>
+        <p className="muted">
+          Pick a tool to open it. Lookups cost Burn Credits, which you get by burning {SYMBOL} from this
+          wallet. A credit is only taken once the lookup works, you can re-open it free for an hour, and coins
+          and wallets TrenchScanner already tracks are free. Subscribers also get 5 free credits a day, used
+          before their balance. Every other tool is free.
+        </p>
+      </header>
 
-        <div id="util-credits" className="util-anchor">
-          <CreditsPanel walletAddress={walletAddress} data={data} error={error} onCredited={reload} />
-        </div>
+      <CreditsPanel walletAddress={walletAddress} data={data} error={error} onCredited={reload} />
 
-        <div className="util-grid">
-          <div id="util-token" className="util-anchor">
-            <LookupCard utility="token" data={data} onOpened={(mint) => (setOpenMint(mint), reload())} />
-          </div>
-          <div id="util-wallet" className="util-anchor">
-            <LookupCard utility="wallet" data={data} onOpened={(wallet) => (openWallet(wallet), reload())} />
-          </div>
-        </div>
-
-        <div id="util-simulator" className="util-anchor">
-          <SimulatorCard />
-        </div>
-
-        <div id="util-newpairs" className="util-anchor">
-          <NewPairs />
-        </div>
-
-        <div id="util-watchlist" className="util-anchor">
-          <section className="panel util-watchlist">
-            <header className="section-head">
-              <div>
-                <span className="eyebrow">
-                  <StarIcon size={13} /> Watchlist
-                </span>
-                <h2>Your watchlist</h2>
-                <p className="faint small">
-                  Up to {WATCHLIST_CAP} tokens, shown on the Live tab&apos;s market bar. Star them on any card
-                  or add them here, and put them in the order you want. Free.
-                </p>
-              </div>
-            </header>
-            <WatchlistManager />
-          </section>
-        </div>
-
-        <div id="util-sides" className="util-anchor">
-          <SideWalletChecker />
-        </div>
-
-        <div id="util-watch" className="util-anchor">
-          <WalletsToWatch />
-        </div>
-
-        <div id="util-labels" className="util-anchor">
-          <TrackedWalletsPanel upsell />
-        </div>
-
-        <div id="util-recent" className="util-anchor">
-          <RecentLookups
-            data={data}
-            onOpen={(utility, subject) => (utility === "wallet" ? openWallet(subject) : setOpenMint(subject))}
-            onPaid={reload}
-          />
-        </div>
+      <h2 className="util-group">
+        Main tools <span>Lookups, side wallets and launches</span>
+      </h2>
+      <div className="util-bento">
+        <UtilTile
+          tool="token"
+          onOpen={setTool}
+          className="util-tile-hero"
+          cost={cost("token")}
+          note="Free if TrenchScanner already tracks it"
+          prompt="Paste a contract address"
+        >
+          <CoinScene />
+        </UtilTile>
+        <UtilTile
+          tool="wallet"
+          onOpen={setTool}
+          className="util-tile-wide"
+          cost={cost("wallet")}
+          note="Free for your own wallet and ones we track"
+          prompt="Paste a wallet address"
+          side={<WalletScene />}
+        />
+        <UtilTile tool="sides" onOpen={setTool} cost={<UtilCost free>Free</UtilCost>}>
+          <SidesScene />
+        </UtilTile>
+        <UtilTile tool="newpairs" onOpen={setTool} cost={<UtilCost free>Free</UtilCost>}>
+          <NewPairsScene />
+        </UtilTile>
       </div>
+
+      <h2 className="util-group">
+        More tools <span>Free unless marked</span>
+      </h2>
+      <div className="util-cards">
+        {MORE_TOOLS.map((t) => (
+          <UtilCard
+            key={t}
+            tool={t}
+            onOpen={setTool}
+            cost={
+              t === "labels" ? (
+                <UtilCost pro>Free · Pro Mode</UtilCost>
+              ) : t === "recent" ? (
+                <UtilCost free>Free re-opens</UtilCost>
+              ) : (
+                <UtilCost free>Free</UtilCost>
+              )
+            }
+          />
+        ))}
+      </div>
+
+      {tool && (
+        <ToolModal tool={tool} onClose={() => setTool(null)}>
+          {tool === "token" && (
+            <LookupCard utility="token" data={data} onOpened={(mint) => (setOpenMint(mint), reload())} />
+          )}
+          {tool === "wallet" && (
+            <LookupCard utility="wallet" data={data} onOpened={(wallet) => (openWallet(wallet), reload())} />
+          )}
+          {tool === "sides" && <SideWalletChecker />}
+          {tool === "newpairs" && <NewPairs />}
+          {tool === "watchlist" && (
+            <section className="panel util-watchlist">
+              <p className="faint small">
+                Up to {WATCHLIST_CAP} tokens, shown on the Live tab&apos;s market bar. Star them on any card
+                or add them here, and put them in the order you want. Free.
+              </p>
+              <WatchlistManager />
+            </section>
+          )}
+          {tool === "watch" && <WalletsToWatch />}
+          {tool === "labels" && <TrackedWalletsPanel upsell />}
+          {tool === "recent" && (
+            <RecentLookups
+              data={data}
+              onOpen={(utility, subject) =>
+                utility === "wallet" ? openWallet(subject) : setOpenMint(subject)
+              }
+              onPaid={reload}
+            />
+          )}
+        </ToolModal>
+      )}
 
       {openMint && (
         <UtilityTokenModal
@@ -292,121 +326,217 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
   );
 }
 
-/**
- * The way into the coin simulator, #simulator (user ask 2026-12-05: its own page, "accessible
- * for users via the Utility page"). Free: it reads a generic coin, not a lookup.
- */
-function SimulatorCard() {
+/** Each tool behind a tile: the modal it opens. The coin simulator is a page of its own instead. */
+type ToolId = "token" | "wallet" | "sides" | "newpairs" | "watchlist" | "watch" | "labels" | "recent";
+type CardTool = "sim" | "watchlist" | "watch" | "labels" | "recent";
+
+/** The illustrated cards under the main tools, in order. */
+const MORE_TOOLS: CardTool[] = ["sim", "watchlist", "watch", "labels", "recent"];
+
+/** What each tile says: its name, icon and a line on what it does. */
+const TOOL_INFO: Record<
+  ToolId | "sim",
+  { title: string; blurb: string; Icon: (p: IconProps) => React.ReactElement }
+> = {
+  token: {
+    title: "Coin lookup",
+    blurb:
+      "Any coin in the feed's full view: its chart, holders, safety checks, flagged wallets and TokenSage's read.",
+    Icon: ChartIcon,
+  },
+  wallet: {
+    title: "Wallet lookup",
+    blurb:
+      "Any wallet's full profile: what it holds, who funded it, its risk score and how it traded the coins we track.",
+    Icon: WalletIcon,
+  },
+  sides: {
+    title: "Side Wallet Checker",
+    blurb: "Who trades alongside the KOLs: the wallets that bought the same coins within minutes of them.",
+    Icon: UsersIcon,
+  },
+  newpairs: {
+    title: "New Pairs",
+    blurb:
+      "Fresh graduations to a real pool, best first, with rugs, fake holder books and copycats left out.",
+    Icon: RocketIcon,
+  },
+  sim: {
+    title: "Coin simulator",
+    blurb:
+      "Build a coin, move its knobs and read its odds of a 2x before the stop against similar real coins.",
+    Icon: SlidersIcon,
+  },
+  watchlist: {
+    title: "Watchlist",
+    blurb: `Up to ${WATCHLIST_CAP} tokens on the Live tab's market bar, in the order you choose.`,
+    Icon: StarIcon,
+  },
+  watch: {
+    title: "Wallets to watch",
+    blurb: "How the KOLs and our winner wallets trade: how their coins did and what they made.",
+    Icon: EyeIcon,
+  },
+  labels: {
+    title: "Wallet labels",
+    blurb: "Name up to 25 wallets your way. They show like KOLs, for you alone.",
+    Icon: EditIcon,
+  },
+  recent: {
+    title: "Your lookups",
+    blurb: "Every coin and wallet you paid to look up. Each re-opens free for an hour.",
+    Icon: ClockIcon,
+  },
+};
+
+/** A tile's price: credits in ember, free in mint, Pro Mode in violet. */
+function UtilCost({ children, free, pro }: { children: React.ReactNode; free?: boolean; pro?: boolean }) {
   return (
-    <section className="panel util-sim">
-      <div className="util-sim-copy">
-        <span className="eyebrow brand-eyebrow">
-          <SlidersIcon size={13} /> Coin simulator · Free
-        </span>
-        <h2>Build a coin. See how it runs.</h2>
-        <p className="muted small">
-          Start from a typical coin and move its knobs: who holds the supply, the dev buy, bundles, holders,
-          KOLs and its story. Read its odds of a 2x before the stop, and where the 150 most similar real coins
-          went in their first 15 minutes. Share the result as an image or a link.
-        </p>
-        <a className="button primary" href="#simulator" onClick={() => window.scrollTo({ top: 0 })}>
-          Open the simulator
-        </a>
-      </div>
-      <svg className="util-sim-art" viewBox="0 0 240 120" aria-hidden>
-        <path
-          className="c1"
-          d="M8,70 C60,62 90,40 130,30 C170,20 200,14 232,8 L232,92 C200,96 170,94 130,92 C90,88 60,80 8,74 Z"
-        />
-        <path
-          className="c2"
-          d="M8,71 C60,66 90,54 130,48 C170,42 200,40 232,38 L232,70 C200,72 170,72 130,72 C90,72 60,74 8,73 Z"
-        />
-        <path className="m" d="M8,72 C60,68 90,62 130,58 C170,54 200,52 232,52" />
-        <line className="t" x1="8" x2="232" y1="34" y2="34" />
-      </svg>
-    </section>
+    <span className={`util-tag${free ? " util-tag-free" : pro ? " util-tag-pro" : ""}`}>
+      {!free && !pro && <FlameIcon size={12} />}
+      {children}
+    </span>
   );
 }
 
-/** The toolbar's stops, in page order: each the id of the block it jumps to. */
-const TOOLS: { id: string; label: string; short: string; Icon: (p: IconProps) => React.ReactElement }[] = [
-  { id: "util-credits", label: "Burn Credits", short: "Credits", Icon: FlameIcon },
-  { id: "util-token", label: "Coin lookup", short: "Coin", Icon: ChartIcon },
-  { id: "util-wallet", label: "Wallet lookup", short: "Wallet", Icon: SearchIcon },
-  { id: "util-simulator", label: "Coin simulator", short: "Simulate", Icon: SlidersIcon },
-  { id: "util-newpairs", label: "New Pairs", short: "New", Icon: ChartIcon },
-  { id: "util-watchlist", label: "Watchlist", short: "Watchlist", Icon: StarIcon },
-  { id: "util-sides", label: "Side Wallet Checker", short: "Sides", Icon: UsersIcon },
-  { id: "util-watch", label: "Wallets to watch", short: "Watch", Icon: WalletIcon },
-  { id: "util-labels", label: "Wallet labels", short: "Labels", Icon: EditIcon },
-  { id: "util-recent", label: "Your lookups", short: "Recent", Icon: ClockIcon },
-];
-
-/** The quick links to each tool, the one in view marked as it scrolls. */
-function ToolRail() {
-  const [active, setActive] = useState(TOOLS[0]!.id);
-  useEffect(() => {
-    // The last tool whose top has passed a line a third of the way down the window is the one in
-    // view; at the very bottom of the page, the last tool, however short.
-    const onScroll = () => {
-      const line = window.innerHeight / 3;
-      let current = TOOLS[0]!.id;
-      for (const t of TOOLS) {
-        const el = document.getElementById(t.id);
-        if (el && el.getBoundingClientRect().top <= line) current = t.id;
-      }
-      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      setActive(end ? TOOLS[TOOLS.length - 1]!.id : current);
-    };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, []);
-  // The top bar wraps to two rows on a narrower window: the rail sits just under it, whatever its
-  // height, and so does a tool it jumps to.
-  useEffect(() => {
-    const bar = document.querySelector<HTMLElement>(".topbar");
-    if (!bar || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const set = () =>
-      root.style.setProperty("--util-topbar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
-    set();
-    const ro = new ResizeObserver(set);
-    ro.observe(bar);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--util-topbar-h");
-    };
-  }, []);
-  const go = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setActive(id);
-  };
+/** One of the four large tiles: name, price, a line on it, its scene, and for a lookup a prompt. */
+function UtilTile({
+  tool,
+  onOpen,
+  cost,
+  note,
+  prompt,
+  side,
+  className = "",
+  children,
+}: {
+  tool: ToolId;
+  onOpen: (t: ToolId) => void;
+  cost: React.ReactNode;
+  note?: string;
+  prompt?: string;
+  side?: React.ReactNode;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  const { title, blurb, Icon } = TOOL_INFO[tool];
   return (
-    <nav className="util-rail" aria-label="Tools">
-      <ul>
-        {TOOLS.map(({ id, label, short, Icon }) => (
-          <li key={id}>
-            <button
-              type="button"
-              className={id === active ? "on" : ""}
-              aria-current={id === active ? "true" : undefined}
-              title={label}
-              onClick={() => go(id)}
-            >
-              <Icon size={16} />
-              <span className="util-rail-label">{label}</span>
-              <span className="util-rail-short">{short}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <button type="button" className={`util-tile ${className}`} onClick={() => onOpen(tool)}>
+      <span className="util-tile-body">
+        <span className="util-tile-text">
+          <span className="util-tile-head">
+            <span className="util-tile-name">
+              <Icon size={20} />
+              <strong>{title}</strong>
+            </span>
+            {cost}
+          </span>
+          <span className="util-tile-blurb">{blurb}</span>
+          {note && <span className="util-tile-note">{note}</span>}
+        </span>
+        {side}
+      </span>
+      {children && <span className="util-tile-scene">{children}</span>}
+      {prompt && (
+        <span className="util-tile-prompt num">
+          <SearchIcon size={15} />
+          {prompt}
+          <i aria-hidden="true" />
+        </span>
+      )}
+    </button>
+  );
+}
+
+/** One illustrated card: a scene on top, its name, a line on it and its price. */
+function UtilCard({
+  tool,
+  onOpen,
+  cost,
+}: {
+  tool: CardTool;
+  onOpen: (t: ToolId) => void;
+  cost: React.ReactNode;
+}) {
+  const { title, blurb, Icon } = TOOL_INFO[tool];
+  const inner = (
+    <>
+      <span className="util-card-scene">
+        <SmallScene kind={tool} />
+      </span>
+      <span className="util-card-body">
+        <span className="util-card-name">
+          <Icon size={16} />
+          <strong>{title}</strong>
+        </span>
+        <span className="util-tile-blurb">{blurb}</span>
+        {cost}
+      </span>
+    </>
+  );
+  // The simulator is its own page (#simulator, user ask 2026-12-05), so its card is a link.
+  if (tool === "sim")
+    return (
+      <a className="util-ill" href="#simulator" onClick={() => window.scrollTo({ top: 0 })}>
+        {inner}
+      </a>
+    );
+  return (
+    <button type="button" className="util-ill" onClick={() => onOpen(tool)}>
+      {inner}
+    </button>
+  );
+}
+
+/**
+ * A tool in a native modal dialog, like the site's other popups: a centered panel on desktop, a
+ * sheet from the bottom on a phone. A coin or wallet a tool opens (TokenModal, WalletModal) is a
+ * modal dialog of its own, so it stacks on top and closing it comes back to the tool.
+ */
+function ToolModal({
+  tool,
+  onClose,
+  children,
+}: {
+  tool: ToolId;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const { title, Icon } = TOOL_INFO[tool];
+  useEffect(() => {
+    const dialog = ref.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    // A lookup's address field takes the typing straight away.
+    dialog?.querySelector<HTMLInputElement>(".util-form input")?.focus();
+  }, []);
+  const lookup = tool === "token" || tool === "wallet";
+  return (
+    <dialog
+      ref={ref}
+      className={`about-modal sheet-modal util-modal${lookup ? "" : " util-modal-wide"}`}
+      aria-labelledby="util-modal-title"
+      onClose={(e) => {
+        // Only this dialog's own close: a nested dialog's close bubbles up through React.
+        if (e.target === e.currentTarget) onClose();
+      }}
+      // A click on the backdrop lands on the dialog element itself; clicks inside land on its content.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="about-body">
+        <header className="about-head">
+          <h2 id="util-modal-title" className="util-modal-title">
+            <Icon size={18} /> {title}
+          </h2>
+          <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
+            <CloseIcon size={16} />
+          </button>
+        </header>
+        {children}
+      </div>
+    </dialog>
   );
 }
 
@@ -979,7 +1109,14 @@ function RecentLookups({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lookups = data?.lookups ?? [];
-  if (!data || lookups.length === 0) return null;
+  if (!data) return <Skeleton lines={3} />;
+  if (lookups.length === 0)
+    return (
+      <p className="muted small">
+        No lookups yet. A coin or wallet you look up shows here, and re-opens free for {data.reopenMinutes}{" "}
+        minutes.
+      </p>
+    );
 
   const again = async (utility: "token" | "wallet", subject: string) => {
     setBusy(subject);
