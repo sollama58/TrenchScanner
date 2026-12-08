@@ -16,6 +16,9 @@ import {
   learnedTraderInfo,
   readPlan,
   returnText,
+  latestStack,
+  stackLayerReturn,
+  STACK_LAYER_LABEL,
   type EntryExitTab,
   type EntrySide,
   type EntryTimerReport,
@@ -26,9 +29,9 @@ import {
 /**
  * The Admin "Entry + Exit" section (user ask 2026-12-08, project thread "Build a full stack of
  * entry and exit models"): the models that decide when to buy a called coin and when to sell it,
- * apart from the seats that decide which coins to call. One tab per stage, each reading what its
- * job already reports: Entry is the entry timer's shadow record (adminEntryTimer.ts), Exit the exit
- * lab's latest run (fdsaExitLabJob.ts). Read-only: nothing here changes what the bot or FDSA runs.
+ * apart from the seats that decide which coins to call. Stack is the two together on one exam (the
+ * exit lab's stack exam, core's fdsa/stackExam.ts), then one tab per stage: Entry is the entry
+ * timer's shadow record (adminEntryTimer.ts), Exit the exit lab's runs (fdsaExitLabJob.ts). Read-only: nothing here changes what the bot or FDSA runs.
  */
 export function EntryExitAdmin() {
   const [tab, setTab] = useState<EntryExitTab>(() => entryExitTabFromHash(window.location.hash));
@@ -56,6 +59,7 @@ export function EntryExitAdmin() {
           </button>
         ))}
       </div>
+      {tab === "stack" && <StackTab />}
       {tab === "entry" && <EntryTab />}
       {tab === "exit" && <ExitTab />}
     </div>
@@ -356,5 +360,74 @@ function ExitRuns() {
         )}
       </Load>
     </Panel>
+  );
+}
+
+/**
+ * The whole stack on one exam: each layer adds one model to the baseline, on the same later coins,
+ * so each model's share of the result shows on its own.
+ */
+function StackTab() {
+  const q = usePolling<{ runs: ExitModelRun[] }>("/admin/models/exit", 5 * 60_000);
+  return (
+    <Load q={q}>
+      {(d) => {
+        const latest = latestStack(d.runs);
+        const withStack = d.runs.filter((r) => r.stack);
+        return (
+          <div className="stack">
+            <Panel
+              title="The stack on one exam"
+              note="Every layer on the same called coins, the later ones neither model was fitted on: the entry timer and the exit model are both fitted on the earlier coins of the same run. Net return a trade is after the 1% paid each way; the hit rate beside it is the goal (2x the fill within 15 minutes of the alert, before -50%), which only the entry moves. Total is over every coin, a skipped call counting nothing. Shadow: nothing here trades."
+            >
+              {latest ? (
+                <>
+                  <p className="muted small">
+                    Run {when(latest.run.trainedAt)}, {n(latest.stack.coins)} coins graded
+                    {latest.stack.entryModel ? "" : " (too few coins to fit an entry timer this run)"}
+                    {latest.stack.learnedTrader
+                      ? ", exit model with the learned trader"
+                      : ", exit model's rule alone"}
+                    .
+                  </p>
+                  <Table
+                    head={["Layer", "How it trades", "Bought", "Net return a trade", "Hit rate", "Total"]}
+                    rows={latest.stack.layers.map((l) => [
+                      <strong>{STACK_LAYER_LABEL[l.name]?.label ?? l.name}</strong>,
+                      <span className="small">{STACK_LAYER_LABEL[l.name]?.note ?? ""}</span>,
+                      <span className="num">
+                        {n(l.trades)}
+                        {l.skipped > 0 && <span className="faint"> ({n(l.skipped)} skipped)</span>}
+                      </span>,
+                      <span className="num">{returnText(l.meanReturnPct, l.returnHalfWidthPct)}</span>,
+                      <span className="num">{hitText(l)}</span>,
+                      <span className="num">{returnText(l.totalReturnPct)}</span>,
+                    ])}
+                  />
+                </>
+              ) : (
+                <p className="muted small">
+                  No stack exam yet: it lands with the next exit lab run (every 12 hours on the trainer).
+                </p>
+              )}
+            </Panel>
+
+            <Panel title="Run by run" note="Net return a trade of each layer, newest run first.">
+              <Table
+                head={["Run", "Coins", "Baseline", "+ Entry", "+ Exit", "Full stack"]}
+                rows={withStack.map((r) => [
+                  when(r.trainedAt),
+                  <span className="num">{n(r.stack?.coins)}</span>,
+                  ...(["baseline", "entry", "exit", "stack"] as const).map((name) => (
+                    <span className="num">{returnText(stackLayerReturn(r.stack, name))}</span>
+                  )),
+                ])}
+                empty="No runs with a stack exam yet."
+              />
+            </Panel>
+          </div>
+        );
+      }}
+    </Load>
   );
 }

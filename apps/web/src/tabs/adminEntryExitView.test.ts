@@ -13,6 +13,9 @@ import {
   learnedTraderInfo,
   readPlan,
   returnText,
+  latestStack,
+  stackLayerReturn,
+  STACK_LAYER_LABEL,
 } from "./adminEntryExitView";
 
 const summary = (meanReturnPct: number, extra: Record<string, number> = {}) => ({
@@ -134,10 +137,11 @@ describe("exit lab meta", () => {
 });
 
 describe("entry + exit tabs", () => {
-  it("opens the tab the hash names, Entry otherwise", () => {
+  it("opens the tab the hash names, Stack otherwise", () => {
     expect(entryExitTabFromHash("#admin/entryexit/exit")).toBe("exit");
-    expect(entryExitTabFromHash("#admin/entryexit")).toBe("entry");
-    expect(entryExitTabFromHash("#admin/entryexit/nope")).toBe("entry");
+    expect(entryExitTabFromHash("#admin/entryexit/entry")).toBe("entry");
+    expect(entryExitTabFromHash("#admin/entryexit")).toBe("stack");
+    expect(entryExitTabFromHash("#admin/entryexit/nope")).toBe("stack");
   });
 });
 
@@ -164,5 +168,47 @@ describe("saved exit model runs", () => {
     });
     expect(describeSavedPlan(run.plan)).toBe("stop 0.8x · out at 30 min");
     expect(describeSavedPlan(null)).toBeNull();
+  });
+});
+
+describe("stack exam view", () => {
+  const layer = (name: "baseline" | "entry" | "exit" | "stack", meanReturnPct: number) => ({
+    name,
+    trades: 10,
+    skipped: 0,
+    hitRate: 0.2,
+    hitLower: 0.1,
+    hitUpper: 0.3,
+    meanReturnPct,
+    returnHalfWidthPct: 2,
+    totalReturnPct: meanReturnPct * 10,
+  });
+  const run = (id: string, stack: unknown) =>
+    ({
+      id,
+      trainedAt: "2026-12-08T00:00:00Z",
+      trainTrades: 1,
+      testTrades: 1,
+      testFrom: null,
+      plansTried: 1,
+      plan: null,
+      learner: null,
+      test: { tuned: null, learned: null, ladder: null, fdsaDefault: null },
+      stack,
+    }) as never;
+
+  it("takes the newest run that has one and reads its layers", () => {
+    const stack = {
+      coins: 10,
+      entryModel: true,
+      learnedTrader: false,
+      layers: [layer("baseline", -9), layer("stack", 4)],
+    };
+    const got = latestStack([run("new", null), run("old", stack)]);
+    expect(got?.run.id).toBe("old");
+    expect(stackLayerReturn(got?.stack, "stack")).toBe(4);
+    expect(stackLayerReturn(got?.stack, "entry")).toBeNull();
+    expect(latestStack([run("x", undefined)])).toBeNull();
+    expect(STACK_LAYER_LABEL.stack.label).toBe("Full stack");
   });
 });

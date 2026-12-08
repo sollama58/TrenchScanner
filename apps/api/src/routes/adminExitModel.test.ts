@@ -17,6 +17,7 @@ const exam = {
     { name: "ladder", test: summary(-9) },
   ],
   learned: { cut: 0.7, trees: 12, rows: 900, sellShare: 0.3, test: summary(5) },
+  stack: { coins: 50, entryModel: true, learnedTrader: true, layers: [{ name: "baseline", trades: 50 }] },
 };
 
 describe("exit model runs", () => {
@@ -37,9 +38,11 @@ describe("exit model runs", () => {
     expect(v.test.learned).toEqual(summary(5));
     expect(v.test.ladder).toEqual(summary(-9));
     expect(v.test.fdsaDefault).toEqual(summary(1));
+    expect(v.stack).toEqual(exam.stack);
     const bare = exitRunView({ ...v, learnerCut: null, exam: { tuned: null, learned: null } });
     expect(bare.learner).toBeNull();
     expect(bare.test).toEqual({ tuned: null, learned: null, ladder: null, fdsaDefault: null });
+    expect(bare.stack).toBeNull();
   });
 
   describe.skipIf(!dbAvailable)("from the database", () => {

@@ -364,10 +364,18 @@ function topShareCutoff(
   return scores[k] ?? 1;
 }
 
-async function fitOn(coins: readonly EntryTimerCoin[]): Promise<EntryTimerParams> {
-  const rows = coins.flatMap(entryTimerRows);
-  const model = await trainBoostedCurator(rows, { featureNames: [...ENTRY_TIMER_FEATURE_NAMES] });
+/**
+ * A timer fitted on checkpoint rows (entryTimerRows) and its top-share cutoff. Taking rows rather
+ * than coins lets a caller fold each coin's series to rows and drop it, so a large set never holds
+ * every series at once (the stack exam, fdsa/stackExam.ts).
+ */
+export async function fitEntryTimerRows(rows: readonly BoostingRow[]): Promise<EntryTimerParams> {
+  const model = await trainBoostedCurator([...rows], { featureNames: [...ENTRY_TIMER_FEATURE_NAMES] });
   return { model, threshold: topShareCutoff(model, rows) };
+}
+
+async function fitOn(coins: readonly EntryTimerCoin[]): Promise<EntryTimerParams> {
+  return fitEntryTimerRows(coins.flatMap(entryTimerRows));
 }
 
 export interface EntryTimerFit {
