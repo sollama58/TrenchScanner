@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import type { User } from "../api";
 import { shortAddress } from "../format";
 import { useInstallApp } from "../installApp";
@@ -23,6 +31,7 @@ export function WalletMenu({
   onPortfolio,
   portfolioOpen,
   onSignOut,
+  inSidebar = false,
 }: {
   user: User;
   onSettings: (sectionId: string) => void;
@@ -31,8 +40,15 @@ export function WalletMenu({
   /** The Portfolio page is the one open. */
   portfolioOpen?: boolean;
   onSignOut: () => void;
+  /**
+   * In the sidebar: the menu is placed on the page itself, so the sidebar's scrolling column (76px
+   * wide when folded) can't cut it off (user report 2026-12-08). Above the pill when the sidebar is
+   * open, beside it when folded.
+   */
+  inSidebar?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<CSSProperties | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const pill = useRef<HTMLButtonElement>(null);
@@ -60,6 +76,31 @@ export function WalletMenu({
     };
   }, [open]);
 
+  useLayoutEffect(() => {
+    if (!open || !inSidebar) return setPlace(undefined);
+    const update = () => {
+      const r = pill.current?.getBoundingClientRect();
+      if (!r) return;
+      const folded = !!root.current?.closest(".sidebar.collapsed");
+      const menuW = 240;
+      const left = folded ? r.right + 12 : r.left - 6;
+      setPlace({
+        position: "fixed",
+        top: "auto",
+        right: "auto",
+        left: Math.max(8, Math.min(left, window.innerWidth - menuW - 8)),
+        bottom: folded ? Math.max(8, window.innerHeight - r.bottom) : window.innerHeight - r.top + 10,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [open, inSidebar]);
+
   // Up and down move between the items, as in any menu.
   const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -85,7 +126,7 @@ export function WalletMenu({
         <ChevronDownIcon size={14} />
       </button>
       {open && (
-        <div className="wallet-menu-list" role="menu" id={menuId} onKeyDown={onMenuKey}>
+        <div className="wallet-menu-list" role="menu" id={menuId} onKeyDown={onMenuKey} style={place}>
           {onPortfolio && (
             <button
               ref={first}

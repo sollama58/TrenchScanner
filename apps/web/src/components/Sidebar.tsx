@@ -6,7 +6,6 @@ import { PortfolioWidget } from "./PortfolioWidget";
 import { SETTINGS_ACCOUNT_ID, WalletMenu } from "./WalletMenu";
 import {
   BookIcon,
-  BubblesIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -25,14 +24,8 @@ export interface SidebarTab {
 }
 
 /** Our other sites, which the page footer used to carry (Ember redesign, user ask 2026-12-08). */
+/** Asyl is left out for now (user ask 2026-12-08); the sign-in page's footer still links it. */
 export const SIDEBAR_LINKS = [
-  {
-    label: "Asyl",
-    sub: "Wallet-link explorer",
-    href: "https://asyl.trenchscanner.app",
-    title: "Open Asyl, the wallet-link explorer, in a new tab",
-    Icon: BubblesIcon,
-  },
   {
     label: "HolDEX",
     sub: "Holder book",
@@ -216,6 +209,7 @@ export function Sidebar({
                 onPortfolio={onPortfolio}
                 portfolioOpen={portfolioOpen}
                 onSignOut={onSignOut}
+                inSidebar
               />
               <button
                 type="button"
