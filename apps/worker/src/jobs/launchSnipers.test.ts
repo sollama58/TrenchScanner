@@ -4,6 +4,7 @@ import {
   EMPTY_TRADE_FLOW,
   type HeliusClient,
   type LaunchBuyersResult,
+  WASH_RULE,
 } from "@trenchscanner/core";
 import {
   blockZeroUnobtainable,
@@ -275,6 +276,7 @@ describe("resolveLaunchSnipers", () => {
       launchAt: null,
       ...LAUNCH,
       // 8% of the supply sold and bought back in slot 103 by two wallets outside the first buyers.
+      washRule: WASH_RULE,
       washSold: 8000,
       washRebuyers: [
         { wallet: `${mint}-x`, tokenAccount: `${mint}-x0`, bought: 5000, slot: 103 },

@@ -69,6 +69,8 @@ describe("washed bundles", () => {
     { slot: 50 },
   );
   const move = (slot: number, moves: [string, string, number | null, number][]) => tx(moves, { slot });
+  // A small buy just past the window: the read saw the window's end, so its figures are whole.
+  const past = move(50 + WASH_WINDOW_SLOTS + 1, [["z", "z-ata", null, 1]]);
 
   it("finds the dev's bundle sold and bought back by other wallets in the same slot", () => {
     const sniper = move(51, [
@@ -88,7 +90,7 @@ describe("washed bundles", () => {
       [CURVE, "curveAta", 920, 875],
       ["y", "y-ata", null, 45],
     ]);
-    const reading = parseLaunchBuyers(MINT, [createAt, sniper, sell, x, y], 25)!;
+    const reading = parseLaunchBuyers(MINT, [createAt, sniper, sell, x, y, past], 25)!;
     expect(reading.washSold).toBe(100);
     expect(reading.washRebuyers).toEqual([
       { wallet: "x", tokenAccount: "x-ata", bought: 60, slot: 53 },
@@ -122,7 +124,7 @@ describe("washed bundles", () => {
       ["b", "b-ata", 25, 0],
       ["n", "n-ata", null, 48],
     ]);
-    const reading = parseLaunchBuyers(MINT, [createAt, early, half, swap], 25)!;
+    const reading = parseLaunchBuyers(MINT, [createAt, early, half, swap, past], 25)!;
     expect(reading.washSold).toBe(50);
     expect(reading.washRebuyers?.map((b) => b.wallet)).toEqual(["n"]);
   });
@@ -146,17 +148,17 @@ describe("washed bundles", () => {
       ["q", "q-ata", null, 50],
     ]);
     // The bundle's new wallet bought ahead of the sale in the same block: washed (user report 2026-12-08).
-    const ahead = parseLaunchBuyers(MINT, [createAt, early, before, sell, nextSlot], 25)!;
+    const ahead = parseLaunchBuyers(MINT, [createAt, early, before, sell, nextSlot, past], 25)!;
     expect(ahead.washSold).toBe(50);
     expect(ahead.washRebuyers?.map((b) => b.wallet)).toEqual(["p"]);
     // A buy back only in the next block is not.
-    expect(parseLaunchBuyers(MINT, [createAt, early, sell, nextSlot], 25)!.washSold).toBe(0);
+    expect(parseLaunchBuyers(MINT, [createAt, early, sell, nextSlot, past], 25)!.washSold).toBe(0);
     // Bought back at twice the size: not the same amount.
     const twice = move(52, [
       [CURVE, "curveAta", 850, 750],
       ["q", "q-ata", null, 100],
     ]);
-    expect(parseLaunchBuyers(MINT, [createAt, early, sell, twice], 25)!.washSold).toBe(0);
+    expect(parseLaunchBuyers(MINT, [createAt, early, sell, twice, past], 25)!.washSold).toBe(0);
     // Under 1% of the supply sold.
     const tiny = move(52, [
       [CURVE, "curveAta", 850, 855],
@@ -166,7 +168,7 @@ describe("washed bundles", () => {
       [CURVE, "curveAta", 855, 850],
       ["q", "q-ata", null, 5],
     ]);
-    expect(parseLaunchBuyers(MINT, [createAt, early, tiny, tinyBack], 25)!.washSold).toBe(0);
+    expect(parseLaunchBuyers(MINT, [createAt, early, tiny, tinyBack, past], 25)!.washSold).toBe(0);
     // Past the first ~5 seconds.
     const late = 50 + WASH_WINDOW_SLOTS + 1;
     const lateSell = move(late, [
@@ -178,6 +180,21 @@ describe("washed bundles", () => {
       ["q", "q-ata", null, 50],
     ]);
     expect(parseLaunchBuyers(MINT, [createAt, early, lateSell, lateBack], 25)!.washSold).toBe(0);
+  });
+
+  it("is unknown when the read stops inside the window, and on a reading saved under the old rule", () => {
+    const sell = move(53, [
+      [CURVE, "curveAta", 880, 980],
+      [DEV, "devAta", 100, 0],
+    ]);
+    // The page ended at slot 53: a buy-back later in that block may be unread (audit 2026-12-08).
+    const cut = parseLaunchBuyers(MINT, [createAt, sell], 25)!;
+    expect(cut.washSold).toBeUndefined();
+    expect(launchFigures(cut)).toMatchObject({ washSoldPct: null, washRebuyers: null });
+    const whole = parseLaunchBuyers(MINT, [createAt, sell, past], 25)!;
+    expect(launchFigures(whole)).toMatchObject({ washSoldPct: 0, washRebuyers: 0 });
+    const { washRule: _rule, ...saved } = whole;
+    expect(launchFigures(saved)).toMatchObject({ washSoldPct: null, washRebuyers: null });
   });
 
   it("is unknown without slots", () => {
@@ -276,8 +293,9 @@ describe("parseLaunchBuyers", () => {
       blockZeroBoughtPct: 1,
       blockOneBuyers: 0,
       blockOneBoughtPct: 0,
-      washSoldPct: 0,
-      washRebuyers: 0,
+      // The read ends at slot 103, inside the wash window: unknown, not clean.
+      washSoldPct: null,
+      washRebuyers: null,
     });
     expect(reading.blockZeroBuyers).toEqual([{ wallet: "a", tokenAccount: "a-ata", bought: 10, slot: 100 }]);
   });
@@ -390,7 +408,7 @@ describe("parseLaunchBuyers", () => {
       blockOneBoughtPct: 5,
     });
     // Snipers that all landed one block late: Block 0 is a known zero, Block 1 has them.
-    const late = parseLaunchBuyers(MINT, [createAt, at(8, "b", 20, 900)], 25)!;
+    const late = parseLaunchBuyers(MINT, [createAt, at(8, "b", 20, 900), at(9, "d", 40, 880)], 25)!;
     expect(launchFigures(late)).toMatchObject({
       blockZeroBuyers: 0,
       blockOneBuyers: 1,
@@ -403,6 +421,9 @@ describe("parseLaunchBuyers", () => {
       blockOneBuyers: null,
       blockOneBoughtPct: null,
     });
+    // A read that ends in block one may have missed some of it: unknown.
+    const cut = parseLaunchBuyers(MINT, [createAt, at(8, "b", 20, 900)], 25)!;
+    expect(launchFigures(cut)).toMatchObject({ blockOneBuyers: null, blockOneBoughtPct: null });
   });
 
   it("stops at the count asked for and skips failed transactions", () => {

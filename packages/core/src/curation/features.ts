@@ -561,11 +561,18 @@ export const BUYER_MIX_FEATURES = [
  * rather than plainly worse: on the event rows 17.1% reached 2x in 15 minutes against 14.6%
  * clean, and 56% hit the -50% stop first against 46%. From 2026-12-08 a buy back that lands ahead
  * of the sale in the same block counts too (launchBuyers.ts findWashedBundle), so rows from then
- * on can fire a little more often. It does not feed bundledSupplyPct, whose
+ * on can fire a little more often.
+ *
+ * RENAMED 2026-12-08 (audit, user pick "Washed and launch-read only"): the inputs went live under
+ * the old rule (#1387) and the rule changed 1.5 hours later (#1408), and launch reads cut off inside
+ * the wash window read as clean (0) rather than unknown. The onset guard checks fill, not meaning,
+ * so the columns take new names (…2) and start empty: rows banked before carry the old names, which
+ * nothing reads, and the guard holds the new ones out until they cover the exam's span. The card
+ * and token fields keep their names (ScoredToken.washSoldPct and friends). It does not feed bundledSupplyPct, whose
  * meaning the models learned. The onset guard (featureOnset.ts) keeps each column out of a run
  * until it covers enough of the exam's span.
  */
-export const WASHED_BUNDLE_FEATURES = ["washSoldPct", "washRebuyers", "washHeldPct"] as const;
+export const WASHED_BUNDLE_FEATURES = ["washSoldPct2", "washRebuyers2", "washHeldPct2"] as const;
 
 /**
  * Added 2026-12-08 (user ask, "add in Block 1 sniper detection"): block one off the same launch
@@ -2128,9 +2135,9 @@ export const FRIENDLY_FEATURE_LABELS: Partial<Record<CandidateFeatureName, strin
   sameSizeGroupWallets: "wallets buying the same size in one second",
   sameSizeGroupSolShare: "share of recent buy SOL from a same-size group",
   launchSameSizeWallets: "first buyers taking the same size in one slot",
-  washSoldPct: "supply sold and bought back in one slot at launch",
-  washRebuyers: "wallets that bought a washed bundle back",
-  washHeldPct: "supply held by a washed bundle's buyers",
+  washSoldPct2: "supply sold and bought back in one slot at launch",
+  washRebuyers2: "wallets that bought a washed bundle back",
+  washHeldPct2: "supply held by a washed bundle's buyers",
   blockOneHeldPct: "supply held by block-one snipers",
   blockOneBuyers: "wallets that bought in block one",
   blockOneBoughtPct: "supply bought in block one",
@@ -2285,9 +2292,9 @@ export function scoredFromFeatures(
     blockZeroHeldPct: num("blockZeroHeldPct"),
     blockZeroBuyers: num("blockZeroBuyers"),
     blockZeroBoughtPct: num("blockZeroBoughtPct"),
-    washSoldPct: num("washSoldPct"),
-    washRebuyers: num("washRebuyers"),
-    washHeldPct: num("washHeldPct"),
+    washSoldPct: num("washSoldPct2"),
+    washRebuyers: num("washRebuyers2"),
+    washHeldPct: num("washHeldPct2"),
     blockOneHeldPct: num("blockOneHeldPct"),
     blockOneBuyers: num("blockOneBuyers"),
     blockOneBoughtPct: num("blockOneBoughtPct"),
@@ -2523,9 +2530,9 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     sameSizeGroupWallets: scored.sameSizeGroupWallets ?? null,
     sameSizeGroupSolShare: scored.sameSizeGroupSolShare ?? null,
     launchSameSizeWallets: scored.launchSameSizeWallets ?? null,
-    washSoldPct: scored.washSoldPct ?? null,
-    washRebuyers: scored.washRebuyers ?? null,
-    washHeldPct: scored.washHeldPct ?? null,
+    washSoldPct2: scored.washSoldPct ?? null,
+    washRebuyers2: scored.washRebuyers ?? null,
+    washHeldPct2: scored.washHeldPct ?? null,
     blockOneHeldPct: scored.blockOneHeldPct ?? null,
     blockOneBuyers: scored.blockOneBuyers ?? null,
     blockOneBoughtPct: scored.blockOneBoughtPct ?? null,
