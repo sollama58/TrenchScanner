@@ -71,7 +71,7 @@ describe("cardFigures", () => {
 
 describe("castSize", () => {
   it("shrinks the characters as the team grows, so a big team still fits the stage", () => {
-    expect([1, 5, 6, 8, 9, 20].map(castSize)).toEqual([64, 64, 52, 52, 42, 42]);
+    expect([1, 5, 6, 8, 9, 20].map(castSize)).toEqual([112, 112, 96, 96, 76, 76]);
   });
 });
 
