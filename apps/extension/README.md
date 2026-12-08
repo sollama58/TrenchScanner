@@ -6,10 +6,11 @@ pick, with links that open it on those sites. The design is in the project's pla
 (notes/chrome-overlay-2026-10-23).
 
 **Since 0.4.0 it runs on Axiom, Terminal and GMGN** to ring your alerts in their boards (Rings,
-below; user decision 2026-10-25, reversing the 2026-10-23 one for the owner's own use). The
-store build has none of it: `npm run package` (`build.mjs --store`, below) leaves out everything
-that runs in a website's page, because `STORE.md`'s answers say the extension never does. Otherwise there is no host
-access beyond `api.trenchscanner.app`, and no `tabs`, `scripting`, `cookies` or `webRequest`.
+below; user decision 2026-10-25, reversing the 2026-10-23 one for the owner's own use). **Since
+0.10.0 there is one version** (user ask 2026-12-08): the store package carries everything the
+unpacked build does, where 0.7.3 to 0.9.12 left the in-page parts, Trade Buddy and Look up out of
+it. Otherwise there is no host access beyond `api.trenchscanner.app`, and no `tabs`, `scripting`,
+`cookies` or `webRequest`.
 
 - `src/sw.ts` is the service worker: the only part that holds the key or talks to the network,
   and only to `api.trenchscanner.app/ext/v1`. It answers the extension's own pages, and
@@ -61,15 +62,9 @@ Keys need paid access. AI verdicts appear for admin wallets only, as on the site
 npm run package -w @trenchscanner/extension   # release/trench-overlay-<version>.zip
 ```
 
-The store build (user ask 2026-10-25) has nothing that runs in a website's page: no content
-script (rings, pills, on-page alerts, the safety screen on the boards, the bubble map tab and the
-holder markers), no `web_accessible_resources` and no `map.html` for the map tab's frame, and the
-store summary as the manifest's description. The code reads `__STORE__` (true only there): the
-panel's Settings drops the ring, pill, tooltip, alert, safety, coin-page and per-model sections and
-keeps the panel's own colours, the Account note says it never runs on a website, and the worker
-answers no page. The dev build (`npm run build`) keeps all of it.
-
-The store build also leaves out `dev-key.pub`, because the store assigns its own ID. After the first
+The package is the same extension as `npm run build` (one version since 0.10.0, user ask
+2026-12-08; the `__STORE__` build without the in-page parts is gone). It only leaves out
+`dev-key.pub`, because the store assigns its own ID. After the first
 upload, add that ID to `STORE_IDS` in `apps/web/src/extensionBridge.ts` (or `VITE_EXTENSION_IDS` on
 the web service). Until then, store installs connect through the ID their link carries. The listing's text, permission
 justifications and privacy answers are in `STORE.md`, and the privacy policy is
@@ -88,8 +83,6 @@ panel's own feed (`handleContent` in `sw.ts`), so tokens outside your alerts are
 Its trade-off is the one that dropped it: code running in those sites' pages. It reads each row's
 address (Axiom's Pulse marks and Discover's pump.fun links, Terminal's Trenches marks and Trending
 copy buttons, GMGN's token links; `src/content/adapters/sites.ts`) and nothing else.
-
-The store build leaves all of this out (Release to the Chrome Web Store, above).
 
 The ring tooltip is the reader's to set (Settings → Ring tooltip, user ask 2026-10-25): each line
 on or off and in any order, kept in this browser only (`src/shared/tooltip.ts`). The default is
@@ -116,7 +109,7 @@ nothing), which sites show them, and what the card says. They read the panel's o
 the worker (`{type: "alerts"}`), every 10s while the tab is visible, and the first read only marks
 what is already there.
 
-Bubble map tab (Settings → Bubble map tab, on by default): on a coin's own page (Axiom
+Bubble map tab (Settings → Bubble map tab, on by default; the coin window since 0.10.0): on a coin's own page (Axiom
 `/meme/…`, Terminal `/trade/solana/…`, GMGN `/sol/token/…`) a "Bubble map" tab is added beside
 the site's Top Traders tab and opens the site's map in a box on the page (`src/content/mapTab.ts`).
 The map runs in a frame of the extension's own page (`map.html`, `src/map/page.ts`, a web
@@ -373,3 +366,28 @@ Measured on a synthetic busy Pulse board (90 rows, 40 price ticks every 50 ms, a
   likely bundled. Snipers that land one block after the create used to carry no tag.
 
 None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
+
+0.10.0 (user ask 2026-12-08, the extension overhaul):
+
+- **One version.** `npm run package` zips the same extension as `npm run build`, rings, coin
+  window, Trade Buddy and Look up included, without the dev key; `__STORE__` is gone. `STORE.md` and
+  the privacy policy describe it, and `storePolicy.mjs` also checks that every site the content
+  script runs on is listed in `STORE.md` and named in the policy. The store's privacy answers and
+  site access justification need re-entering on the next upload.
+- **The coin window** (Settings → On a coin's page; `src/content/mapTab.ts`, `src/map/page.ts`):
+  the bubble map tab's box is now a window that opens by itself on each coin's page on Axiom,
+  Terminal and GMGN (Settings → Open it on every coin, on by default). It moves by its title bar,
+  resizes from any edge or corner, folds to its title bar (– or a double-click), and keeps its
+  place, size and fold per site in this browser (`coinWindow`, removed on disconnect). Closing it
+  keeps it closed for that coin; the Bubble map tab or a holder marker opens it again. It has three
+  views: the site's live bubble map, the coin's card (the panel's Look up card: calls, AI verdict,
+  market cap since the alert, safety screen, dev history, flags) and its tagged top holders with
+  the launch blocks' totals. The frame may ask the worker for the coin's card (`coin`) and the
+  display choices (`windowSetup`) besides the map's reads, only while the window is on.
+- **Block 0 and Block 1 snipers tagged apart**: "B0" for a holder that bought in the launch's own
+  block, "B1" for the next block, where the API says which (`OverlayBubbleHolder.block`, from the
+  scan's new `blockOne` holder mark); "B0/1" otherwise.
+- **One holder tag per wallet per row** (user report 2026-12-08): a row naming its wallet twice
+  (an explorer or avatar link before the address, and the address) got tags on both sides of the
+  address. The tag now goes right of the shown address only (`oneChipPerSpot` in
+  `holderMarks.ts`).

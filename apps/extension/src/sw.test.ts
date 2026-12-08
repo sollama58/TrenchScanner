@@ -38,7 +38,6 @@ function area(map: Map<string, unknown>) {
   };
 }
 
-(globalThis as { __STORE__?: boolean }).__STORE__ = false;
 (globalThis as { chrome?: unknown }).chrome = {
   runtime: {
     id: EXT_ID,
@@ -105,10 +104,6 @@ async function send(listener: Listener, message: unknown, sender: chrome.runtime
   return answered;
 }
 
-function setStore(on: boolean) {
-  (globalThis as { __STORE__?: boolean }).__STORE__ = on;
-}
-
 const call = (mcapUsd: number, peakMcapUsd: number | null = null, ageMs = 60_000) => ({
   model: "m1",
   name: "Model One",
@@ -121,7 +116,6 @@ const call = (mcapUsd: number, peakMcapUsd: number | null = null, ageMs = 60_000
 });
 
 beforeEach(() => {
-  setStore(false);
   local.clear();
   notices.length = 0;
   for (const f of Object.values(api)) f.mockReset();
@@ -147,12 +141,6 @@ describe("who the service worker answers", () => {
     expect(await send(onMessage, { type: "settings" }, ringPage)).toMatchObject({ rings: expect.anything() });
   });
 
-  it("answers no ring page in the store build", async () => {
-    setStore(true);
-    local.set("key", KEY);
-    expect(await send(onMessage, { type: "settings" }, ringPage)).toBeUndefined();
-  });
-
   it("answers a page that isn't the extension's or a ring site with nothing", async () => {
     local.set("key", KEY);
     const page = { id: EXT_ID, url: "https://evil.example/", tab: { id: 9 } } as chrome.runtime.MessageSender;
@@ -167,8 +155,21 @@ describe("who the service worker answers", () => {
     expect(local.get("key")).toBe(KEY);
     const read = { type: "site", method: "GET", path: `/tokens/${A}/card`, body: null };
     expect(await send(onMessage, read, mapFrame)).toEqual({ status: 200, body: "{}" });
-    setStore(true);
-    expect(await send(onMessage, read, mapFrame)).toBeUndefined();
+  });
+
+  it("gives the coin window's frame the coin's card and its display choices, only while it is on", async () => {
+    local.set("key", KEY);
+    api.token.mockResolvedValue({ token: null });
+    api.bubble.mockResolvedValue({ map: null });
+    expect(await send(onMessage, { type: "coin", mint: A }, mapFrame)).toMatchObject({ token: null });
+    expect(await send(onMessage, { type: "windowSetup" }, mapFrame)).toMatchObject({
+      settings: expect.anything(),
+      tooltip: expect.anything(),
+    });
+    // Nothing else the panel may ask.
+    expect(await send(onMessage, { type: "buddy" }, mapFrame)).toBeUndefined();
+    local.set("tooltip", { mapTab: { enabled: false } });
+    expect(await send(onMessage, { type: "coin", mint: A }, mapFrame)).toBeNull();
   });
 
   it("cancels a map read the map gave up, at the API too (audit EX-10)", async () => {
@@ -206,19 +207,6 @@ describe("Trade Buddy", () => {
     });
     expect(await send(onMessage, { type: "buddy" }, panel)).toMatchObject({ buddy: { wallets: [A] } });
     expect(api.buddy).toHaveBeenCalledWith(KEY);
-  });
-});
-
-describe("the store build (user ask 2026-10-28)", () => {
-  it("has no Trade Buddy and no Look up: neither reads anything", async () => {
-    setStore(true);
-    local.set("key", KEY);
-    expect(await send(onMessage, { type: "buddy" }, panel)).toBeNull();
-    expect(await send(onMessage, { type: "coin", mint: A }, panel)).toBeNull();
-    expect(await send(onMessage, { type: "pendingCoin" }, panel)).toBeNull();
-    expect(api.buddy).not.toHaveBeenCalled();
-    expect(api.token).not.toHaveBeenCalled();
-    expect(api.bubble).not.toHaveBeenCalled();
   });
 });
 

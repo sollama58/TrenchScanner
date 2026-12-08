@@ -12,7 +12,6 @@ import {
 import {
   cleanTooltip,
   COLOR_KEYS,
-  type ColorKey,
   COLOR_LABELS,
   colorsOf,
   DEFAULT_COLORS,
@@ -206,9 +205,7 @@ function renderDisconnected(): void {
       el(
         "p",
         { className: "note" },
-        __STORE__
-          ? "Opens TrenchScanner Settings at Browser extension, where one click connects this browser. This panel updates by itself. The key it gets reads your alerts, their stats and bubble maps. It can't trade or move funds."
-          : "Opens TrenchScanner Settings at Browser extension, where one click connects this browser. This panel updates by itself. The key it gets reads your alerts and stats, coins' bubble maps, and your wallet's own trades for Trade Buddy. It can't trade or move funds.",
+        "Opens TrenchScanner Settings at Browser extension, where one click connects this browser. This panel updates by itself. The key it gets reads your alerts and stats, coins' bubble maps, and your wallet's own trades for Trade Buddy. It can't trade or move funds.",
       ),
     ),
   );
@@ -233,9 +230,8 @@ function tabs(): HTMLElement {
     "nav",
     { className: "tabs" },
     make("alerts", "Alerts"),
-    // The store build has no Trade Buddy and no Look up (user ask 2026-10-28): the reader's alerts
-    // and Settings only.
-    ...(__STORE__ ? [] : [make("buddy", "Trade Buddy"), make("coin", "Look up")]),
+    make("buddy", "Trade Buddy"),
+    make("coin", "Look up"),
     make("settings", "Settings"),
   );
 }
@@ -526,7 +522,7 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
     ),
   );
 
-  parts.push(panelSection(), runsSection(), ...(__STORE__ ? [] : [buddyWalletsSection()]));
+  parts.push(panelSection(), runsSection(), buddyWalletsSection());
 
   const flags = FLAG_IDS.map((id) => {
     const pref = settings.flags[id];
@@ -569,8 +565,7 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
     }),
   );
   parts.push(section("Open tokens on", sites));
-  // The store build has nothing on the sites' pages, so none of their settings (build.mjs --store).
-  parts.push(...(__STORE__ ? [signalSection(), colorSection()] : ringDisplaySections(settings)));
+  parts.push(...ringDisplaySections(settings));
 
   const disconnect = el("button", { className: "link", textContent: "Disconnect this browser" });
   disconnect.addEventListener("click", async () => {
@@ -586,9 +581,8 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
       "Account",
       el("p", {
         className: "note",
-        textContent: __STORE__
-          ? "This extension never runs on any website. It can't see your exchange pages, logins or wallet apps. It only talks to TrenchScanner, with a key you can revoke from TrenchScanner's Settings."
-          : "This version reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
+        textContent:
+          "This extension reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
       }),
       disconnect,
     ),
@@ -964,23 +958,33 @@ function safetySection(): HTMLElement {
   );
 }
 
-/** Rings: the bubble map tab and the holder markers on a coin's page. */
+/** Rings: the coin window and the holder markers on a coin's page. */
 function mapTabSection(): HTMLElement {
   return section(
     "On a coin's page",
     toggle(
-      "Bubble map tab",
-      "Adds a Bubble map tab beside Top Traders. It asks TrenchScanner about the coin you open.",
+      "Coin window",
+      "A window you can move and resize, with the coin's bubble map, its TrenchScanner card and its tagged top holders, and a Bubble map tab beside Top Traders that opens it. It asks TrenchScanner about the coin you open.",
       tipPrefs.mapTab.enabled,
       "var(--filter)",
       (on) => {
-        tipPrefs = { ...tipPrefs, mapTab: { enabled: on } };
+        tipPrefs = { ...tipPrefs, mapTab: { ...tipPrefs.mapTab, enabled: on } };
+        void send({ type: "saveTooltip", prefs: tipPrefs });
+      },
+    ),
+    toggle(
+      "Open it on every coin",
+      "Opens the coin window by itself on each coin's page. Closing it keeps it closed for that coin.",
+      tipPrefs.mapTab.autoOpen,
+      "var(--filter)",
+      (on) => {
+        tipPrefs = { ...tipPrefs, mapTab: { ...tipPrefs.mapTab, autoOpen: on } };
         void send({ type: "saveTooltip", prefs: tipPrefs });
       },
     ),
     toggle(
       "Holder markers",
-      "Marks the top holders the bubble map knows of (cluster, same-minute, sniper, fresh, CEX, dev-tied) wherever the page names them. A marker opens the map.",
+      "Marks the top holders the bubble map knows of (cluster, same-minute, Block 0 and Block 1 snipers, sniper, fresh, CEX, dev-tied) wherever the page names them. A marker opens the coin window.",
       tipPrefs.holderMarks.enabled,
       "var(--filter)",
       (on) => {
@@ -1317,8 +1321,7 @@ function signalSection(): HTMLElement {
       { className: "signal" },
       color,
       el("span", { className: "name", textContent: `${kind === "model" ? "Model" : "Filter"} · ${name}` }),
-      // The store build draws no rings, so it has no ring effects.
-      ...(__STORE__ ? [] : [effect]),
+      effect,
       reset,
     );
   });
@@ -1327,9 +1330,7 @@ function signalSection(): HTMLElement {
     el("p", {
       className: "note",
       textContent: rows.length
-        ? __STORE__
-          ? "Its own colour on its cards here, in place of the model or filter colour below. Models and filters show here once one is in your feed."
-          : "Its own ring colour and an extra effect, on the boards and on its cards here, in place of the model or filter colour below. Models and filters show here once one is in your feed."
+        ? "Its own ring colour and an extra effect, on the boards and on its cards here, in place of the model or filter colour below. Models and filters show here once one is in your feed."
         : "Models and filters show here once one of them is in your feed.",
     }),
     ...rows,
@@ -1348,25 +1349,13 @@ function applyColors(): void {
   root.setProperty("--hi", colors.hi);
 }
 
-/** The colours the panel itself draws with (applyColors). */
-const PANEL_COLOR_KEYS = [
-  "model",
-  "filter",
-  "risk",
-  "ok",
-  "mid",
-  "hi",
-] as const satisfies readonly ColorKey[];
-
 /** Rings: every colour the overlay draws with, each a colour picker. */
 function colorSection(): HTMLElement {
   const save = () => {
     applyColors();
     void send({ type: "saveTooltip", prefs: tipPrefs });
   };
-  // The store build draws only the panel, which uses the accents and none of the pills' or tooltip's.
-  const keys = __STORE__ ? PANEL_COLOR_KEYS : COLOR_KEYS;
-  const inputs = keys.map((key) => {
+  const inputs = COLOR_KEYS.map((key) => {
     const input = el("input", { type: "color", value: colorsOf(tipPrefs)[key] });
     input.setAttribute("aria-label", COLOR_LABELS[key]);
     // The panel follows the picker as it moves; the pages get the colour once it is picked.
@@ -1391,9 +1380,7 @@ function colorSection(): HTMLElement {
     "Colours",
     el("p", {
       className: "note",
-      textContent: __STORE__
-        ? "The panel's accents: model alerts, filter matches, flags and the up and down numbers."
-        : "For the rings, pills and tooltip on the boards, and the matching accents here.",
+      textContent: "For the rings, pills and tooltip on the boards, and the matching accents here.",
     }),
     el("div", { className: "colors" }, ...inputs.map((i) => i.row)),
     reset,
@@ -1413,7 +1400,6 @@ function draw(): void {
   account.textContent = refused ? "Reconnect needed" : `Connected · ${status.wallet ?? ""}`;
   account.className = refused ? "account warn" : "account on";
   const settings = status.settings;
-  if (__STORE__ && (view === "buddy" || view === "coin")) view = "alerts";
   const body =
     view === "alerts"
       ? alertsView(settings)
@@ -1458,7 +1444,7 @@ async function refresh(): Promise<void> {
   status = await send<Status>({ type: "status" });
   // Trade Buddy's last answer draws at once, and a fresh read starts now, so the tab is ready
   // before it is opened.
-  if (status?.connected && !__STORE__) {
+  if (status?.connected) {
     buddy ??= await send<BuddyRead>({ type: "buddy", cached: true });
     if (!buddy?.buddy) buddy = null;
     buddyReadAt = Date.now();
@@ -1471,7 +1457,7 @@ async function refresh(): Promise<void> {
   tipPrefs = cleanTooltip(await send<TooltipPrefs>({ type: "tooltip" }));
   applyColors();
   // A page's Look up opened the panel: it opens on that coin.
-  const pending = status?.connected && !__STORE__ ? await send<string | null>({ type: "pendingCoin" }) : null;
+  const pending = status?.connected ? await send<string | null>({ type: "pendingCoin" }) : null;
   if (pending && isMintAddress(pending)) {
     view = "coin";
     void lookUp(pending);
@@ -1497,13 +1483,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
   }
   // A page's Look up while the panel is open.
   const m = message as { type?: unknown; mint?: unknown } | null;
-  if (
-    !__STORE__ &&
-    m?.type === "openCoin" &&
-    typeof m.mint === "string" &&
-    isMintAddress(m.mint) &&
-    status?.connected
-  ) {
+  if (m?.type === "openCoin" && typeof m.mint === "string" && isMintAddress(m.mint) && status?.connected) {
     void send({ type: "pendingCoin" });
     view = "coin";
     void lookUp(m.mint);

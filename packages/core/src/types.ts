@@ -454,6 +454,11 @@ export interface OnChainProfile {
      */
     blockZero?: boolean;
     /**
+     * With blockZero, bought in block one (the next slot) and not block zero: the extension's "B1"
+     * tag, where block zero's is "B0" (user ask 2026-12-08). The site's map shows both as Block 0/1.
+     */
+    blockOne?: boolean;
+    /**
      * Bought back a washed bundle in the launch's first seconds (datasources/launchBuyers.ts
      * findWashedBundle, user ask 2026-12-05): the map's "Washed" mark.
      */

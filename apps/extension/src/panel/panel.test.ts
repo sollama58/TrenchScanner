@@ -57,7 +57,6 @@ const flush = async () => {
 beforeAll(async () => {
   vi.useFakeTimers();
   document.body.innerHTML = `<div id="account"></div><main id="app"></main>`;
-  (globalThis as { __STORE__?: boolean }).__STORE__ = false;
   (globalThis as { chrome?: unknown }).chrome = {
     runtime: {
       id: "jhdfdijmhnomcdijohdfibelodhfiigl",
