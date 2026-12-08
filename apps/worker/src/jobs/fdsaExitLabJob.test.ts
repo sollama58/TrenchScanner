@@ -130,6 +130,22 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     expect(exam.tuned).toBeTruthy();
     expect(exam.learnedModel).toBeUndefined();
     expect(saved.learner === null).toBe(exam.learned === null);
+    // The stack exam on the later coins: with too few coins to fit an entry timer, the baseline
+    // (16 s, ladder) and the exit model alone, each with net return and the goal hit rate.
+    const stack = exam.stack as { coins: number; entryModel: boolean; layers: { name: string }[] };
+    expect(stack.entryModel).toBe(false);
+    expect(stack.layers.map((l) => l.name)).toEqual(["baseline", "exit"]);
+    expect(meta.stackCoins).toBe(stack.coins);
+    expect(meta.stack_baseline).toMatchObject({ trades: stack.coins });
+  });
+
+  it("carries each trade's pre-call seconds and how far its recording reaches", async () => {
+    const { trades } = await loadLabTrades(NOW);
+    const t = trades.find((x) => x.mint === `${TAG}-1`)!;
+    // The path starts 60 s before the alert.
+    expect(t.pre!.length).toBeGreaterThan(0);
+    expect(t.pre!.every((p) => p.sec < 0 && p.sec >= -60)).toBe(true);
+    expect(t.coveredSec).toBeGreaterThan(0);
   });
 
   it("keeps the newest exit models only", async () => {

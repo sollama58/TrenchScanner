@@ -6,7 +6,9 @@ import { prisma } from "@trenchscanner/core";
  * fdsaExitLabJob.ts saveExitModel; user ask 2026-12-08, "Build a full stack of entry and exit
  * models"), newest first: each run's tuned rule, the learned trader's cut and size, and the
  * held-out figures of the plans that matter for comparing runs (the tuned rule, the learned trader
- * on it, the bot's ladder and FDSA's default). The trader's trees stay in the database. Read-only.
+ * on it, the bot's ladder and FDSA's default), and the stack exam: the entry timer and the exit
+ * model together, each layer's net return with the goal hit rate beside it. The trader's trees
+ * stay in the database. Read-only.
  */
 
 type Summary = Record<string, unknown> | null;
@@ -16,6 +18,8 @@ interface ExamShape {
   baselines?: { name?: string; test?: Summary }[];
   learned?: { trees?: number; rows?: number; sellShare?: number; test?: Summary } | null;
   plansTried?: number;
+  /** The stack exam (core's fdsa/stackExam.ts), on runs since it was added. */
+  stack?: unknown;
 }
 
 /** The figures a run is compared on, from its stored exam. */
@@ -53,6 +57,7 @@ export function exitRunView(row: {
       ladder: baseline("ladder"),
       fdsaDefault: baseline("fdsa-default"),
     },
+    stack: exam.stack ?? null,
   };
 }
 

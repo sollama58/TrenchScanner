@@ -52,6 +52,16 @@ export interface LabTrade {
   shortlisted?: boolean;
   /** Claude's own entry plan, when FDSA reviewed the coin and planned a trade. */
   claudePlan?: FdsaExitPlan | null;
+  /**
+   * The recorded seconds before the alert (negative `sec`, oldest first, the same `rel` scale), for
+   * the entry timer's pre-call inputs in the stack exam (stackExam.ts). The replay never reads them.
+   */
+  pre?: readonly LabPoint[];
+  /**
+   * Seconds after the alert the recording vouches for (its end, quiet stretches included), for
+   * the stack exam's entry grading. Absent: the last point's second.
+   */
+  coveredSec?: number;
 }
 
 export interface LabFrictions {
@@ -535,6 +545,36 @@ export async function runExitLab(
     learned,
     ...(learnedModel ? { learnedModel } : {}),
   };
+}
+
+/**
+ * The recorded seconds in the `preSec` before the alert, on the same scale labPointsFromPath gives
+ * the trade (price over the price at the alert second), oldest first. Empty when the path doesn't
+ * cover the alert or reach before it.
+ */
+export function labPrePointsFromPath(
+  rows: readonly { sec: number; price: number; netSol?: number; changes?: number }[],
+  pathStartAt: Date,
+  alertAt: Date,
+  preSec: number,
+): LabPoint[] {
+  const alertSec = (alertAt.getTime() - pathStartAt.getTime()) / 1_000;
+  let base = 0;
+  for (const r of rows) {
+    if (r.sec > alertSec) break;
+    if (r.price > 0 && Number.isFinite(r.price)) base = r.price;
+  }
+  if (!(base > 0)) return [];
+  const out: LabPoint[] = [];
+  for (const r of rows) {
+    if (r.sec >= alertSec) break;
+    if (r.sec < alertSec - preSec || !(r.price > 0) || !Number.isFinite(r.price)) continue;
+    const pt: LabPoint = { sec: r.sec - alertSec, rel: r.price / base };
+    if (r.netSol !== undefined) pt.netSol = r.netSol;
+    if (r.changes !== undefined) pt.changes = r.changes;
+    out.push(pt);
+  }
+  return out;
 }
 
 /**

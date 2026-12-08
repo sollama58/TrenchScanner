@@ -1,7 +1,12 @@
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import {
   createLogger,
+  ENTRY_TIMER_PRE_SEC,
+  examStack,
+  fitStackEntryTimer,
+  LADDER_AS_FDSA_PLAN,
   labPointsFromPath,
+  labPrePointsFromPath,
   loadDataOutages,
   Prisma,
   prisma,
@@ -10,7 +15,9 @@ import {
   type ExitLabReport,
   type LabSummary,
   type LabTrade,
+  type LearnedTrader,
   type LearnedTraderModel,
+  type StackExam,
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 import { unpackPath } from "./pricePathRecorder.js";
@@ -107,6 +114,12 @@ export async function loadLabTrades(
         mint: a.mint,
         alertAt: a.alertAt,
         points,
+        // For the stack exam's entry timer: its pre-call inputs and how far the recording reaches.
+        pre: labPrePointsFromPath(rows, covering.startAt, a.alertAt, ENTRY_TIMER_PRE_SEC),
+        coveredSec: Math.min(
+          MAX_SEC_AFTER_ALERT,
+          Math.floor((covering.endAt.getTime() - a.alertAt.getTime()) / 1_000),
+        ),
         shortlisted: shortlisted.has(a.tokenId),
         claudePlan: claudePlans.get(a.tokenId) ?? null,
       });
@@ -180,10 +193,67 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
-  const { learnedModel, ...report } = await runExitLab(trades, { pause: () => yieldLoop() });
+  const { learnedModel, ...lab } = await runExitLab(trades, { pause: () => yieldLoop() });
+  const stack = await runStackExam(trades, lab, learnedModel ?? null);
+  const report = { ...lab, stack };
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
   const exitModelId = await saveExitModel(report, learnedModel ?? null);
-  return { ...exitLabMeta(report, alerts), outageAlerts, exitModelId };
+  return { ...exitLabMeta(lab, alerts), ...stackMeta(stack), outageAlerts, exitModelId };
+}
+
+/**
+ * The stack exam (core's fdsa/stackExam.ts; user decision 2026-12-08, "Net return, hit rate
+ * beside"): the entry timer and the exit model together on the lab's later coins. Both are fitted
+ * on the lab's earlier coins only: the exit model is the lab's own pick, and an entry timer is
+ * fitted here on the same earlier coins (the served one saw the later coins too). Null when the
+ * lab picked no plan.
+ */
+export async function runStackExam(
+  trades: readonly LabTrade[],
+  lab: Omit<ExitLabReport, "learnedModel">,
+  learnedModel: LearnedTraderModel | null,
+): Promise<StackExam | null> {
+  if (!lab.tuned) return null;
+  const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
+  const train = sorted.slice(0, lab.trades.train);
+  const test = sorted.slice(lab.trades.train);
+  const entry = await fitStackEntryTimer(train);
+  await yieldLoop();
+  const learned: LearnedTrader | null =
+    learnedModel && lab.learned
+      ? {
+          model: learnedModel,
+          cut: lab.learned.cut ?? Infinity,
+          plan: lab.tuned.plan,
+          rows: lab.learned.rows,
+          sellShare: lab.learned.sellShare,
+          train: lab.learned.train,
+        }
+      : null;
+  return examStack(test, {
+    entry,
+    ladder: LADDER_AS_FDSA_PLAN,
+    exitPlan: lab.tuned.plan,
+    learned,
+    frictions: lab.frictions,
+  });
+}
+
+/** The stack exam's layers as heartbeat meta: one flat object a layer. */
+export function stackMeta(stack: StackExam | null): JobRunMeta {
+  if (!stack) return {};
+  const meta: JobRunMeta = { stackCoins: stack.coins };
+  for (const l of stack.layers) {
+    meta[`stack_${l.name}`] = {
+      trades: l.trades,
+      skipped: l.skipped,
+      hitRate: l.hitRate,
+      meanReturnPct: l.meanReturnPct,
+      returnHalfWidthPct: l.returnHalfWidthPct,
+      totalReturnPct: l.totalReturnPct,
+    };
+  }
+  return meta;
 }
 
 /**
@@ -193,7 +263,7 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
  * tuned (nothing to save).
  */
 export async function saveExitModel(
-  report: Omit<ExitLabReport, "learnedModel">,
+  report: Omit<ExitLabReport, "learnedModel"> & { stack?: StackExam | null },
   learner: LearnedTraderModel | null,
 ): Promise<string | null> {
   if (!report.tuned) return null;

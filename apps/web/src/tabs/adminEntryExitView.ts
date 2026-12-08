@@ -310,8 +310,9 @@ export function exitMixText(exits: Record<string, number>): string {
     .join(" · ");
 }
 
-/** Sub-tabs of the section, read from `#admin/entryexit/<tab>`. */
+/** Sub-tabs of the section, read from `#admin/entryexit/<tab>`. Stack, the whole picture, opens first. */
 export const ENTRY_EXIT_TABS = [
+  { id: "stack", label: "Stack" },
   { id: "entry", label: "Entry" },
   { id: "exit", label: "Exit" },
 ] as const;
@@ -320,7 +321,7 @@ export type EntryExitTab = (typeof ENTRY_EXIT_TABS)[number]["id"];
 export function entryExitTabFromHash(hash: string): EntryExitTab {
   const m = /^#?admin\/entryexit\/([a-z]+)/.exec(hash);
   const id = m?.[1];
-  return ENTRY_EXIT_TABS.some((t) => t.id === id) ? (id as EntryExitTab) : "entry";
+  return ENTRY_EXIT_TABS.some((t) => t.id === id) ? (id as EntryExitTab) : "stack";
 }
 
 /** One saved exit model run (GET /admin/models/exit, api's routes/adminExitModel.ts). */
@@ -334,6 +335,49 @@ export interface ExitModelRun {
   plan: unknown;
   learner: { cut: number | null; trees: number | null; rows: number | null; sellShare: number | null } | null;
   test: { tuned: unknown; learned: unknown; ladder: unknown; fdsaDefault: unknown };
+  /** The stack exam (core's fdsa/stackExam.ts); absent or null on runs before it. */
+  stack?: StackExamView | null;
+}
+
+/** One layer of the stack exam. */
+export interface StackLayerView {
+  name: "baseline" | "entry" | "exit" | "stack";
+  trades: number;
+  skipped: number;
+  hitRate: number | null;
+  hitLower: number | null;
+  hitUpper: number | null;
+  meanReturnPct: number | null;
+  returnHalfWidthPct: number | null;
+  totalReturnPct: number;
+}
+
+export interface StackExamView {
+  coins: number;
+  entryModel: boolean;
+  learnedTrader: boolean;
+  layers: StackLayerView[];
+}
+
+/** What each layer buys and how it sells, in the order the Stack tab lists them. */
+export const STACK_LAYER_LABEL: Record<StackLayerView["name"], { label: string; note: string }> = {
+  baseline: { label: "Baseline", note: "Every call at 16 s, sold on the bot's ladder" },
+  entry: { label: "+ Entry model", note: "The entry timer's buys, sold on the bot's ladder" },
+  exit: { label: "+ Exit model", note: "Every call at 16 s, sold on the exit model" },
+  stack: { label: "Full stack", note: "The entry timer's buys, sold on the exit model" },
+};
+
+/** The newest run that carries a stack exam, or null. */
+export function latestStack(
+  runs: readonly ExitModelRun[],
+): { run: ExitModelRun; stack: StackExamView } | null {
+  for (const run of runs) if (run.stack && Array.isArray(run.stack.layers)) return { run, stack: run.stack };
+  return null;
+}
+
+/** A layer's mean return by name, or null when the run has no such layer. */
+export function stackLayerReturn(stack: StackExamView | null | undefined, name: StackLayerView["name"]) {
+  return stack?.layers.find((l) => l.name === name)?.meanReturnPct ?? null;
 }
 
 /**
