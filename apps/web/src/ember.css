@@ -288,7 +288,8 @@ button.sb-portfolio:hover:not(:disabled) {
   border-radius: 50%;
   background: conic-gradient(#ff7a2f, #ffc08a, #ff4d1a, #ff7a2f);
 }
-/* Near the bottom of the screen the wallet menu opens upward. */
+/* Near the bottom of the screen the wallet menu opens upward. WalletMenu (inSidebar) then fixes it
+   to the page at the same spot, or beside a folded rail, so the scrolling sidebar can't clip it. */
 .sb-account .wallet-menu-list {
   top: auto;
   bottom: calc(100% + 10px);
@@ -569,9 +570,10 @@ button.sb-portfolio:hover:not(:disabled) {
 .card-head {
   gap: 10px;
 }
+/* The photo is one of the three things a card is about (user ask 2026-12-08). */
 .card .avatar {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border-color: var(--surface-solid);
 }
 .symbol {

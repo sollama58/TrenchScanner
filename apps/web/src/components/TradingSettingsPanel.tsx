@@ -262,8 +262,9 @@ function Panel({ settings, embedded }: { settings: TradeSettings; embedded: bool
       <div className="tab-option">
         <Switch on={q.enabled} label="Quick buy" onToggle={() => updateQuick({ enabled: !q.enabled })} />
         <p className="muted small">
-          A buy button on every alert and Stream card. One tap buys the amount below with these settings, and
-          your wallet still asks before anything is sent.
+          A buy button on every alert and Stream card. On a computer, alert cards show it when your pointer is
+          on the card. One tap buys the amount below with these settings, and your wallet still asks before
+          anything is sent.
         </p>
       </div>
       {q.enabled && (

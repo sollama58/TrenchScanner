@@ -365,17 +365,21 @@ export function AlertCard({
               </strong>
             )}
             <QuotePill token={card.token} />
-            {show("launchpad") && <LaunchpadPill token={card.token} />}
-            <DexInfoLabel token={card.token} now={now} />
-            {quickBuy("top-left")}
-            {show("tokenName") && card.token.name && card.token.symbol && (
+          </div>
+          {/* The ticker and the name have their own lines, ahead of every pill, so neither is cut
+              short by them (user ask 2026-12-08: name, ticker and photo are what a card is about). */}
+          {show("tokenName") && card.token.name && card.token.symbol && (
+            <div className="name-row">
               <span className="token-name" title={card.token.name}>
                 {card.token.name}
               </span>
-            )}
-            {show("time") && <span className="when age-chip">{ago(card.matchedAt, now)}</span>}
-          </div>
+            </div>
+          )}
           <div className="meta-row">
+            {show("launchpad") && <LaunchpadPill token={card.token} />}
+            <DexInfoLabel token={card.token} now={now} />
+            {show("time") && <span className="when age-chip">{ago(card.matchedAt, now)}</span>}
+            {quickBuy("top-left")}
             {styled ? (
               <span
                 className={`pill pill-icon ${filter.color ? "pill-filter" : "pill-mine"}`}

@@ -155,7 +155,7 @@ const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
  * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
  */
 const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
-/** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar has its own link). */
+/** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar leaves it out for now). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
 /** The open tab's view, which the selected tab button controls. */
