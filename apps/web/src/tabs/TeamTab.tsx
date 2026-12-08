@@ -3,6 +3,7 @@ import type { GradedRates, Leaderboard, LeaderboardEntry, ModelInsights } from "
 import { AsOf } from "../components/AsOf";
 import { coverageView, mixRates, type MixRate } from "../components/CoverageMeter";
 import { ModelBadge } from "../components/ModelBadge";
+import { PixelBot } from "../components/PixelBot";
 import { saveFeedSettings, toggledModels } from "../components/ModelPicker";
 import { Skeleton } from "../components/Skeleton";
 import { pct, signedPct } from "../format";
@@ -37,9 +38,12 @@ export function cardFigures(e: LeaderboardEntry) {
   };
 }
 
-/** A cast this size gets characters this big (px), so a big team still fits the stage. */
+/**
+ * A cast this size gets bots this big (px), so a big team still fits the stage. The bots stand
+ * free on the stage, with no tile behind them (user ask 2026-12-08: "float on its own and be larger").
+ */
 export function castSize(n: number): number {
-  return n <= 5 ? 64 : n <= 8 ? 52 : 42;
+  return n <= 5 ? 112 : n <= 8 ? 96 : 76;
 }
 
 type Figures = ReturnType<typeof cardFigures>;
@@ -241,7 +245,9 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                         { animationDelay: `${(i * 0.37) % 2.2}s`, "--h": modelHue(e.name) } as CSSProperties
                       }
                     >
-                      <ModelBadge kind={style.kind} name={e.name} size={castSize(team.length)} />
+                      <span className="tb-sprite">
+                        <PixelBot kind={style.kind} name={e.name} />
+                      </span>
                     </span>
                     <span className="tb-floor" aria-hidden />
                     <strong>{e.name}</strong>
