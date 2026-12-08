@@ -75,7 +75,19 @@ export function isBot(coins: number, totalCoins: number): boolean {
  * Bundle), from its pairs and coin count over each tier's span: the first tier a wallet meets.
  */
 export function possibleSides(
-  spans: Readonly<Partial<Record<SideTierHours, { pairs: readonly PairRow[]; kolCoins: number }>>>,
+  spans: Readonly<
+    Partial<
+      Record<
+        SideTierHours,
+        {
+          pairs: readonly PairRow[];
+          kolCoins: number;
+          /** Each wallet's own coins in the span: needed by a tier with minLoyalPct, else it is skipped. */
+          sideCoins?: ReadonlyMap<string, number>;
+        }
+      >
+    >
+  >,
 ): { wallet: string; pct: number; shared: number; kolCoins: number; hours: number }[] {
   const out = new Map<
     string,
@@ -84,11 +96,17 @@ export function possibleSides(
   for (const tier of POSSIBLE_SIDE_TIERS) {
     const span = spans[tier.hours];
     if (!span || span.kolCoins <= 0) continue;
-    const { pairs, kolCoins } = span;
+    const { pairs, kolCoins, sideCoins } = span;
+    const minLoyalPct = "minLoyalPct" in tier ? tier.minLoyalPct : undefined;
+    if (minLoyalPct !== undefined && !sideCoins) continue;
     for (const p of pairs) {
       if (out.has(p.side) || p.shared < tier.minShared) continue;
       const pct = (Math.min(p.shared, kolCoins) / kolCoins) * 100;
       if (pct + 1e-9 < tier.minPct) continue;
+      if (minLoyalPct !== undefined) {
+        const own = Math.max(sideCoins?.get(p.side) ?? p.shared, p.shared);
+        if ((p.shared / own) * 100 + 1e-9 < minLoyalPct) continue;
+      }
       out.set(p.side, {
         wallet: p.side,
         shared: p.shared,

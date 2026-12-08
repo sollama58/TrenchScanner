@@ -13,6 +13,7 @@ import {
   SIDE_LIKELY_BOT_PCT,
   SIDE_LOYAL_SHARE,
   SIDE_MIN_SHARED,
+  SIDE_MULTI_KOL_LABELS,
   SIDE_WINDOWS,
   TRANSFER_SIDE_INBOUND_TIERS,
   TRANSFER_SIDE_OUTBOUND_TIERS,
@@ -121,6 +122,18 @@ export function likelyBots(
   return new Set(
     [...kolsOf].filter(([w, n]) => n >= SIDE_LIKELY_BOT_MIN_KOLS && !loyal.has(w)).map(([w]) => w),
   );
+}
+
+/**
+ * The wallets labeled for SIDE_MULTI_KOL_LABELS or more KOLs, with those KOLs: likely copy-trade
+ * bots rather than anyone's side wallet. Exported for tests.
+ */
+export function multiKolWallets(
+  labels: Iterable<{ wallet: string; kolWallet: string }>,
+): Map<string, Set<string>> {
+  const kolsOf = new Map<string, Set<string>>();
+  for (const l of labels) addTo(kolsOf, l.wallet, l.kolWallet);
+  return new Map([...kolsOf].filter(([, k]) => k.size >= SIDE_MULTI_KOL_LABELS));
 }
 
 /**
@@ -317,26 +330,29 @@ export async function runKolSideWalletsJob(
   // Wallets marked as bots by hand (core's MARKED_BOT_WALLETS) go the same way.
   const botLike = likelyBots(rankedByKol.map((r) => r.ranked));
   for (const w of MARKED_BOT_WALLETS) botLike.add(w);
-  const data = rankedByKol.map(({ k, coins, ranked }) => {
-    const hidden = new Set<string>();
-    for (const w of SIDE_WINDOWS) {
-      for (const s of ranked[w])
-        if (botLike.has(s.wallet)) {
-          hidden.add(s.wallet);
-          addTo(botKols, s.wallet, k.wallet);
-        }
-      ranked[w] = ranked[w].filter((s) => !botLike.has(s.wallet));
-    }
-    const sides = { ...ranked, likelyBots: [...hidden].sort() };
-    return {
-      wallet: k.wallet,
-      coins24h: coins["24h"],
-      coins7d: coins["7d"],
-      coins30d: coins["30d"],
-      sides: sides as unknown as object,
-      computedAt: now,
-    };
-  });
+  // Built once the labels below are known: a wallet labeled for SIDE_MULTI_KOL_LABELS KOLs joins botLike.
+  const listsData = () =>
+    rankedByKol.map(({ k, coins, ranked }) => {
+      const hidden = new Set<string>();
+      const kept = {} as Record<SideWindow, SideWallet[]>;
+      for (const w of SIDE_WINDOWS) {
+        for (const s of ranked[w])
+          if (botLike.has(s.wallet)) {
+            hidden.add(s.wallet);
+            addTo(botKols, s.wallet, k.wallet);
+          }
+        kept[w] = ranked[w].filter((s) => !botLike.has(s.wallet));
+      }
+      const sides = { ...kept, likelyBots: [...hidden].sort() };
+      return {
+        wallet: k.wallet,
+        coins24h: coins["24h"],
+        coins7d: coins["7d"],
+        coins30d: coins["30d"],
+        sides: sides as unknown as object,
+        computedAt: now,
+      };
+    });
 
   const botReason = (w: string): BotReason | null =>
     MARKED_BOT_WALLETS.has(w) ? "marked" : bots.has(w) ? "bot" : botLike.has(w) ? "likelyBot" : null;
@@ -348,6 +364,11 @@ export async function runKolSideWalletsJob(
       48: { pairs: tierPairs.get(k.wallet)?.[48] ?? [], kolCoins: Number(k.c48) },
       72: { pairs: tierPairs.get(k.wallet)?.[72] ?? [], kolCoins: Number(k.c72) },
       168: { pairs: byKol.get(k.wallet)?.["7d"] ?? [], kolCoins: Number(k.c7) },
+      720: {
+        pairs: byKol.get(k.wallet)?.["30d"] ?? [],
+        kolCoins: Number(k.c30),
+        sideCoins: sideCoins["30d"],
+      },
     })
       // A likely bot is no one's side wallet: no label (kept as withheld for the Admin view).
       .filter((p) => {
@@ -416,6 +437,40 @@ export async function runKolSideWalletsJob(
     possible.push(label);
     possibleByPair.set(`${t.side}:${t.kol}`, label);
   }
+
+  // A wallet holding labels for SIDE_MULTI_KOL_LABELS or more KOLs, held or earned this run, is a
+  // likely bot (user decision 2026-12-08): off every list, and its labels go below.
+  const held = await prisma.kolPossibleSide.findMany({
+    where: {
+      rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
+      OR: [
+        { highConfidence: true },
+        { computedAt: { gte: new Date(now.getTime() - POSSIBLE_SIDE_HOLD_MS) } },
+      ],
+    },
+    select: { wallet: true, kolWallet: true },
+  });
+  const multi = multiKolWallets([...held, ...possible]);
+  for (const [wallet, kolsOf] of multi) {
+    botLike.add(wallet);
+    for (const kol of kolsOf) addTo(botKols, wallet, kol);
+  }
+  if (multi.size > 0)
+    for (let i = possible.length - 1; i >= 0; i--) {
+      const p = possible[i]!;
+      if (!multi.has(p.wallet)) continue;
+      withheld.push({
+        wallet: p.wallet,
+        kolWallet: p.kolWallet,
+        pct: p.pct,
+        shared: p.shared,
+        kolCoins: p.kolCoins,
+        hours: p.hours,
+        transfers: p.transfers,
+      });
+      possible.splice(i, 1);
+    }
+  const data = listsData();
 
   let possibleHeld = 0;
   let written = 0;
