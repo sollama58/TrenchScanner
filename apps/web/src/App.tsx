@@ -84,6 +84,7 @@ import { ThisIsFine } from "./components/ThisIsFine";
 import { TwoFactorPromptHost } from "./components/TwoFactorPrompt";
 import { onRecheckMe, setMe } from "./me";
 import { Sidebar } from "./components/Sidebar";
+import { useSidebarCollapsed } from "./sidebarPref";
 import { HeaderBalances } from "./components/HeaderBalances";
 import { clearPasses } from "./twoFactor";
 import { loadedPrivyControls, privyConfig, usePrivyWanted, wantPrivy } from "./privyBridge";
@@ -238,6 +239,8 @@ export function App() {
   // The sidebar's drawer on tablets and phones (a desktop always shows the sidebar).
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  // A desktop's sidebar folded to its icon rail, remembered in this browser across reloads.
+  const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
   const sageMint = useSageMint();
   const walletAddress = useWalletAddress();
   // The session as last rendered, for the cross-tab and session-ended handlers below.
@@ -588,7 +591,9 @@ export function App() {
   const sidebarTabs = guest ? shownTabs : tabs;
 
   return (
-    <div className={`app${shell ? " has-sidebar" : ""}`}>
+    <div
+      className={`app${shell ? " has-sidebar" : ""}${shell && sidebarCollapsed ? " sidebar-collapsed" : ""}`}
+    >
       <div className="backdrop" aria-hidden />
       {shell && (
         <Sidebar
@@ -605,6 +610,8 @@ export function App() {
           portfolioOpen={tab === "portfolio"}
           onSignOut={() => void signOut()}
           panelId={TAB_PANEL_ID}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={toggleSidebar}
         />
       )}
       {/* With the sidebar, a desktop has no top bar: this one shows on tablets and phones only

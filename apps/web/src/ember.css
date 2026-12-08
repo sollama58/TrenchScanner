@@ -335,6 +335,100 @@ button.sb-portfolio:hover:not(:disabled) {
   left: var(--shell-left);
 }
 
+/* Folding the sidebar (user ask 2026-12-08): a desktop can shrink the column to an icon rail, and
+   the choice is remembered (sidebarPref.ts). The tablet and phone drawer ignores it: the fold
+   button hides there and the drawer always opens at full width. */
+.sb-fold {
+  color: var(--muted);
+}
+.sb-fold:hover {
+  color: var(--ink);
+}
+.sb-connect > .icon {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .sidebar,
+  .app.has-sidebar {
+    transition:
+      width 0.18s ease,
+      padding-left 0.18s ease;
+  }
+  .app.has-sidebar.sidebar-collapsed {
+    --sidebar-w: 76px;
+  }
+  .sidebar.collapsed {
+    padding: 20px 12px 16px;
+    overflow-x: hidden;
+  }
+  .sidebar.collapsed .sb-top {
+    flex-direction: column;
+    gap: 12px;
+    padding: 0;
+  }
+  .sidebar.collapsed .sb-tab,
+  .sidebar.collapsed .sb-link {
+    justify-content: center;
+    padding: 10px;
+  }
+  /* Labels stay for screen readers; each tab and link also carries its name as a tooltip. */
+  .sidebar.collapsed :is(.brand-name, .sb-tab-label, .sb-link span, .sb-connect-label, .sb-signout-label) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .sidebar.collapsed .reports-badge {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    margin: 0;
+  }
+  .sidebar.collapsed :is(.sb-portfolio, .sb-legal, .sb-links .sb-eyebrow, .sb-link > .icon:last-child) {
+    display: none;
+  }
+  /* The account row stacks to a column: the wallet's avatar opens its menu, then sign out. */
+  .sidebar.collapsed .sb-account {
+    flex-direction: column;
+    padding: 6px 4px;
+    border-radius: 18px;
+  }
+  .sidebar.collapsed .sb-account .wallet-pill {
+    justify-content: center;
+    padding: 4px;
+    gap: 0;
+  }
+  /* The address stays the button's name for screen readers; only the avatar shows. */
+  .sidebar.collapsed .sb-account .wallet-pill > :not(.icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+  .sidebar.collapsed .sb-account .wallet-pill > .icon {
+    display: none;
+  }
+  .sidebar.collapsed .sb-account .wallet-menu-list {
+    left: 0;
+  }
+  .sidebar.collapsed .sb-pill-btn {
+    padding: 8px;
+  }
+  .sidebar.collapsed .sb-connect > .icon {
+    display: inline-block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .app.has-sidebar {
+    transition: none;
+  }
+}
+
 /* Tablets and phones: the sidebar is a drawer from the left; the slim top bar opens it. */
 @media (max-width: 1023.98px) {
   .sidebar {
@@ -351,6 +445,9 @@ button.sb-portfolio:hover:not(:disabled) {
   }
   .sb-close {
     display: inline-flex;
+  }
+  .sb-fold {
+    display: none;
   }
   .sb-scrim {
     position: fixed;
