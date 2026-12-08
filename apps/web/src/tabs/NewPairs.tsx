@@ -77,12 +77,12 @@ export function NewPairs() {
                 <tr>
                   <th className="r">#</th>
                   <th>Token</th>
-                  <th className="r">Age</th>
+                  <th className="r np-wide">Age</th>
                   <th className="r">Market cap</th>
-                  <th className="r">Liquidity</th>
+                  <th className="r np-wide">Liquidity</th>
                   <th className="r">Holders</th>
-                  <th className="r">24h holders</th>
-                  <th className="r">Top 10</th>
+                  <th className="r np-wide">24h holders</th>
+                  <th className="r np-wide">Top 10</th>
                   <th className="r">Score</th>
                 </tr>
               </thead>
@@ -120,19 +120,22 @@ function NewPairLine({ row: t, open, onToggle }: { row: NewPairRow; open: boolea
               height={22}
               fallback={label.slice(0, 2)}
             />
-            <span>
+            <span className="new-pair-name">
               <b>{label}</b>
-              {t.name && t.symbol && <span className="faint small"> {t.name}</span>}
-              <span className="faint small"> · {launchpadName(t.launchpad)}</span>
+              {/* A phone puts the name and launchpad under the ticker, cut to the column. */}
+              <span className="new-pair-sub faint small">
+                {t.name && t.symbol && <span> {t.name}</span>}
+                <span> · {launchpadName(t.launchpad)}</span>
+              </span>
             </span>
           </span>
         </td>
-        <td className="r">{ageText(t.graduatedAt)}</td>
+        <td className="r np-wide">{ageText(t.graduatedAt)}</td>
         <td className="r">{usd(t.marketCap)}</td>
-        <td className="r">{usd(t.liquidity)}</td>
+        <td className="r np-wide">{usd(t.liquidity)}</td>
         <td className="r">{t.holders?.toLocaleString() ?? "–"}</td>
-        <td className="r">{signedPct(t.holdersChange24h, 1)}</td>
-        <td className="r">{pct(t.top10Pct, 1)}</td>
+        <td className="r np-wide">{signedPct(t.holdersChange24h, 1)}</td>
+        <td className="r np-wide">{pct(t.top10Pct, 1)}</td>
         <td className="r" title={scoreNote(t)}>
           <b>{t.score != null ? Math.round(t.score) : "–"}</b>
           {t.scoreState !== "full" && <span className="faint">*</span>}
@@ -179,7 +182,12 @@ function NewPairDetailView({ row }: { row: NewPairRow }) {
   const topPct = Math.max(0, ...top.map((h) => h.pct ?? 0));
   const priceTone =
     row.priceChange24h == null || row.priceChange24h === 0 ? "" : row.priceChange24h > 0 ? "up" : "down";
-  const stats: { label: string; value: string; tone?: string }[] = [
+  // A phone leaves Age, Liquidity, 24h holders and Top 10 out of the table: the open row shows them.
+  const stats: { label: string; value: string; tone?: string; phone?: boolean }[] = [
+    { label: "Age", value: ageText(row.graduatedAt), phone: true },
+    { label: "Liquidity", value: usd(row.liquidity), phone: true },
+    { label: "24h holders", value: signedPct(row.holdersChange24h, 1), phone: true },
+    { label: "Top 10", value: pct(row.top10Pct, 1), phone: true },
     { label: "Volume 24h", value: usd(row.volume24h) },
     { label: "Price 24h", value: signedPct(row.priceChange24h, 0), tone: priceTone },
     { label: "Off peak", value: pct(row.drawdown != null ? row.drawdown * 100 : null) },
@@ -207,7 +215,7 @@ function NewPairDetailView({ row }: { row: NewPairRow }) {
       </button>
       <dl className="new-pair-stats">
         {stats.map((s) => (
-          <div key={s.label} className="new-pair-stat">
+          <div key={s.label} className={`new-pair-stat${s.phone ? " np-phone" : ""}`}>
             <dt>{s.label}</dt>
             <dd className={s.tone}>{s.value}</dd>
           </div>

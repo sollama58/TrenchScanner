@@ -489,9 +489,27 @@ function UtilCard({
 }
 
 /**
+ * How big a tool's modal opens (user ask 2026-12-08: the tools were cut off in a thin modal, they
+ * can take most of the screen). A lookup is a single field; the lists open wide and as tall as their
+ * rows; the Side Wallet Checker, New Pairs and Wallets to watch fill the screen, the checker with
+ * its own scrolling panes.
+ */
+const TOOL_SIZE: Record<ToolId, "lookup" | "wide" | "full"> = {
+  token: "lookup",
+  wallet: "lookup",
+  sides: "full",
+  newpairs: "full",
+  watch: "full",
+  watchlist: "wide",
+  labels: "wide",
+  recent: "wide",
+};
+
+/**
  * A tool in a native modal dialog, like the site's other popups: a centered panel on desktop, a
- * sheet from the bottom on a phone. A coin or wallet a tool opens (TokenModal, WalletModal) is a
- * modal dialog of its own, so it stacks on top and closing it comes back to the tool.
+ * sheet from the bottom on a phone. Its head stays put and the tool scrolls under it. A coin or
+ * wallet a tool opens (TokenModal, WalletModal) is a modal dialog of its own, so it stacks on top
+ * and closing it comes back to the tool.
  */
 function ToolModal({
   tool,
@@ -503,18 +521,18 @@ function ToolModal({
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { title, Icon } = TOOL_INFO[tool];
+  const { title, blurb, Icon } = TOOL_INFO[tool];
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
     // A lookup's address field takes the typing straight away.
     dialog?.querySelector<HTMLInputElement>(".util-form input")?.focus();
   }, []);
-  const lookup = tool === "token" || tool === "wallet";
+  const size = TOOL_SIZE[tool];
   return (
     <dialog
       ref={ref}
-      className={`about-modal sheet-modal util-modal${lookup ? "" : " util-modal-wide"}`}
+      className={`about-modal sheet-modal util-modal util-modal-${size}`}
       aria-labelledby="util-modal-title"
       onClose={(e) => {
         // Only this dialog's own close: a nested dialog's close bubbles up through React.
@@ -525,16 +543,22 @@ function ToolModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="about-body">
-        <header className="about-head">
-          <h2 id="util-modal-title" className="util-modal-title">
-            <Icon size={18} /> {title}
-          </h2>
+      <div className="about-body util-modal-frame">
+        <header className="about-head util-modal-head">
+          <span className="util-modal-icon" aria-hidden="true">
+            <Icon size={18} />
+          </span>
+          <div className="util-modal-heading">
+            <h2 id="util-modal-title" className="util-modal-title">
+              {title}
+            </h2>
+            {size !== "lookup" && <p className="faint small util-modal-blurb">{blurb}</p>}
+          </div>
           <button className="ghost icon-btn" onClick={onClose} aria-label="Close">
             <CloseIcon size={16} />
           </button>
         </header>
-        {children}
+        <div className={`util-modal-scroll${tool === "sides" ? " util-modal-panes" : ""}`}>{children}</div>
       </div>
     </dialog>
   );

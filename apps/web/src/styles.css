@@ -4348,24 +4348,143 @@ legend {
   }
 }
 
-/* A tool's modal: a lookup in a narrow one, the bigger tools in a wide one. The tool's own panel
-   sits flat inside it, the modal's title naming the tool. */
-.util-modal-wide {
-  width: min(1040px, calc(100vw - 32px));
+/* A tool's modal (user ask 2026-12-08: the tools were cut off in a thin modal; they can take most
+   of the screen). `dialog.` outranks .about-modal's 640px, which used to win on order alone and kept
+   every tool at 640px. A lookup is one field and stays compact; the lists open wide; the checker,
+   New Pairs and Wallets to watch fill the screen. The head stays put and the tool scrolls under it.
+   The tool's own panel sits flat inside, the modal's head naming the tool. */
+dialog.util-modal {
+  overflow: hidden;
+}
+dialog.util-modal-wide {
+  width: min(1120px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+}
+dialog.util-modal-full {
+  width: min(1440px, calc(100vw - 48px));
+  height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 48px);
+}
+dialog.util-modal-lookup {
+  width: min(760px, calc(100vw - 32px));
+}
+dialog.util-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.util-modal .util-modal-frame {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.util-modal .util-modal-head {
+  flex: none;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 16px 20px 14px 24px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--brand-a) 7%, var(--surface-solid)),
+    var(--surface-solid)
+  );
+}
+.util-modal-head > .icon-btn {
+  margin-left: auto;
+  flex: none;
+}
+.util-modal-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--brand-ink);
+  background: color-mix(in srgb, var(--brand-a) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-a) 32%, transparent);
+}
+.util-modal-heading {
+  min-width: 0;
 }
 .util-modal-title {
+  font-size: 19px;
+  line-height: 1.2;
+}
+.util-modal-head .util-modal-blurb {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.util-modal-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px 26px;
+}
+/* The checker scrolls its own panes. */
+.util-modal-scroll.util-modal-panes {
   display: flex;
-  align-items: center;
-  gap: 9px;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
 }
-.util-modal-title svg {
-  color: var(--brand-ink);
-}
-.util-modal .about-body > .panel {
+.util-modal-scroll > .panel {
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
+}
+/* The modal's head names the tool, so the panel's own eyebrow would say it twice. */
+.util-modal-scroll > .panel > .section-head .eyebrow {
+  display: none;
+}
+.util-modal-scroll > .panel > .section-head h2 {
+  font-size: 18px;
+}
+/* Wallet labels and Your lookups head their panels with the tool's own name: the modal says it. */
+.util-modal-scroll > .tw-panel > .section-head h2,
+.util-modal-scroll > .util-recent > .section-head {
+  display: none;
+}
+@media (max-width: 640px) {
+  /* Phones: a full-height sheet, a strip of the page left above it to tap away. */
+  dialog.util-modal-wide,
+  dialog.util-modal-full {
+    width: 100vw;
+    max-width: 100vw;
+    height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+  dialog.util-modal-lookup {
+    width: 100vw;
+    max-width: 100vw;
+  }
+  .util-modal .util-modal-head {
+    padding: 12px 12px 10px 16px;
+    gap: 10px;
+    border-radius: 18px 18px 0 0;
+  }
+  .util-modal-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .util-modal-title {
+    font-size: 17px;
+  }
+  .util-modal-head .util-modal-blurb {
+    display: none;
+  }
+  .util-modal-scroll {
+    padding: 14px 14px calc(22px + env(safe-area-inset-bottom));
+  }
 }
 .util-intro h1 {
   font-size: 30px;
@@ -5837,6 +5956,502 @@ body:has(.util-toast) {
   .side-sides > li {
     grid-template-columns: 18px 84px minmax(40px, 1fr) 44px;
     column-gap: 8px;
+  }
+}
+/* ---- The Side Wallet Checker in its tool modal (redesigned 2026-12-08) ----
+   The KOL list on the left, the picked KOL (or how matching works) on the right, each scrolling on
+   its own. Below 900px one pane at a time: the list, with a KOL or the rules sliding over it. */
+.sw {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sw > .error,
+.sw > .skeleton-lines,
+.sw > .skeleton {
+  margin: 20px 24px;
+}
+.sw-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(360px, 440px) minmax(0, 1fr);
+}
+.sw-list-pane,
+.sw-detail {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.sw-list-pane {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 14px 18px 20px;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 45%, transparent);
+}
+.sw-detail {
+  padding: 20px 26px 28px;
+  container-type: inline-size;
+}
+.sw .sw-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.sw .side-stat {
+  padding: 10px 12px;
+}
+.sw .side-stat-value {
+  font-size: 20px;
+}
+.sw .side-stat-labeled .side-stat-value {
+  color: var(--brand-ink);
+}
+.sw-tools {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.sw-tools .side-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.sw-rules-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.sw-rules-btn.on {
+  color: var(--brand-ink);
+  border-color: color-mix(in srgb, var(--brand-a) 45%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 10%, transparent);
+}
+.sw-sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+.sw-sort .segmented {
+  flex: 1;
+  min-width: 0;
+}
+.sw-sort .segmented button {
+  flex: 1;
+  white-space: nowrap;
+}
+.sw-kols {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sw-kol {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px 34px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 8px 9px 6px;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+.sw-kol:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+.sw-kol.on,
+.sw-kol.on:hover {
+  background: color-mix(in srgb, var(--brand-a) 11%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--brand-a) 45%, transparent);
+  box-shadow: inset 3px 0 0 var(--brand-a);
+}
+.sw-kol .side-rank {
+  justify-self: center;
+}
+.sw-kol .side-rank.top {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--surface-3);
+}
+.sw-kol .side-rank.top-1 {
+  background: color-mix(in srgb, var(--warn) 28%, transparent);
+}
+.sw-kol .side-rank.top-2 {
+  background: color-mix(in srgb, var(--ink-2) 22%, transparent);
+}
+.sw-kol .side-rank.top-3 {
+  background: color-mix(in srgb, var(--series-2) 24%, transparent);
+}
+.sw-kol .side-avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+}
+.sw-kol-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sw-kol-who strong,
+.sw-kol-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-kol-figs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+.sw-kol-coins {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+}
+.sw-kol-coins strong {
+  font-size: 15px;
+}
+.sw-kol-sides {
+  display: inline-flex;
+  gap: 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.sw-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-2);
+}
+.sw-dot::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--brand-a);
+}
+.sw-dot-flagged {
+  color: var(--warn-ink);
+}
+.sw-dot-flagged::before {
+  background: var(--warn);
+}
+.sw-kol-go {
+  color: var(--muted);
+}
+.sw-kol.on .sw-kol-go {
+  color: var(--brand-ink);
+}
+.sw-empty {
+  margin: 12px 4px;
+}
+.sw .side-foot {
+  margin: 12px 4px 0;
+}
+/* Back to the list: a phone's pane only. */
+.sw-back {
+  display: none;
+}
+.sw .sw-how-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.sw-how > p.muted {
+  max-width: 78ch;
+  margin: 0 0 14px;
+}
+.sw .side-note {
+  margin: 16px 0 0;
+  padding: 9px 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 10%, transparent);
+  color: var(--ink-2);
+}
+.sw .side-rules {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+}
+/* The modal's .about-body h3 margins are for prose, not these cards' headings. */
+.sw .side-rule h3 {
+  margin: 0;
+}
+@container (min-width: 1000px) {
+  .sw .side-rules {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 520px) {
+  .sw .side-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The picked KOL: who, its counts, its links, then its side wallets. */
+.sw-kol-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.sw-kol-head .side-avatar.sw-face-lg {
+  width: 52px;
+  height: 52px;
+  font-size: 21px;
+}
+.sw-kol-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sw .sw-kol-id h3 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sw-kol-id a {
+  color: var(--ink-2);
+}
+.sw-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: inherit;
+}
+.sw-kol-acts {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+.sw-kol-acts .small-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sw-figs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.sw-fig {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.sw-fig dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sw-fig dd {
+  margin: 2px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sw-fig-possible dd {
+  color: var(--brand-ink);
+}
+.sw-fig-flagged dd {
+  color: var(--warn-ink);
+}
+.sw .side-drop.side-drop-inline {
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.sw .side-drop-inline .side-drop-head {
+  padding: 0 0 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+/* A wide pane: each wallet's figures on one line, its trades button at the end. */
+@container (min-width: 680px) {
+  .sw .side-sides > li {
+    grid-template-columns: 22px 128px minmax(120px, 1fr) 56px 250px;
+    grid-template-areas:
+      "rank wallet bar pct btn"
+      ". meta meta tags tags";
+    column-gap: 14px;
+    row-gap: 4px;
+    padding: 10px 8px;
+    border-radius: 10px;
+  }
+  .sw .side-trades-btn {
+    grid-area: btn;
+    justify-self: end;
+  }
+  .sw .side-tags {
+    grid-area: tags;
+    justify-content: flex-end;
+  }
+  .sw .side-wallet {
+    font-size: 13.5px;
+  }
+  .sw .side-bar {
+    height: 8px;
+  }
+}
+@media (max-width: 1100px) {
+  .sw-figs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+/* One pane at a time: the list, and a KOL or the rules over it. Both stay in the page, so the list
+   keeps its scroll while a KOL is open. */
+@media (max-width: 899px) {
+  .sw-panes {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "pane";
+  }
+  .sw-list-pane,
+  .sw-detail {
+    grid-area: pane;
+  }
+  .sw-list-pane {
+    border-right: none;
+    background: none;
+    padding: 14px 14px 18px;
+  }
+  .sw-detail {
+    padding: 10px 14px calc(24px + env(safe-area-inset-bottom));
+    background: var(--surface-solid);
+  }
+  .sw[data-pane="none"] .sw-detail,
+  .sw:not([data-pane="none"]) .sw-list-pane {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .sw:not([data-pane="none"]) .sw-detail {
+    animation: sw-in 0.18s ease-out;
+  }
+  .sw-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0 0 10px -6px;
+    padding: 6px 10px 6px 6px;
+    color: var(--brand-ink);
+  }
+  .sw .sw-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sw .side-stat {
+    padding: 8px;
+  }
+  .sw .side-stat-value {
+    font-size: 17px;
+  }
+  .sw .side-stat .small {
+    font-size: 10.5px;
+    line-height: 1.25;
+  }
+}
+@media (max-width: 640px) {
+  .sw-kol {
+    grid-template-columns: 22px 30px minmax(0, 1fr) auto 12px;
+    gap: 8px;
+    padding: 9px 4px;
+  }
+  .sw-kol .side-avatar {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    font-size: 13px;
+  }
+  .sw-kol .side-avatar-pic {
+    display: block;
+  }
+  .sw-kol-head {
+    gap: 12px;
+  }
+  .sw-kol-head .side-avatar.sw-face-lg {
+    display: grid;
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+  }
+  .sw-kol-head .side-avatar-pic.sw-face-lg {
+    display: block;
+  }
+  .sw .sw-kol-id h3 {
+    font-size: 19px;
+  }
+  .sw-kol-acts {
+    width: 100%;
+  }
+  .sw-kol-acts .small-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  /* Three coin counts over two side counts, filling both rows. */
+  .sw-figs {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .sw-fig {
+    grid-column: span 2;
+  }
+  .sw-fig-possible,
+  .sw-fig-flagged {
+    grid-column: span 3;
+  }
+  .sw-fig {
+    padding: 8px 10px;
+  }
+  .sw-fig dd {
+    font-size: 17px;
+  }
+  .sw-rules-btn {
+    padding-inline: 10px;
+  }
+}
+@keyframes sw-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sw:not([data-pane="none"]) .sw-detail {
+    animation: none;
+  }
+  .sw-kol {
+    transition: none;
   }
 }
 .tm-scanning {
@@ -29451,7 +30066,52 @@ button.wlm-remove:hover:not(:disabled) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* Phones (user ask 2026-12-08, columns were cut off past the token): #, token, market cap, holders
+   and score fit; the rest show in the open row. */
+.new-pair-stat.np-phone {
+  display: none;
+}
 @media (max-width: 640px) {
+  .new-pairs-table .np-wide {
+    display: none;
+  }
+  .new-pair-stat.np-phone {
+    display: block;
+  }
+  .new-pairs-table td,
+  .new-pairs-table th {
+    padding-inline: 6px;
+  }
+  /* The token column takes what the numbers leave and cuts its text to fit. */
+  .new-pairs-table .new-pair-row > td:nth-child(2) {
+    width: 100%;
+  }
+  .new-pair-token {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    max-width: calc(100vw - 236px);
+  }
+  .new-pair-token > .new-pair-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+    /* With no logo the initials are bare text, so this is the token's first child and would be rounded. */
+    border-radius: 0;
+  }
+  .new-pair-name > b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .new-pair-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .new-pairs .section-head {
+    flex-direction: column;
+    gap: 10px;
+  }
   .new-pair-holders {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
