@@ -59,8 +59,13 @@ describe("the extension's Pro trade window (user ask 2026-12-08)", () => {
     expect(tradeWindowFromUrl(`?tradeWindow=${A}&as=${encodeURIComponent("7xQ1…k2Ab")}`)).toEqual({
       mint: A,
       expect: "7xQ1…k2Ab",
+      fill: null,
     });
-    expect(tradeWindowFromUrl(`?tradeWindow=${A}&as=<b>`)).toEqual({ mint: A, expect: null });
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&as=<b>`)).toEqual({ mint: A, expect: null, fill: null });
+    // The extension's Trade tab: a buy or a sale set up, read as Trade Buddy's links are.
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&buy=0.5`)?.fill).toMatchObject({ side: "buy", amount: 0.5 });
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&sell=50`)?.fill).toMatchObject({ side: "sell", amount: 50 });
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&buy=1e9`)?.fill).toBeNull();
     expect(tradeWindowFromUrl(`?tradeWindow=nope`)).toBeNull();
     expect(tradeWindowFromUrl(`?trade=${A}&buy=1`)).toBeNull();
   });

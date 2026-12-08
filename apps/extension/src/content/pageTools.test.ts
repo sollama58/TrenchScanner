@@ -5,6 +5,7 @@ import { HolderMarks, holderNamed } from "./holderMarks";
 import { clampGeometry, defaultGeometry, dragged, MapTab } from "./mapTab";
 import { Toasts } from "./toasts";
 import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
+import { poolsOf } from "./coinPools";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { token } from "../shared/testToken";
 import { cleanTooltip, colorsOf, DEFAULT_COLORS, lighter, signalLook } from "../shared/tooltip";
@@ -28,8 +29,30 @@ describe("a coin's page", () => {
     expect(isTokenPage("terminal", `/trade/solana/${A}`)).toBe(true);
     document.body.innerHTML = `<a href="https://solscan.io/token/${A}">s</a><a href="https://pump.fun/coin/${A}">p</a>
       <a href="https://solscan.io/token/${B}">a trade of another coin</a>`;
-    expect(pageMint(document, "axiom", `/meme/${B}`)).toBe(A);
+    expect(pageMint(document, "axiom", "/meme/11111111111111111111111111111112")).toBe(A);
+    // The path names a coin the page links to: that is the page's coin.
+    expect(pageMint(document, "axiom", `/meme/${B}`)).toBe(B);
     expect(pageMint(document, "gmgn", `/sol/token/ref_${B}`)).toBe(B);
+  });
+
+  it("is the coin whose pool the page's address names, whatever the page links to more (user report 2026-12-08)", () => {
+    // A's Pump.fun bonding curve and PumpSwap pool (packages/core venueAccounts.ts gives the same).
+    const curve = "EzPGYC6yjRobeVbACwFLBCzdW2zoYoiELZkXBxgmMrMf";
+    const pool = "DLMZT1u76yfpURwPVQD1e3rcnWnqEeFRhW4JtAx9s5Dj";
+    expect(poolsOf(A)).toEqual([curve, pool]);
+    const copy = (mint: string) => `<button id="button-copy-address-context-${mint}">c</button>`;
+    // The header names A once; a trending bar and a watchlist name B three times.
+    document.body.innerHTML = copy(A) + copy(B) + copy(B) + `<a href="https://solscan.io/token/${B}">s</a>`;
+    expect(pageMint(document, "terminal", `/trade/solana/${curve}`)).toBe(A);
+    expect(pageMint(document, "terminal", `/trade/solana/${pool}`)).toBe(A);
+    expect(pageMint(document, "axiom", `/meme/${pool}`)).toBe(A);
+    // Another launchpad's pool: the links decide, leaving out other coins' rows.
+    const other = "11111111111111111111111111111112";
+    document.body.innerHTML =
+      copy(A) +
+      [1, 2, 3].map(() => `<a href="/trade/solana/${curve}"><span>${copy(B)}</span></a>`).join("") +
+      `<div data-trenches-item="x">${copy(B)}${copy(B)}</div>`;
+    expect(pageMint(document, "terminal", `/trade/solana/${other}`)).toBe(A);
   });
 
   it("finds the site's tab strip by its Top Traders tab", () => {
@@ -151,10 +174,10 @@ describe("holder markers", () => {
     const marks = new HolderMarks("gmgn", cleanTooltip({}), { holders: async () => map, openMap });
     marks.start();
     await vi.advanceTimersByTimeAsync(700);
-    const chip = document.getElementById("w1")!.nextElementSibling!;
+    const chip = document.getElementById("w1")!.firstElementChild!;
     expect(chip.tagName).toBe("TRENCH-OVERLAY-HOLDER");
     // A plain holder gets nothing.
-    expect(document.getElementById("w2")!.nextElementSibling?.tagName).toBe("SPAN");
+    expect(document.getElementById("w2")!.firstElementChild).toBeNull();
     expect(document.querySelectorAll("trench-overlay-holder")).toHaveLength(1);
     marks.applyPrefs(cleanTooltip({ holderMarks: { enabled: false } }));
     await vi.advanceTimersByTimeAsync(700);
@@ -165,10 +188,10 @@ describe("holder markers", () => {
     vi.useRealTimers();
   });
 
-  it("puts one chip per wallet per row, right of the address (user report 2026-12-08)", async () => {
+  it("puts one chip per wallet per row, above the address and inside it (user reports 2026-12-08)", async () => {
     vi.useFakeTimers();
     history.pushState({}, "", `/sol/token/${A}`);
-    // An explorer icon link before the address, and the address as text: one chip, after the text.
+    // An explorer icon link before the address, and the address as text: one chip, on the text.
     // The same wallet in the trades list further down is another spot, with its own chip.
     document.body.innerHTML = `<div class="holders">
       <div class="row"><span class="cell"><a id="icon" href="https://solscan.io/account/${W1}"><img alt=""></a>
@@ -177,10 +200,25 @@ describe("holder markers", () => {
     const marks = new HolderMarks("gmgn", cleanTooltip({}), { holders: async () => map, openMap: vi.fn() });
     marks.start();
     await vi.advanceTimersByTimeAsync(700);
-    expect(document.getElementById("icon")!.nextElementSibling?.tagName).not.toBe("TRENCH-OVERLAY-HOLDER");
-    expect(document.getElementById("addr")!.nextElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
-    expect(document.getElementById("trade")!.nextElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("icon")!.firstElementChild?.tagName).not.toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("addr")!.firstElementChild?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("trade")!.firstElementChild?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
     expect(document.querySelectorAll("trench-overlay-holder")).toHaveLength(2);
+    marks.stop();
+    history.pushState({}, "", "/");
+    vi.useRealTimers();
+  });
+
+  it("puts the tags just before a name that clips its overflow, so they aren't cut off", async () => {
+    vi.useFakeTimers();
+    history.pushState({}, "", `/sol/token/${A}`);
+    document.body.innerHTML = `<div class="row"><span id="cut" style="overflow: hidden; text-overflow: ellipsis">2Q3j…PryF</span></div>`;
+    const marks = new HolderMarks("gmgn", cleanTooltip({}), { holders: async () => map, openMap: vi.fn() });
+    marks.start();
+    await vi.advanceTimersByTimeAsync(700);
+    const cut = document.getElementById("cut")!;
+    expect(cut.firstElementChild).toBeNull();
+    expect(cut.previousElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
     marks.stop();
     history.pushState({}, "", "/");
     vi.useRealTimers();
@@ -209,7 +247,7 @@ describe("holder markers", () => {
     expect(reads).toEqual([A, B]);
     answers[1]!({ ...map, mint: B });
     await vi.advanceTimersByTimeAsync(700);
-    expect(document.getElementById("w1")!.nextElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("w1")!.firstElementChild?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
     marks.stop();
     history.pushState({}, "", "/");
     vi.useRealTimers();
@@ -303,6 +341,62 @@ describe("the coin window (user ask 2026-12-08)", () => {
     manual.show();
     expect(open()).toBe(true);
     manual.stop();
+    (globalThis as { chrome?: unknown }).chrome = chromeBefore;
+    history.pushState({}, "", "/");
+    vi.useRealTimers();
+  });
+
+  it("minimizes to a square in the corner, kept across reloads and followed by other tabs", async () => {
+    vi.useFakeTimers();
+    const chromeBefore = (globalThis as { chrome?: unknown }).chrome;
+    let stored: Record<string, unknown> = {
+      coinWindow: { axiom: { x: 100, y: 80, w: 500, h: 600, folded: true } },
+    };
+    const listeners: Array<(c: Record<string, { newValue?: unknown }>, area: string) => void> = [];
+    (globalThis as { chrome?: unknown }).chrome = {
+      runtime: { getURL: (path: string) => `chrome-extension://x/${path}` },
+      storage: {
+        local: {
+          get: async () => stored,
+          set: async (items: Record<string, unknown>) => {
+            stored = { ...stored, ...items };
+            for (const l of listeners) l({ coinWindow: { newValue: items.coinWindow } }, "local");
+          },
+        },
+        onChanged: {
+          addListener: (l: (typeof listeners)[number]) => listeners.push(l),
+          removeListener: (l: (typeof listeners)[number]) => listeners.splice(listeners.indexOf(l), 1),
+        },
+      },
+    };
+    history.pushState({}, "", `/meme/${B}`);
+    document.body.innerHTML = `<a href="https://solscan.io/token/${A}">s</a>`;
+    const host = () => document.querySelector<HTMLElement>("trench-overlay-map");
+    const tab = new MapTab("axiom", cleanTooltip({}));
+    tab.start();
+    await vi.advanceTimersByTimeAsync(1_100);
+    // Minimized before the reload: it comes back as the corner square, not where it was.
+    expect(host()?.classList.contains("folded")).toBe(true);
+    expect(host()?.style.right).toBe("16px");
+    expect(host()?.style.width).toBe("52px");
+    // Another tab opens it: this one follows, to the saved place and size.
+    listeners[0]?.(
+      { coinWindow: { newValue: { axiom: { x: 100, y: 80, w: 500, h: 600, folded: false } } } },
+      "local",
+    );
+    expect(host()?.classList.contains("folded")).toBe(false);
+    expect(host()?.style.left).toBe("100px");
+    expect(host()?.style.width).toBe("500px");
+    // The tab of a minimized window opens it rather than closing it, and that is saved.
+    (tab as unknown as { setFolded(f: boolean): void }).setFolded(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect((stored.coinWindow as { axiom: { folded: boolean } }).axiom.folded).toBe(true);
+    (tab as unknown as { toggle(): void }).toggle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host()?.classList.contains("folded")).toBe(false);
+    expect((stored.coinWindow as { axiom: { folded: boolean } }).axiom.folded).toBe(false);
+    tab.stop();
+    expect(listeners).toHaveLength(0);
     (globalThis as { chrome?: unknown }).chrome = chromeBefore;
     history.pushState({}, "", "/");
     vi.useRealTimers();

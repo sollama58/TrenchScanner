@@ -139,6 +139,12 @@ export interface TradeWindowLink {
   mint: string;
   /** The extension's account as its panel shows it, or null when not given or not that shape. */
   expect: string | null;
+  /**
+   * What the extension's Trade tab set up (user ask 2026-12-08): `&buy=<SOL>` or `&sell=<percent>`,
+   * read as the Trade Buddy link's are. It only fills the Trade panel; the reader presses Buy or
+   * Sell, and the wallet signs.
+   */
+  fill: TradeFill | null;
 }
 
 /** The trade window the address bar asks for, or null for the ordinary site. */
@@ -147,7 +153,12 @@ export function tradeWindowFromUrl(search = window.location.search): TradeWindow
   const mint = params.get(TRADE_WINDOW_PARAM);
   if (!mint || !MINT_RE.test(mint)) return null;
   const as = params.get("as");
-  return { mint, expect: as && SHORT_WALLET_RE.test(as) ? as : null };
+  const fill = tradeLinkFromUrl(
+    `?${TRADE_PARAM}=${mint}&${new URLSearchParams(
+      [...params].filter(([k]) => k === "buy" || k === "sell"),
+    ).toString()}`,
+  );
+  return { mint, expect: as && SHORT_WALLET_RE.test(as) ? as : null, fill };
 }
 
 /** Whether `wallet` is the one a shortened form ("7xQ1…k2Ab") names. */
