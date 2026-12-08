@@ -29,6 +29,13 @@ export const ADMIN_SECTIONS = [
     group: "Models",
     blurb: "Every seat, what it was fit on, and the trainer.",
   },
+  {
+    id: "modelspage",
+    label: "Models page (old)",
+    group: "Models",
+    blurb:
+      "The public Models page before the team builder: leaderboard, rates vs KOLs, the week and winners.",
+  },
   { id: "wallets", label: "Wallets", group: "Scanning", blurb: "Wallet risk, coins and stop causes." },
   {
     id: "tokensage",
