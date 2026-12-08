@@ -141,7 +141,7 @@ describe.skipIf(!dbAvailable)("GET /curated/stats", () => {
       "/curated/insights?days=13",
       "/curated/insights?days=1",
       "/curated/models?days=45",
-      "/curated/models?days=2",
+      "/curated/models?days=4",
     ]) {
       expect((await get(url)).statusCode).toBe(400);
     }
@@ -152,6 +152,11 @@ describe.skipIf(!dbAvailable)("GET /curated/stats", () => {
     const three = await get("/curated/models?days=3");
     expect(three.statusCode).toBe(200);
     expect(three.json().window.days).toBe(3);
+    for (const d of [2, 5, 14]) {
+      const res = await get(`/curated/models?days=${d}`);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().window.days).toBe(d);
+    }
     const board = await get("/curated/models?days=7");
     expect(board.statusCode).toBe(200);
     expect(board.json().window.days).toBe(7);

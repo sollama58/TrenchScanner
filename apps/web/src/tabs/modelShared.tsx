@@ -19,11 +19,20 @@ export type WindowDays = (typeof WINDOWS)[number];
 /** The rest of the Models tab reads one fixed window: there isn't more history than this to tell apart. */
 export const PAGE_DAYS = 7;
 
+/**
+ * The Models page's one window (2026-12-08): a switch between 24h, 3 days and 7 days confused
+ * readers, so every figure on the page is over the last 5 days.
+ */
+export const BOARD_DAYS = 5;
+
+/** The windows a model's Under the hood breaks its record down over. */
+export const BREAKDOWN_WINDOWS = [1, 2, 5, 7, 14] as const;
+
 /** "24 hours" / "7 days", for running text. */
-export const windowLong = (days: number) => (days === 1 ? "24 hours" : `${days} days`);
+export const windowLong = (days: number) => (days <= 2 ? `${days * 24} hours` : `${days} days`);
 
 /** "24h" / "7d", for a switch or a table cell. */
-export const windowShort = (days: number) => (days === 1 ? "24h" : `${days}d`);
+export const windowShort = (days: number) => (days <= 2 ? `${days * 24}h` : `${days}d`);
 
 export const LEARNER_NAME = {
   logistic: "Logistic regression",

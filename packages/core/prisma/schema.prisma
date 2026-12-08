@@ -4232,6 +4232,51 @@ model OverhangReading {
   @@index([alertAt])
 }
 
+/// A called coin's Overhang read from the chain, holders first (owner ask 2026-12-08; core's
+/// wallets/holderOverhang.ts, the scanner's ownOverhangJob.ts): what the coin's largest holders
+/// hold, what that cost them (their own buys, and a sender's cost for a bag that arrived by
+/// transfer) and so the profit they have not sold, over the SOL in the curve. A series per call:
+/// one row per `minute` after it (ownOverhangJob.ts OWN_OVERHANG_MINUTES). In SOL and whole
+/// tokens. Recorded only: nothing screens, scores, alerts or exits on it. `credits` is the Helius
+/// credits the reading asked for; the day's sum is the job's spend cap. Swept on the snapshot
+/// horizon (cleanupJob.ts).
+model OwnOverhangReading {
+  id              String   @id @default(cuid())
+  mintAddress     String
+  /// The model call (CuratedAlert.createdAt) the series is pinned to, and that call's row.
+  alertAt         DateTime
+  curatedAlertId  String?
+  /// Minutes after the call this reading was due at.
+  minute          Int
+  readAt          DateTime
+  /// The curve's price (SOL a whole token) and real SOL; null off the curve or on a coin-quoted one.
+  priceSol        Float?
+  liquiditySol    Float?
+  supplyTokens    Float?
+  holdersRead     Int
+  /// Holders with a cost for at least half of what they hold.
+  holdersCosted   Int
+  holdersInProfit Int
+  /// Whole tokens the read holders hold; the parts with a cost, with a sender's cost, and without one.
+  heldTokens      Float
+  costedTokens    Float
+  inheritedTokens Float
+  unknownTokens   Float
+  unsoldSol       Float
+  underwaterSol   Float
+  top5Share       Float?
+  /// Unsold profit over the curve's real SOL.
+  overhang        Float?
+  credits         Int
+  /// The holders read, packed (core PackedHolderOverhangWallet).
+  wallets         Json
+  createdAt       DateTime @default(now())
+
+  @@unique([mintAddress, alertAt, minute])
+  @@index([alertAt])
+  @@index([readAt])
+}
+
 /// A coin's bubble map kept at a moment other than its first model call (user ask 2026-10-16):
 /// "screen", when it first passed the safety screen inside the band (the Stream's entry), kept by
 /// the scan for everyone; "filter", when a user's filter first caught it and that user opened it,

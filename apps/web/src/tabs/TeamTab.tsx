@@ -11,7 +11,7 @@ import { modelColor } from "../modelColor";
 import { STYLES, styleOf, type TradingStyle } from "../modelStyle";
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
-import { PAGE_DAYS, WINDOWS, windowLong, windowShort, type WindowDays } from "./modelShared";
+import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -27,10 +27,44 @@ export function cardFigures(e: LeaderboardEntry) {
   const live = e.composite.live;
   return {
     r2: live.winRatePct,
+    r4: live.goalRatePct,
+    r10: live.tenXRatePct ?? null,
     catches: e.liveCatch?.pct ?? null,
     ret: live.avgSimReturnPct ?? null,
     graded: live.graded,
   };
+}
+
+/** One row of a style list: Rank | 2x / 4x / 10x | Catch | Profit, each a small label over its figure. */
+function StatLine({ entry: e }: { entry: LeaderboardEntry }) {
+  const f = cardFigures(e);
+  const warming = e.composite.warmingUp;
+  return (
+    <span className="tb-stats" title={warming ? "Warming up" : `${f.graded.toLocaleString()} graded alerts`}>
+      <span className="tb-stat rank">
+        <i>Rank</i>
+        <b>#{e.rank}</b>
+      </span>
+      <span className="tb-stat runs">
+        <i>2x / 4x / 10x</i>
+        <b>
+          {pct(f.r2, 1)}
+          <em>/</em>
+          {pct(f.r4, 1)}
+          <em>/</em>
+          {pct(f.r10, 1)}
+        </b>
+      </span>
+      <span className="tb-stat">
+        <i>Catch</i>
+        <b>{pct(f.catches, 0)}</b>
+      </span>
+      <span className="tb-stat">
+        <i>Profit</i>
+        <Profit value={f.ret} />
+      </span>
+    </span>
+  );
 }
 
 /** The podium: the board's order (vs market) among models with a seasoned, scored record. */
@@ -52,7 +86,7 @@ export function shelvesOf(
 
 export function ModelTab({ guest = false }: { guest?: boolean }) {
   const now = useNow(60_000);
-  const [days, setDays] = useState<WindowDays>(PAGE_DAYS);
+  const days = BOARD_DAYS;
   const [pick, setPick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -145,19 +179,10 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <AsOf computedAt={lb.computedAt} now={now} />
           </p>
         </div>
-        <div className="tb-window" role="group" aria-label="Window">
-          {WINDOWS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={d === days}
-              className={d === days ? "on" : ""}
-              onClick={() => setDays(d)}
-            >
-              {windowShort(d)}
-            </button>
-          ))}
-        </div>
+        <p className="tb-window" title="Every figure on this page is over the same window">
+          <span className="tb-window-dot" aria-hidden />
+          Stats averaged from the last {windowLong(days)}
+        </p>
       </header>
 
       <section className="tb-hero" aria-label="Your team" ref={hero}>
@@ -306,7 +331,6 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
               </header>
               <ul className="tb-list">
                 {items.map((e) => {
-                  const f = cardFigures(e);
                   const add = adds.get(e.id);
                   const on = onTeam.has(e.id);
                   return (
@@ -315,25 +339,6 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                         <ModelBadge kind={style.kind} name={e.name} size={40} />
                         <span className="tb-names">
                           <strong>{e.name}</strong>
-                          <span className="tb-mini small muted">
-                            <span>
-                              2x <b className="num">{pct(f.r2, 1)}</b>
-                            </span>
-                            <span>
-                              catches <b className="num">{pct(f.catches, 1)}</b>
-                            </span>
-                            <Profit value={f.ret} />
-                          </span>
-                          <span className="tb-meta small muted">
-                            #{e.rank} ·{" "}
-                            {e.composite.warmingUp ? "warming up" : `${f.graded.toLocaleString()} graded`}
-                            {add?.adds && !on ? (
-                              <span className="tb-gain">
-                                {" "}
-                                · +{add.adds} runner{add.adds === 1 ? "" : "s"} if added
-                              </span>
-                            ) : null}
-                          </span>
                         </span>
                       </button>
                       {!guest && (
@@ -348,6 +353,12 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                           {on ? "✓ On team" : "+ Add"}
                         </button>
                       )}
+                      <StatLine entry={e} />
+                      {add?.adds && !on ? (
+                        <span className="tb-gain small">
+                          +{add.adds} runner{add.adds === 1 ? "" : "s"} if added
+                        </span>
+                      ) : null}
                     </li>
                   );
                 })}

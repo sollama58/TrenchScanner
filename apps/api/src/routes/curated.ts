@@ -111,7 +111,7 @@ const REPORT_STALE_MS = 6 * 3_600_000;
  */
 const ON_DEMAND_STALE_MS = 10 * 60_000;
 /** The windows keepWarm refills: the board's, and the report's. */
-const WARM_BOARD_DAYS: readonly number[] = [1, 3, 7, 30];
+const WARM_BOARD_DAYS: readonly number[] = [1, 3, 5, 7, 30];
 const WARM_INSIGHTS_DAYS: readonly number[] = [7];
 /** How often the report keeper (createReportCaches' keepWarm) checks for a refill falling due. */
 const REPORT_KEEP_WARM_MS = 60_000;
@@ -163,11 +163,12 @@ const LEARNING_ZONES_PER_CALLER = 4;
 const LEARNING_ZONE_BUDGET_WINDOW_MS = 10 * 60_000;
 
 /**
- * The leaderboard also serves 24h and 3-day windows: the Models vs baseline chart switches between
- * 24h, 3 days and 7 days. Each is a few grouped reads over the shared 30-day market rows, far
- * lighter than an insights fill, and still one cache entry per window.
+ * The leaderboard also serves shorter windows: the Models vs baseline chart switches between 24h,
+ * 3 days and 7 days, the Models page reads 5 days (2026-12-08), and a model's window breaks its
+ * record down over 24h, 48h, 5, 7 and 14 days. Each is a few grouped reads over the shared 30-day
+ * market rows, far lighter than an insights fill, and still one cache entry per window.
  */
-const LEADERBOARD_WINDOWS_DAYS = [1, 3, ...REPORT_WINDOWS_DAYS] as const;
+const LEADERBOARD_WINDOWS_DAYS = [1, 2, 3, 5, 14, ...REPORT_WINDOWS_DAYS] as const;
 
 export const leaderboardDaysSchema = z.coerce
   .number()

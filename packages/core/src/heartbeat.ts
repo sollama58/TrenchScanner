@@ -18,6 +18,7 @@ export type HeartbeatJob =
   | "curator-training"
   | "match-peaks"
   | "overhang"
+  | "own-overhang"
   | "ai-judge"
   | "champion-refresh"
   | "model-backup"
@@ -81,6 +82,8 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   "match-peaks": "scanner",
   // Beside the alerts it reads for: a reading is worth most in the call's first minute.
   overhang: "scanner",
+  // Beside the alerts it reads for, with the Helius key.
+  "own-overhang": "scanner",
   "telegram-dispatch": "scanner",
   // Beside the Telegram dispatcher, on the same read horizon and the same alert wake-ups.
   "web-push-dispatch": "scanner",
