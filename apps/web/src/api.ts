@@ -1986,6 +1986,8 @@ export interface FeedAppearance {
   feesBadgeRev: number;
   /** Which default sniperTop10 it was saved against (appearance.ts SNIPER_TOP10_REV). */
   sniperTop10Rev: number;
+  /** Which default card field list `hidden` was saved against (appearance.ts HIDDEN_REV). */
+  hiddenRev: number;
   /** Bubble maps open with same-exchange ties drawn; off by default (absent from older API builds: off). */
   bubbleCexLinks: boolean;
   /** Bubble maps name the wallets that fund clusters on a label by their diamond; off by default (absent from older API builds: off). */

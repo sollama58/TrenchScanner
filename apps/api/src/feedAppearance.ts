@@ -102,6 +102,12 @@ export const FEES_BADGE_REV = 2;
  * changed it, and reads as off (user ask 2026-10-23).
  */
 export const SNIPER_TOP10_REV = 2;
+/**
+ * Which default card field list a look was saved against (apps/web/src/appearance.ts has the same):
+ * a list saved before the Cohort tile went off by default gets it hidden once, and a list saved
+ * since keeps whatever it says (user ask 2026-12-08: Cohort is no longer a default reading).
+ */
+export const HIDDEN_REV = 2;
 /** The chart marks no trade under this many SOL, whatever the setting (user ask 2026-10-18). */
 /**
  * How often an open bubble map may redraw, in seconds (user ask 2026-10-19): the choices
@@ -169,6 +175,8 @@ export const feedAppearanceSchema = z
     sniperTop10: z.boolean().default(false),
     /** Which default sniperTop10 was saved against; see SNIPER_TOP10_REV and parseFeedAppearance. */
     sniperTop10Rev: z.literal(SNIPER_TOP10_REV).default(SNIPER_TOP10_REV),
+    /** Which default field list `hidden` was saved against; see HIDDEN_REV and parseFeedAppearance. */
+    hiddenRev: z.literal(HIDDEN_REV).default(HIDDEN_REV),
     /**
      * The opt-in CEX-funded switch from before the tile took the Dev tile's default place (user ask
      * 2026-10-13): accepted from older tabs, ignored. CEX-funded is a default tile now, hidden like
@@ -398,6 +406,7 @@ export const DEFAULT_FEED_APPEARANCE: FeedAppearance = {
   reasons: false,
   sniperTop10: false,
   sniperTop10Rev: SNIPER_TOP10_REV,
+  hiddenRev: HIDDEN_REV,
   devTile: false,
   largest: false,
   kolBundled: false,
@@ -451,9 +460,10 @@ export const DEFAULT_FEED_APPEARANCE: FeedAppearance = {
   chartTrendExtend: false,
   // Off by default, switchable back on in Customize: the composite score tile, so the stat tiles
   // fill a clean 4 x 2 grid, the TokenSage button (the token view keeps its own) and the 1st Buyers
-  // Holding tile, which Snipers replaced (user asks 2026-10-14). The header's calibrated 2x pill
-  // shows unless an account saved it hidden. An account that saved its own field list keeps that list.
-  hidden: ["score", "sage", "snipers"],
+  // Holding tile, which Snipers replaced (user asks 2026-10-14), and Cohort (user ask 2026-12-08).
+  // The header's calibrated 2x pill shows unless an account saved it hidden. An account that saved
+  // its own field list keeps that list, but for Cohort, hidden once (HIDDEN_REV).
+  hidden: ["score", "sage", "snipers", "cohort"],
 };
 
 /**
@@ -491,7 +501,8 @@ export function parseFeedAppearance(stored: unknown): FeedAppearance {
       key === "chartEventFirst" ||
       key === "hideBelowMcapRev" ||
       key === "feesBadgeRev" ||
-      key === "sniperTop10Rev"
+      key === "sniperTop10Rev" ||
+      key === "hiddenRev"
     )
       continue;
     const parsed = feedAppearanceSchema.shape[key].safeParse(raw[key]);
@@ -502,6 +513,11 @@ export function parseFeedAppearance(stored: unknown): FeedAppearance {
   out.hidden = Array.isArray(raw.hidden)
     ? [...new Set(raw.hidden.filter((f): f is string => typeof f === "string" && known.has(f)))]
     : DEFAULT_FEED_APPEARANCE.hidden;
+  // Saved before Cohort went off by default: hidden once, as the new default has it.
+  const hidden = out.hidden as string[];
+  if (raw.hiddenRev !== HIDDEN_REV && Array.isArray(raw.hidden) && !hidden.includes("cohort"))
+    out.hidden = [...hidden, "cohort"];
+  out.hiddenRev = HIDDEN_REV;
   const sites = new Set<string>(QUICK_LINKS);
   out.quickLinks = Array.isArray(raw.quickLinks)
     ? [...new Set(raw.quickLinks.filter((l): l is string => typeof l === "string" && sites.has(l)))]
