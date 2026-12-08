@@ -125,6 +125,9 @@ describe.skipIf(!dbAvailable)("FDSA review pipeline", () => {
         FDSA_SCREEN_MIN_SCORE: 0.7,
         // The fixed bar and the model's own "trade"; the ranked desk has its own test below.
         FDSA_TRADE_TOP_PCT: 0,
+        // The decide stage's trade or pass, which these tests read; "screen" and "screen-plan"
+        // (the default since 2026-12-08) have their own tests below.
+        FDSA_ENTRY_SOURCE: "decide",
         FDSA_DAILY_BUDGET_USD: 1,
         FDSA_EXIT_RESERVE_PCT: 25,
         AI_DAILY_BUDGET_USD: 1,
