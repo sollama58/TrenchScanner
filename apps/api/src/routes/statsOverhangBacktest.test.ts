@@ -2,7 +2,7 @@
 import "../bootstrap-env.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@trenchscanner/core";
-import { bandBacktest, buildOverhangBacktest, curveAt } from "./statsOverhangBacktest.js";
+import { bandBacktest, bandByCurve, buildOverhangBacktest, curveAt } from "./statsOverhangBacktest.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
 const TAG = `ohbt-${Date.now()}`;
@@ -47,6 +47,33 @@ describe("bandBacktest", () => {
     expect(fixed[3]!.winPct).toBeNull();
     expect(quarters.map((b) => b.calls)).toEqual([1, 1, 1, 1]);
     expect(quarters[3]).toMatchObject({ from: 2, to: null, stopPct: 100 });
+  });
+});
+
+describe("bandByCurve", () => {
+  it("splits each third of the curve at its own median overhang", () => {
+    const coin = (sold: number, overhang: number, won: boolean) => ({ sold, overhang, won, stopped: !won });
+    const thirds = bandByCurve([
+      coin(10, 0.1, true),
+      coin(20, 0.9, false),
+      coin(300, 0.2, false),
+      coin(310, 0.8, false),
+      coin(600, 0.5, true),
+      coin(610, 1.5, true),
+      { sold: 50, overhang: null, won: true, stopped: false },
+    ]);
+    expect(thirds.map((t) => [t.soldFrom, t.soldTo])).toEqual([
+      [10, 20],
+      [300, 310],
+      [600, 610],
+    ]);
+    expect(thirds[0]!.lighter).toMatchObject({ calls: 1, winPct: 100 });
+    expect(thirds[0]!.heavier).toMatchObject({ calls: 1, winPct: 0, stopPct: 100, from: 0.9 });
+    expect(thirds[2]!.heavier).toMatchObject({ winPct: 100 });
+  });
+
+  it("answers nothing for too few calls", () => {
+    expect(bandByCurve([{ sold: 1, overhang: 1, won: true, stopped: false }])).toEqual([]);
   });
 });
 
