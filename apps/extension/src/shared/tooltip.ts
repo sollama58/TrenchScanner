@@ -160,6 +160,11 @@ export interface ToastPrefs {
 /** The bubble map tab on a coin's page (user ask 2026-10-25). */
 export interface MapTabPrefs {
   enabled: boolean;
+  /**
+   * The coin window opens by itself on each coin's page (user ask 2026-12-08). Closing it keeps it
+   * closed for that coin; the Bubble map tab opens it again.
+   */
+  autoOpen: boolean;
 }
 
 /**
@@ -401,7 +406,7 @@ export const DEFAULT_TOOLTIP: TooltipPrefs = {
   buddyWallets: [],
   boardStats: { enabled: false, maxAgeMinutes: 30 },
   toast: DEFAULT_TOAST,
-  mapTab: { enabled: true },
+  mapTab: { enabled: true, autoOpen: true },
   safety: { mode: "off", columns: { new: true, soon: true, graduated: true, other: true } },
   holderMarks: { enabled: true },
   signals: {},
@@ -703,7 +708,10 @@ export function cleanTooltip(raw: unknown): TooltipPrefs {
     buddyWallets: cleanWallets(value.buddyWallets),
     boardStats: cleanBoardStats(value.boardStats),
     toast: cleanToast(value.toast),
-    mapTab: { enabled: (value.mapTab as Partial<MapTabPrefs> | undefined)?.enabled !== false },
+    mapTab: {
+      enabled: (value.mapTab as Partial<MapTabPrefs> | undefined)?.enabled !== false,
+      autoOpen: (value.mapTab as Partial<MapTabPrefs> | undefined)?.autoOpen !== false,
+    },
     safety: cleanSafety(value.safety),
     holderMarks: {
       enabled: (value.holderMarks as Partial<HolderMarksPrefs> | undefined)?.enabled !== false,

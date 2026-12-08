@@ -87,6 +87,26 @@ describe("withHolderKinds (user ask 2026-10-15)", () => {
     ]);
   });
 
+  it("tells block one's wallets from block zero's", () => {
+    const out = withHolderKinds(
+      onChain,
+      new Map(),
+      new Map(),
+      { WALLET_HOLDINGS_MIN_USD: 25 },
+      undefined,
+      now,
+      new Set(["C", "D"]),
+      new Set(),
+      new Set(["D"]),
+    )!;
+    expect(out.linkedHolders).toEqual([
+      { wallet: "A", pct: 5 },
+      { wallet: "B", pct: 3, cexFunder: "EX" },
+      { wallet: "C", pct: 1, blockZero: true },
+      { wallet: "D", pct: 0.5, blockZero: true, blockOne: true },
+    ]);
+  });
+
   it("passes a profile without a holder list through", () => {
     const bare = { mintAddress: "MINT" } as unknown as OnChainProfile;
     expect(withHolderKinds(bare, earliest, holdings, { WALLET_HOLDINGS_MIN_USD: 25 })).toBe(bare);

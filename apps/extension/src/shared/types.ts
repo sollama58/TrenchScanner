@@ -119,6 +119,8 @@ export interface OverlayBubbleHolder {
   cluster: number | null;
   sameTime: number | null;
   trait: OverlayTrait | null;
+  /** For a "blockZero" holder, the launch block it bought in (0 or 1); absent or null when unknown. */
+  block?: 0 | 1 | null;
   cex: boolean;
   creatorTied: boolean;
 }
@@ -238,7 +240,14 @@ export type PanelRequest =
   /** Hides a coin's ring, pill, card and alerts for a while (0 minutes wakes it). */
   | { type: "snooze"; mint: string; minutes: number }
   /** The coin a page's "Look up" asked the panel to show, taken once. */
-  | { type: "pendingCoin" };
+  | { type: "pendingCoin" }
+  /** The coin window's frame (map/page.ts): the settings and display choices its card is drawn with. */
+  | { type: "windowSetup" };
+
+export interface WindowSetup {
+  settings: OverlaySettings;
+  tooltip: TooltipPrefs;
+}
 
 export interface CoinAnswer {
   /** Null when the scanner never stored the coin. */

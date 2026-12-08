@@ -15,6 +15,15 @@ describe("the store listing and privacy policy against the manifest (audit EX-2)
     expect(gaps).toEqual([]);
   });
 
+  it("catch a content script site neither names", () => {
+    const manifest = { content_scripts: [{ matches: ["https://axiom.trade/*", "https://evil.example/*"] }] };
+    const storeMd = "- `https://axiom.trade/*`";
+    expect(storePolicyGaps(manifest, storeMd, "<p>It runs on Axiom.</p>")).toEqual([
+      "STORE.md doesn't list the content script's site https://evil.example/*",
+      "the privacy policy doesn't name the content script's site https://evil.example/*",
+    ]);
+  });
+
   it("catch a permission neither names", () => {
     const manifest = { permissions: ["storage", "tabs"], host_permissions: ["https://*/*"] };
     const storeMd = "  - `storage`: keeps the key.";

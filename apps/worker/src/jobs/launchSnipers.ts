@@ -280,6 +280,17 @@ export function blockZeroWalletsFromCache(mint: string): ReadonlySet<string> | u
 }
 
 /**
+ * The wallets that bought in block one only (the slot after the create's, user ask 2026-12-08), and
+ * their token accounts: blockZeroWalletsFromCache's set includes them, and this tells them apart, so
+ * the extension can tag B0 and B1 apart. Undefined as blockZeroWalletsFromCache is.
+ */
+export function blockOneWalletsFromCache(mint: string): ReadonlySet<string> | undefined {
+  const e = entries.get(mint);
+  if (!e || e.figures.blockZeroBuyers === null) return undefined;
+  return new Set(e.blockOne.flatMap((b) => [b.wallet, b.tokenAccount]));
+}
+
+/**
  * The wallets that bought back a washed bundle in the launch's first seconds (core's
  * findWashedBundle), and their token accounts, for the bubble map's "Washed" mark (user ask
  * 2026-12-05). Undefined until the launch is read, and for a read with no slots or saved before the

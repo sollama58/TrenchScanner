@@ -31,6 +31,12 @@ export interface OverlayBubbleHolder {
   sameTime: number | null;
   /** Its wallet type as the scan read it (block zero first, then sniper, fresh, empty); null for none. */
   trait: OverlayTrait | null;
+  /**
+   * For a "blockZero" holder, the launch block it bought in: 0 (the create's own) or 1 (the next,
+   * user ask 2026-12-08), null when the scan didn't tell them apart (before it did) or for any other
+   * holder. Extensions before 0.10.0 show both as "B0/1".
+   */
+  block?: 0 | 1 | null;
   /** An exchange (or a busy service) paid for it. */
   cex: boolean;
   /** Counted in the supply tied to the creator. */
@@ -119,6 +125,7 @@ interface ListedHolder {
   cexFunder?: string;
   sniper?: boolean;
   blockZero?: boolean;
+  blockOne?: boolean;
   washed?: boolean;
   fresh?: boolean;
   empty?: boolean;
@@ -179,6 +186,15 @@ function traitOf(h: ListedHolder | undefined): OverlayTrait | null {
   return h.blockZero ? "blockZero" : h.sniper ? "sniper" : h.fresh ? "fresh" : h.empty ? "empty" : null;
 }
 
+/** Which launch block a block-zero holder bought in (OverlayBubbleHolder.block). */
+function blockOf(h: ListedHolder | undefined): 0 | 1 | null {
+  if (!h || h.washed || !h.blockZero) return null;
+  if (h.blockOne) return 1;
+  // A block-one wallet carries blockOne since 0.10.0's scans. One marked by a scan between #1380
+  // and then reads as block zero until the coin's next scan, which every cycle writes.
+  return 0;
+}
+
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function countOf(count: number | null, of: number | null): OverlayCount | null {
@@ -234,6 +250,7 @@ export function overlayBubbleMap(
       cluster: clusterOf.get(h.wallet) ?? null,
       sameTime: groupOf.get(h.wallet) ?? null,
       trait: traitOf(read),
+      block: blockOf(read),
       cex: typeof (h.cexFunder ?? read.cexFunder) === "string",
       creatorTied: read.creatorTied === true,
     };

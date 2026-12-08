@@ -42,7 +42,11 @@ import { type KolBundledReading } from "./kolBundled.js";
 import { cachedHolderSolLamports, linkedHoldersOf } from "./linkedWallets.js";
 import { emptyWalletReading, type WalletHoldings } from "./walletHoldings.js";
 import { heldEmptyReject, noteEmptyReading } from "./walletPriority.js";
-import { blockZeroWalletsFromCache, washWalletsFromCache } from "./launchSnipers.js";
+import {
+  blockOneWalletsFromCache,
+  blockZeroWalletsFromCache,
+  washWalletsFromCache,
+} from "./launchSnipers.js";
 import type { CandidatePrior } from "./scanJob.js";
 
 /**
@@ -603,7 +607,8 @@ function withHolderSol(profile: OnChainProfile | null): OnChainProfile | null {
 /**
  * Each holder on the list marked with what the cycle read of its wallet (user ask 2026-10-15), for
  * the bubble map's icons: `sniper` (among the launch's first 25 buyers), `blockZero` (bought in the
- * create transaction's slot: the "0" label, read from the launch read's cache unless passed),
+ * create transaction's slot or the next: the "0/1" label, read from the launch read's cache unless
+ * passed), `blockOne` with it for a wallet of the next slot only (the extension's "B1"),
  * `washed` (bought back a washed bundle in the launch's first seconds, the same cache), `fresh` (first active
  * within FRESH_WITHIN_HOURS) and `empty` (under WALLET_HOLDINGS_MIN_USD of anything besides this
  * coin). A wallet the cycle didn't read is left unmarked. Drawn only: no reading changes. Exported
@@ -622,6 +627,9 @@ export function withHolderKinds(
   washWallets: ReadonlySet<string> | undefined = onChain?.mintAddress
     ? washWalletsFromCache(onChain.mintAddress)
     : undefined,
+  blockOneWallets: ReadonlySet<string> | undefined = onChain?.mintAddress
+    ? blockOneWalletsFromCache(onChain.mintAddress)
+    : undefined,
 ): OnChainProfile | null {
   if (!onChain?.linkedHolders?.length) return onChain;
   const freshCutoff = nowMs - FRESH_WITHIN_HOURS * 3_600_000;
@@ -633,6 +641,7 @@ export function withHolderKinds(
       const here = holdings?.perMintUsd[onChain.mintAddress];
       const sniper = !!sniperWallets?.has(h.wallet);
       const blockZero = !!blockZeroWallets?.has(h.wallet);
+      const blockOne = blockZero && !!blockOneWallets?.has(h.wallet);
       const washed = !!washWallets?.has(h.wallet);
       const fresh = !!earliest && earliest.getTime() >= freshCutoff;
       const empty =
@@ -648,6 +657,7 @@ export function withHolderKinds(
         ...h,
         ...(sniper ? { sniper: true } : {}),
         ...(blockZero ? { blockZero: true } : {}),
+        ...(blockOne ? { blockOne: true } : {}),
         ...(washed ? { washed: true } : {}),
         ...(fresh ? { fresh: true } : {}),
         ...(empty ? { empty: true } : {}),

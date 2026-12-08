@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { holderTags } from "../shared/holders";
 import { HolderMarks, holderNamed } from "./holderMarks";
-import { MapTab } from "./mapTab";
+import { clampGeometry, defaultGeometry, dragged, MapTab } from "./mapTab";
 import { Toasts } from "./toasts";
 import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
 import { DEFAULT_SETTINGS } from "../shared/settings";
@@ -131,6 +131,16 @@ describe("holder markers", () => {
     expect(holderTags(map.holders[1]!, map, DEFAULT_COLORS)).toEqual([]);
   });
 
+  it("tags Block 0 and Block 1 snipers apart (user ask 2026-12-08)", () => {
+    const plain = map.holders[1]!;
+    const tag = (block: 0 | 1 | null | undefined) =>
+      holderTags({ ...plain, trait: "blockZero", block }, map, DEFAULT_COLORS).map((t) => t.text);
+    expect(tag(0)).toEqual(["B0"]);
+    expect(tag(1)).toEqual(["B1"]);
+    // An API from before it said which block.
+    expect(tag(undefined)).toEqual(["B0/1"]);
+  });
+
   it("marks the page's holders the map knows of, opens the map from a marker, and goes when turned off", async () => {
     vi.useFakeTimers();
     history.pushState({}, "", `/sol/token/${A}`);
@@ -151,6 +161,27 @@ describe("holder markers", () => {
     expect(document.querySelectorAll("trench-overlay-holder")).toHaveLength(0);
     marks.stop();
     expect(openMap).not.toHaveBeenCalled();
+    history.pushState({}, "", "/");
+    vi.useRealTimers();
+  });
+
+  it("puts one chip per wallet per row, right of the address (user report 2026-12-08)", async () => {
+    vi.useFakeTimers();
+    history.pushState({}, "", `/sol/token/${A}`);
+    // An explorer icon link before the address, and the address as text: one chip, after the text.
+    // The same wallet in the trades list further down is another spot, with its own chip.
+    document.body.innerHTML = `<div class="holders">
+      <div class="row"><span class="cell"><a id="icon" href="https://solscan.io/account/${W1}"><img alt=""></a>
+        <span id="addr">2Q3j…PryF</span></span><span>4.2%</span></div></div>
+      <section><div><div><div><div><div class="trade"><span id="trade">2Q3j…PryF</span></div></div></div></div></div></section>`;
+    const marks = new HolderMarks("gmgn", cleanTooltip({}), { holders: async () => map, openMap: vi.fn() });
+    marks.start();
+    await vi.advanceTimersByTimeAsync(700);
+    expect(document.getElementById("icon")!.nextElementSibling?.tagName).not.toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("addr")!.nextElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.getElementById("trade")!.nextElementSibling?.tagName).toBe("TRENCH-OVERLAY-HOLDER");
+    expect(document.querySelectorAll("trench-overlay-holder")).toHaveLength(2);
+    marks.stop();
     history.pushState({}, "", "/");
     vi.useRealTimers();
   });
@@ -216,6 +247,62 @@ describe("the bubble map tab", () => {
     await vi.advanceTimersByTimeAsync(1_100);
     expect(frame()).toBe(false);
     tab.stop();
+    (globalThis as { chrome?: unknown }).chrome = chromeBefore;
+    history.pushState({}, "", "/");
+    vi.useRealTimers();
+  });
+});
+
+describe("the coin window (user ask 2026-12-08)", () => {
+  it("moves by its bar, resizes from any edge, and stays on screen", () => {
+    const start = { x: 500, y: 100, w: 460, h: 600, folded: false };
+    expect(dragged(start, null, -40, 20)).toMatchObject({ x: 460, y: 120, w: 460, h: 600 });
+    expect(dragged(start, "se", 100, -50)).toMatchObject({ x: 500, y: 100, w: 560, h: 550 });
+    // From the left or top, the opposite edge stays put.
+    expect(dragged(start, "nw", 60, 40)).toMatchObject({ x: 560, y: 140, w: 400, h: 560 });
+    // Never smaller than its minimum.
+    expect(dragged(start, "w", 400, 0)).toMatchObject({ w: 320, x: 640 });
+    // Dragged off the screen, its title bar stays reachable; too big, it fits.
+    expect(clampGeometry({ ...start, x: 5_000, y: -50 }, 1400, 900)).toMatchObject({ x: 1304, y: 0 });
+    expect(clampGeometry({ ...start, w: 3_000, h: 3_000 }, 1400, 900)).toMatchObject({ w: 1384, h: 884 });
+    expect(defaultGeometry(1400, 900)).toEqual({ x: 924, y: 72, w: 460, h: 640, folded: false });
+  });
+
+  it("opens by itself on a coin's page, and stays closed for a coin the reader closed it on", async () => {
+    vi.useFakeTimers();
+    const chromeBefore = (globalThis as { chrome?: unknown }).chrome;
+    (globalThis as { chrome?: unknown }).chrome = {
+      runtime: { getURL: (path: string) => `chrome-extension://x/${path}` },
+      storage: { local: { get: async () => ({}), set: async () => undefined } },
+    };
+    const header = (mint: string) => `<a href="https://solscan.io/token/${mint}">s</a>`;
+    const open = () => document.querySelector("trench-overlay-map") !== null;
+    history.pushState({}, "", `/meme/${B}`);
+    document.body.innerHTML = header(A);
+    const tab = new MapTab("axiom", cleanTooltip({}));
+    tab.start();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(open()).toBe(true);
+    // The tab closes it, as the window's × does: it stays closed on this coin.
+    (tab as unknown as { toggle(): void }).toggle();
+    expect(open()).toBe(false);
+    document.body.innerHTML = header(A) + "<p>redraw</p>";
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(open()).toBe(false);
+    // The next coin opens it again.
+    history.pushState({}, "", `/meme/${A}`);
+    document.body.innerHTML = header(B);
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(open()).toBe(true);
+    tab.stop();
+    // Off, it never opens by itself; a holder marker still opens it.
+    const manual = new MapTab("axiom", cleanTooltip({ mapTab: { enabled: true, autoOpen: false } }));
+    manual.start();
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(open()).toBe(false);
+    manual.show();
+    expect(open()).toBe(true);
+    manual.stop();
     (globalThis as { chrome?: unknown }).chrome = chromeBefore;
     history.pushState({}, "", "/");
     vi.useRealTimers();

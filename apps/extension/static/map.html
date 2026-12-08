@@ -3,18 +3,53 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
-    <title>TrenchScanner bubble map</title>
+    <title>TrenchScanner coin window</title>
     <link rel="stylesheet" href="map-fonts.css" />
     <link rel="stylesheet" href="map.css" />
     <style>
       body {
         margin: 0;
-        padding: 8px;
+        padding: 0 8px 8px;
+      }
+      #views {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        display: flex;
+        gap: 2px;
+        padding: 6px 0;
+        background: #0b0c10;
+      }
+      #views .view {
+        all: unset;
+        cursor: pointer;
+        padding: 3px 10px;
+        border-radius: 6px;
+        font:
+          500 12px system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+        color: #8a90a3;
+      }
+      #views .view:hover {
+        color: #eef0f6;
+        background: #15171e;
+      }
+      #views .view.on {
+        color: #eef0f6;
+        background: #1b1d25;
+      }
+      #views .view:focus-visible {
+        outline: 2px solid #3fd7c9;
+        outline-offset: 1px;
       }
     </style>
   </head>
   <body>
+    <nav id="views" aria-label="Coin window views"></nav>
     <div id="map"></div>
+    <div id="pane" hidden></div>
     <script src="map.js"></script>
   </body>
 </html>
