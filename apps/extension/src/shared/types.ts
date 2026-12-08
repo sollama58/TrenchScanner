@@ -314,8 +314,8 @@ export type ContentRequest =
   /** Whether the connected account has Pro Mode: the coin window's Trade button shows only then. */
   | { type: "pro" }
   /**
-   * The coin window's Trade tab: pops up TrenchScanner's trade window for the coin (Pro only), with
-   * the buy (SOL) or sale (percent) the tab set up filled in.
+   * The coin window's ⚡ Trade button: pops up TrenchScanner's trade window for the coin (Pro only),
+   * optionally with a buy (SOL) or sale (percent) filled in.
    */
   | { type: "tradeWindow"; mint: string; buy?: number; sell?: number };
 

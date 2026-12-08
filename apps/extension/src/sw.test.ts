@@ -177,13 +177,10 @@ describe("who the service worker answers", () => {
       settings: expect.anything(),
       tooltip: expect.anything(),
     });
-    // The Trade tab's position: Trade Buddy's last read (0.12.0).
-    expect(await send(onMessage, { type: "buddy" }, mapFrame)).toMatchObject({ problem: null });
     // Nothing else the panel may ask.
-    expect(await send(onMessage, { type: "alerts" }, mapFrame)).toBeUndefined();
+    expect(await send(onMessage, { type: "buddy" }, mapFrame)).toBeUndefined();
     local.set("tooltip", { mapTab: { enabled: false } });
     expect(await send(onMessage, { type: "coin", mint: A }, mapFrame)).toBeNull();
-    expect(await send(onMessage, { type: "buddy" }, mapFrame)).toBeNull();
   });
 
   it("cancels a map read the map gave up, at the API too (audit EX-10)", async () => {

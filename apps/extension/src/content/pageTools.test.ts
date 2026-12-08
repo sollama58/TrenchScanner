@@ -5,6 +5,7 @@ import { HolderMarks, holderNamed } from "./holderMarks";
 import { clampGeometry, defaultGeometry, dragged, MapTab } from "./mapTab";
 import { Toasts } from "./toasts";
 import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
+import { poolsOf } from "./coinPools";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { token } from "../shared/testToken";
 import { cleanTooltip, colorsOf, DEFAULT_COLORS, lighter, signalLook } from "../shared/tooltip";
@@ -28,8 +29,30 @@ describe("a coin's page", () => {
     expect(isTokenPage("terminal", `/trade/solana/${A}`)).toBe(true);
     document.body.innerHTML = `<a href="https://solscan.io/token/${A}">s</a><a href="https://pump.fun/coin/${A}">p</a>
       <a href="https://solscan.io/token/${B}">a trade of another coin</a>`;
-    expect(pageMint(document, "axiom", `/meme/${B}`)).toBe(A);
+    expect(pageMint(document, "axiom", "/meme/11111111111111111111111111111112")).toBe(A);
+    // The path names a coin the page links to: that is the page's coin.
+    expect(pageMint(document, "axiom", `/meme/${B}`)).toBe(B);
     expect(pageMint(document, "gmgn", `/sol/token/ref_${B}`)).toBe(B);
+  });
+
+  it("is the coin whose pool the page's address names, whatever the page links to more (user report 2026-12-08)", () => {
+    // A's Pump.fun bonding curve and PumpSwap pool (packages/core venueAccounts.ts gives the same).
+    const curve = "EzPGYC6yjRobeVbACwFLBCzdW2zoYoiELZkXBxgmMrMf";
+    const pool = "DLMZT1u76yfpURwPVQD1e3rcnWnqEeFRhW4JtAx9s5Dj";
+    expect(poolsOf(A)).toEqual([curve, pool]);
+    const copy = (mint: string) => `<button id="button-copy-address-context-${mint}">c</button>`;
+    // The header names A once; a trending bar and a watchlist name B three times.
+    document.body.innerHTML = copy(A) + copy(B) + copy(B) + `<a href="https://solscan.io/token/${B}">s</a>`;
+    expect(pageMint(document, "terminal", `/trade/solana/${curve}`)).toBe(A);
+    expect(pageMint(document, "terminal", `/trade/solana/${pool}`)).toBe(A);
+    expect(pageMint(document, "axiom", `/meme/${pool}`)).toBe(A);
+    // Another launchpad's pool: the links decide, leaving out other coins' rows.
+    const other = "11111111111111111111111111111112";
+    document.body.innerHTML =
+      copy(A) +
+      [1, 2, 3].map(() => `<a href="/trade/solana/${curve}"><span>${copy(B)}</span></a>`).join("") +
+      `<div data-trenches-item="x">${copy(B)}${copy(B)}</div>`;
+    expect(pageMint(document, "terminal", `/trade/solana/${other}`)).toBe(A);
   });
 
   it("finds the site's tab strip by its Top Traders tab", () => {

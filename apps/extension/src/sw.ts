@@ -1017,21 +1017,12 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
         .then(sendResponse, () => sendResponse(null));
       return true;
     }
-    // The Trade tab: whether the account has Pro Mode, and the pop-up it opens, as the page asks.
+    // The ⚡ Trade button: whether the account has Pro Mode, and the trade window it opens.
     const content = message as ContentRequest;
     if (content.type === "pro" || content.type === "tradeWindow") {
       tooltipPrefs()
         .then((prefs) =>
           prefs.mapTab.enabled ? handleContent(content, sender.tab?.id, sender.tab?.windowId) : null,
-        )
-        .then(sendResponse, () => sendResponse(null));
-      return true;
-    }
-    // Its position, from Trade Buddy's last read (no new read of the wallets' trades).
-    if (request.type === "buddy") {
-      tooltipPrefs()
-        .then((prefs) =>
-          prefs.mapTab.enabled ? buddy(true).then((read) => (read.buddy ? read : buddy())) : null,
         )
         .then(sendResponse, () => sendResponse(null));
       return true;

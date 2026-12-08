@@ -1,33 +1,34 @@
 import { isMintAddress } from "../shared/mint";
 import { cleanTooltip } from "../shared/tooltip";
-import type { BuddyRead, CoinAnswer, WindowSetup } from "../shared/types";
+import type { CoinAnswer, WindowSetup } from "../shared/types";
 import { COIN_CARD_CSS, coinCard } from "./coinCard";
-import { DEFAULT_TRADE, TRADE_CSS, tradeTab, type TradeTabState } from "./tradeTab";
 import { siteRequest } from "./siteMap";
 import { mountTokenMap } from "@site/tokenMapEmbed";
 
 /**
  * The extension's coin window page (map.html), framed in the coin window on a coin's page
- * (content/mapTab.ts), with three views (user asks 2026-12-08):
+ * (content/mapTab.ts), with two views (user asks 2026-12-08):
  *
  * - Bubble map: the site's own bubble map, live.
  * - Coin: one card with everything known of the coin, its top holders included (coinCard.ts).
- * - Trade: the account's position, and a buy or sale to set up, which TrenchScanner's trade window
- *   opens filled in for the wallet to sign (tradeTab.ts). Pro Mode accounts trade; others see why not.
+ *
+ * For a Pro Mode account its bar also has a ⚡ Trade button that opens TrenchScanner's trade window
+ * on the coin (sw.ts openTradeWindow), where the wallet signs: no wallet injects into an extension
+ * page, so a trade can't be signed here (user ask 2026-12-08: the button opens the window that
+ * trades, in place of a Trade view that only set the trade up).
  *
  * A page of the extension's own, so none of this code or its reads runs in the trading site's
  * page. Its reads go through the service worker, and only while the reader keeps the window on
- * (sw.ts). The Coin and Trade views sit in a shadow root of their own, so the site map's styles and
- * theirs don't meet.
+ * (sw.ts). The Coin view sits in a shadow root of their own, so the site map's styles and
+ * its don't meet.
  */
 
-type View = "map" | "coin" | "trade";
+type View = "map" | "coin";
 const VIEWS: { id: View; label: string }[] = [
   { id: "map", label: "Bubble map" },
   { id: "coin", label: "Coin" },
-  { id: "trade", label: "⚡ Trade" },
 ];
-/** The card is read again this often while the window shows the Coin or Trade view. */
+/** The card is read again this often while the window shows the Coin view. */
 const COIN_MS = 30_000;
 
 const ask = <T>(message: unknown) =>
@@ -46,7 +47,7 @@ function mountWindow(mint: string): void {
   const paneHost = document.getElementById("pane")!;
   const pane = paneHost.attachShadow({ mode: "open" });
   const sheet = new CSSStyleSheet();
-  sheet.replaceSync(`${COIN_CARD_CSS}\n${TRADE_CSS}`);
+  sheet.replaceSync(COIN_CARD_CSS);
   pane.adoptedStyleSheets = [sheet];
   const paneBody = el("div", "pane-body");
   pane.append(paneBody);
@@ -56,9 +57,6 @@ function mountWindow(mint: string): void {
   let answer: CoinAnswer | null = null;
   let readAt = 0;
   let reading = false;
-  let pro: boolean | null = null;
-  let buddy: BuddyRead | null = null;
-  let trade: TradeTabState = DEFAULT_TRADE;
 
   const buttons = VIEWS.map(({ id, label }) => {
     const b = el("button", `view ${id}`, label);
@@ -67,10 +65,26 @@ function mountWindow(mint: string): void {
       view = id;
       draw();
       void readCoin();
-      if (id === "trade") void readTrade();
     });
     bar.append(b);
     return { id, b };
+  });
+
+  // Shown once the account is known to have Pro Mode.
+  const tradeButton = el("button", "view trade", "⚡ Trade ↗");
+  tradeButton.type = "button";
+  tradeButton.title = "Open TrenchScanner's trade window on this coin, where your Pro wallet signs";
+  tradeButton.hidden = true;
+  tradeButton.addEventListener("click", () => {
+    void ask<{ ok: boolean }>({ type: "tradeWindow", mint }).then((r) => {
+      if (r?.ok) return;
+      tradeButton.title =
+        "Couldn't open the trade window. Check the extension is connected with a Pro account.";
+    });
+  });
+  bar.append(tradeButton);
+  void ask<boolean>({ type: "pro" }).then((isPro) => {
+    tradeButton.hidden = isPro !== true;
   });
 
   async function readCoin(): Promise<void> {
@@ -86,16 +100,6 @@ function mountWindow(mint: string): void {
     if (s) setup = { settings: s.settings, tooltip: cleanTooltip(s.tooltip) };
     answer = a ?? { token: null, map: null, problem: "offline" };
     readAt = Date.now();
-    draw();
-  }
-
-  async function readTrade(): Promise<void> {
-    const [isPro, read] = await Promise.all([
-      ask<boolean>({ type: "pro" }),
-      ask<BuddyRead>({ type: "buddy" }),
-    ]);
-    pro = isPro === true;
-    buddy = read;
     draw();
   }
 
@@ -116,25 +120,6 @@ function mountWindow(mint: string): void {
     return parts;
   }
 
-  function tradePane(): Node[] {
-    const off = unconnected();
-    if (off) return off;
-    const coin = buddy?.buddy?.coins.find((c) => c.mint === mint) ?? null;
-    return [
-      tradeTab({
-        pro,
-        token: answer?.token ?? null,
-        coin,
-        state: trade,
-        onState: (s) => {
-          trade = s;
-          draw();
-        },
-        go: (fill) => void ask({ type: "tradeWindow", mint, ...fill }),
-      }),
-    ];
-  }
-
   function draw(): void {
     for (const { id, b } of buttons) {
       b.classList.toggle("on", id === view);
@@ -144,7 +129,6 @@ function mountWindow(mint: string): void {
     mapBox.hidden = view !== "map";
     paneHost.hidden = view === "map";
     if (view === "coin") paneBody.replaceChildren(...coinPane());
-    else if (view === "trade") paneBody.replaceChildren(...tradePane());
   }
 
   mountTokenMap(mapBox, mint, siteRequest);
