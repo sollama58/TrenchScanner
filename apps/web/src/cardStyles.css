@@ -1,0 +1,119 @@
+/* The Live feed's card look, "Roster" (user pick 2026-12-08 from four mock-ups, after the Utility
+   page's Bento tiles and the Models page's Team Builder): a character card, the coin on a tinted
+   band with its photo as a badge, the price line centred over a gauge to 2x, and the readings as a
+   two-column stat sheet. Loaded after ember.css (main.tsx); Ember tokens only, so the light theme
+   follows. */
+
+.cards .card {
+  --pad-x: 16px;
+  border-radius: 22px;
+  padding: 0 var(--pad-x) 12px;
+  background: var(--surface-solid);
+}
+.cards[data-density="compact"] .card {
+  --pad-x: 10px;
+  padding: 0 var(--pad-x) 8px;
+}
+.cards[data-density="roomy"] .card {
+  --pad-x: 18px;
+  padding: 0 var(--pad-x) 16px;
+}
+.cards .card.card-skeleton {
+  padding-top: 16px;
+}
+/* The coin's band: the header runs to the card's edges on a tint of the accent, mint once it won. */
+.cards .card > .card-head {
+  margin: 0 calc(-1 * var(--pad-x));
+  padding: 16px var(--pad-x) 12px;
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--brand-b) 26%, transparent), transparent 55%),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--brand-a) 16%, var(--surface-2)),
+      var(--surface-solid) 85%
+    );
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-a) 22%, var(--border));
+}
+.cards .card.result-pass > .card-head {
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--good-ink) 26%, transparent), transparent 55%),
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--good-ink) 14%, var(--surface-2)),
+      var(--surface-solid) 85%
+    );
+  border-bottom-color: color-mix(in srgb, var(--good-ink) 28%, var(--border));
+}
+.cards .avatar-wrap {
+  padding: 2px;
+  border-radius: 18px;
+  background: linear-gradient(150deg, var(--brand-b), color-mix(in srgb, var(--brand-a) 30%, transparent));
+}
+.cards .card .avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  border: 0;
+}
+.cards .card-figures {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.cards .card .fig {
+  align-items: center;
+  text-align: center;
+  padding: 2px 6px;
+}
+.cards .card .fig .delta {
+  align-self: center;
+}
+.cards .card .fig > .num:not(.delta, .ath) {
+  font-size: 19px;
+}
+.cards .card .fig.fig-now > .num:not(.delta) {
+  font-size: 23px;
+}
+.cards .goal-track-bar {
+  height: 10px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--surface-solid) calc(10% - 1px) 10%),
+    var(--surface-3);
+}
+.cards .goal-track-now {
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+}
+.cards .card-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 18px;
+  padding: 4px 2px 0;
+  border-top: 0;
+}
+.cards .card-stats div {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px dashed var(--border-strong);
+}
+.cards .card-stats dt {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cards .card-stats dd {
+  flex: none;
+  text-align: right;
+}
+.cards .card-stats div.toned-box,
+.cards .card-stats div.toned-max,
+.cards .card-stats div.risky {
+  margin: 0 -6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
