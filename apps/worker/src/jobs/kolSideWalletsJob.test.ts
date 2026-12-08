@@ -309,6 +309,11 @@ describe.skipIf(!dbAvailable)("kol side wallets job", () => {
     await runKolSideWalletsJob({ now: () => now });
     const left = await prisma.kolPossibleSide.findMany({ where: { kolWallet: kol } });
     expect(left.map((r) => r.wallet)).toEqual([`${TAG}-strong`]);
+    // No tracked buy in 30 days, but it holds a label: it keeps a row, so the checker lists it.
+    expect(await prisma.kolSideWallets.findUnique({ where: { wallet: kol } })).toMatchObject({
+      coins30d: 0,
+      sides: { "30d": [] },
+    });
   });
 
   it("drops a held label earned under older rules, even inside the hold", async () => {

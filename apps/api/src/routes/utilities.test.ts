@@ -465,9 +465,41 @@ describe.skipIf(!dbAvailable)("utility routes", () => {
         computedAt: new Date(),
       },
     });
+    // A KOL whose own wallets went quiet (no coins in 30 days) but that holds a labeled side.
+    const quiet = random(32);
+    const quietSide = random(32);
+    wallets.push(quiet, quietSide);
+    await prisma.kolWallet.create({ data: { wallet: quiet, name: "Quiet KOL", seenAt: new Date() } });
+    await prisma.kolSideWallets.create({
+      data: {
+        wallet: quiet,
+        coins24h: 0,
+        coins7d: 0,
+        coins30d: 0,
+        sides: { "24h": [], "7d": [], "30d": [] },
+        computedAt: new Date(),
+      },
+    });
+    await prisma.kolPossibleSide.create({
+      data: {
+        wallet: quietSide,
+        kolWallet: quiet,
+        pct: 70,
+        shared: 120,
+        kolCoins: 170,
+        hours: 168,
+        computedAt: new Date(),
+        highConfidence: true,
+      },
+    });
     try {
       const board = await app.inject({ method: "GET", url: "/utilities/side-wallets", cookies: me.cookies });
       expect(board.statusCode).toBe(200);
+      // Listed for its labeled side, past the cap by coins that its quiet wallets fall under.
+      expect(board.json().kols.find((k: { wallet: string }) => k.wallet === quiet)).toMatchObject({
+        coins: { "24h": 0, "7d": 0, "30d": 0 },
+        flagged: 1,
+      });
       expect(board.json().kols.find((k: { wallet: string }) => k.wallet === kol)).toEqual({
         wallet: kol,
         name: "Route KOL",
@@ -508,8 +540,9 @@ describe.skipIf(!dbAvailable)("utility routes", () => {
       });
       expect(missing.statusCode).toBe(404);
     } finally {
-      await prisma.kolSideWallets.deleteMany({ where: { wallet: kol } });
-      await prisma.kolWallet.deleteMany({ where: { wallet: kol } });
+      await prisma.kolPossibleSide.deleteMany({ where: { kolWallet: quiet } });
+      await prisma.kolSideWallets.deleteMany({ where: { wallet: { in: [kol, quiet] } } });
+      await prisma.kolWallet.deleteMany({ where: { wallet: { in: [kol, quiet] } } });
       await prisma.walletRisk.deleteMany({ where: { wallet: side } });
     }
   });

@@ -497,16 +497,39 @@ export async function registerUtilityRoutes(app: FastifyInstance, opts: UtilityR
    * of what is stored: no outside calls.
    */
   app.get("/side-wallets", async (_request, reply) => {
-    const stored = await prisma.kolSideWallets.findMany({
-      where: { coins30d: { gt: 0 } },
-      orderBy: [{ coins30d: "desc" }, { coins7d: "desc" }, { wallet: "asc" }],
-      take: SIDE_LEADERBOARD_MAX,
-      select: { wallet: true, coins24h: true, coins7d: true, coins30d: true, sides: true, computedAt: true },
-    });
-    const [names, flagged] = await Promise.all([
-      kolNames(stored.map((r) => r.wallet)),
+    const select = {
+      wallet: true,
+      coins24h: true,
+      coins7d: true,
+      coins30d: true,
+      sides: true,
+      computedAt: true,
+    };
+    const [busiest, flagged] = await Promise.all([
+      prisma.kolSideWallets.findMany({
+        where: { coins30d: { gt: 0 } },
+        orderBy: [{ coins30d: "desc" }, { coins7d: "desc" }, { wallet: "asc" }],
+        take: SIDE_LEADERBOARD_MAX,
+        select,
+      }),
       kolLabelCounts.get(loadKolLabelCounts),
     ]);
+    // A KOL with labeled side wallets stays listed however few tracked coins it bought lately (user
+    // ask 2026-12-08: Cupsey's wallets went quiet, it sat 200th of the 200 by coins with 17 labeled
+    // sides, and the next hour would have dropped it, labels and all, from the checker).
+    const busy = new Set(busiest.map((r) => r.wallet));
+    const labeledOnly = [...flagged.keys()].filter((w) => !busy.has(w));
+    const stored = labeledOnly.length
+      ? [
+          ...busiest,
+          ...(await prisma.kolSideWallets.findMany({
+            where: { wallet: { in: labeledOnly } },
+            orderBy: [{ coins30d: "desc" }, { coins7d: "desc" }, { wallet: "asc" }],
+            select,
+          })),
+        ]
+      : busiest;
+    const names = await kolNames(stored.map((r) => r.wallet));
     // A Known Side's buys count on its KOL's own row (kolSideWalletsJob.ts): it is never a second
     // entry, even in a row left from before it was sorted as one.
     const rows = stored.filter((r) => !names.get(r.wallet)?.knownSideOf);
