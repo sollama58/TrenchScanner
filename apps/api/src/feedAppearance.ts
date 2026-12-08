@@ -41,6 +41,7 @@ export const CARD_FIELDS = [
   "snipers",
   "sniperTop10",
   "blockZero",
+  "washed",
   "cohort",
   "linked",
   "cexFunded",

@@ -247,6 +247,7 @@ export const CARD_FIELD_GROUPS: { title: string; fields: { id: CardField; label:
       { id: "snipers", label: "First buyers holding" },
       { id: "sniperTop10", label: "Snipers in top holders" },
       { id: "blockZero", label: "Block 0/1 snipers" },
+      { id: "washed", label: "Washed (bundle sold and bought back at launch)" },
       { id: "cohort", label: "Cohort (recurring buyer groups)" },
       { id: "linked", label: "Linked wallets" },
       { id: "cexFunded", label: "CEX-funded holders" },

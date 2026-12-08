@@ -229,6 +229,10 @@ export function AlertCard({
     blockZeroAtAlert,
     blockZeroBoughtPct,
     blockOne,
+    washPct,
+    washSoldPct,
+    washRebuyers,
+    washAtAlert,
     cohort,
     cohortAtAlert,
     largestPct,
@@ -285,6 +289,7 @@ export function AlertCard({
         "snipers",
         "sniperTop10",
         "blockZero",
+        "washed",
         "cohort",
         "linked",
         "cexFunded",
@@ -743,6 +748,16 @@ export function AlertCard({
               boughtPct={blockZeroBoughtPct}
               tiles={tiles}
               later={laterWith(pctOr(a.blockZeroHeldPct), pctOr(blockZeroPct))}
+            />
+          )}
+          {show("washed") && (
+            <WashedTile
+              pct={washPct}
+              soldPct={washSoldPct}
+              rebuyers={washRebuyers}
+              atAlert={washAtAlert}
+              tiles={tiles}
+              later={laterWith(pctOr(a.washHeldPct), pctOr(washPct))}
             />
           )}
           {show("cohort") && (

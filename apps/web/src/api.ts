@@ -1911,6 +1911,7 @@ export type CardField =
   | "snipers"
   | "sniperTop10"
   | "blockZero"
+  | "washed"
   | "cohort"
   | "linked"
   | "cexFunded"
