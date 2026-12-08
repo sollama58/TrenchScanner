@@ -127,6 +127,8 @@ import { runKolSideWalletsJob } from "./jobs/kolSideWalletsJob.js";
 import { runWalletCohortJob } from "./jobs/walletCohortJob.js";
 import { runWalletWebJob } from "./jobs/walletWebJob.js";
 import { runCoinSimJob } from "./jobs/coinSimJob.js";
+import { entryTimerDueAt, runEntryTimerPass } from "./jobs/entryTimerJob.js";
+import { runEntryTimerTrainingJob } from "./jobs/entryTimerTrainingJob.js";
 import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
@@ -323,6 +325,8 @@ const PAPER_TRADING_INTERVAL_MS = 10_000;
 const FREE_ACCESS_CLEANUP_INTERVAL_MINUTES = 5;
 /** How often the FDSA exit lab replays its plans (runFdsaExitLabJob). */
 const FDSA_EXIT_LAB_MINUTES = 12 * 60;
+/** The entry timer's fit cadence (entryTimerTrainingJob.ts). */
+const ENTRY_TIMER_TRAINING_MINUTES = 12 * 60;
 /** How often the composite score's weights are refit (runScoreWeightsJob). */
 const SCORE_WEIGHTS_INTERVAL_HOURS = 6;
 
@@ -895,6 +899,35 @@ async function main() {
       },
     );
   });
+  // The entry timer's shadow watch (entryTimerJob.ts; owner decision 2026-12-08): scores each new
+  // call at its checkpoints off the curve tape and grades it half an hour on. Woken by a written
+  // alert and by the next checkpoint falling due, so a checkpoint is scored within a second of it.
+  schedule("entry-timer", () => {
+    let written = false;
+    onAlertWritten(() => {
+      written = true;
+    });
+    return scheduleInterval(
+      "entry-timer",
+      async () => {
+        written = false;
+        return runEntryTimerPass(curveTapeView);
+      },
+      1,
+      {
+        deadlineMinutes: 2,
+        abandonOnDeadline: true,
+        runEarly: {
+          everyMs: 500,
+          quiet: true,
+          due: async () => {
+            const due = entryTimerDueAt();
+            return written || (due > 0 && Date.now() >= due);
+          },
+        },
+      },
+    );
+  });
   // The trading bot (admin-only): settles swaps, walks open positions through their exit plans,
   // and buys the signals each enabled bot follows - see packages/core/src/trading/engine.ts.
   if (role === "trader" && !env.TRADING_BOT_ENABLED) {
@@ -1402,6 +1435,26 @@ async function main() {
           const last = await lastSuccessfulRunAt("fdsa-exit-lab");
           if (!last) return 5 * 60_000;
           return Math.max(0, last.getTime() + FDSA_EXIT_LAB_MINUTES * 60_000 - Date.now());
+        },
+      },
+    ),
+  );
+  // The entry timer's fit (entryTimerTrainingJob.ts; owner decision 2026-12-08, shadow first),
+  // every 12 hours on the recorded price paths. The first boot fits within ten minutes.
+  schedule("entry-timer-training", () =>
+    scheduleInterval(
+      "entry-timer-training",
+      takingRunNow("entry-timer-training", () =>
+        withJobLock("entry-timer-training", () => runEntryTimerTrainingJob()),
+      ),
+      ENTRY_TIMER_TRAINING_MINUTES,
+      {
+        deadlineMinutes: 30,
+        runEarly: onRunNow("entry-timer-training"),
+        firstRunDelayMs: async () => {
+          const last = await lastSuccessfulRunAt("entry-timer-training");
+          if (!last) return 10 * 60_000;
+          return Math.max(0, last.getTime() + ENTRY_TIMER_TRAINING_MINUTES * 60_000 - Date.now());
         },
       },
     ),

@@ -5,6 +5,7 @@ import type { ReportCaches } from "./curated.js";
 import { explainCall, recentSeatCalls, type CallExplain } from "../modelExplain.js";
 import { registerAdminFeedSimRoutes } from "./adminFeedSim.js";
 import { registerAdminModelsDeskRoutes } from "./adminModelsDesk.js";
+import { registerAdminEntryTimerRoutes } from "./adminEntryTimer.js";
 import { ADMIN_STALE_ON_ERROR_MS, SharedCacheMap } from "../sharedCache.js";
 import { buildModelRanking, RANKING_KINDS, RANKING_MAX_DAYS } from "../modelRanking.js";
 import {
@@ -73,6 +74,8 @@ export async function registerAdminModelRoutes(
   app.get("/models/explain", async () => opts.reports.lineup());
   // Schedule, caps, label rule, roster and the active models' training windows.
   await registerAdminModelsDeskRoutes(app, opts);
+  // The entry timer's shadow record: its buys against every call bought at 16 s.
+  await registerAdminEntryTimerRoutes(app);
   // The feed simulator: hit rate and coverage for any models and switched-on filters together.
   await registerAdminFeedSimRoutes(app, opts);
 

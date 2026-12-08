@@ -892,6 +892,7 @@ model Token {
   matches                Match[]
   candidateOutcomes      CandidateOutcome[]
   tradeTape              TokenTradeTape?
+  entryTimerCall         EntryTimerCall?
   walletActivity         TokenWalletActivity[]
   curatedAlerts          CuratedAlert[]
   curatedShadowEmissions CuratedShadowEmission[]
@@ -3886,6 +3887,58 @@ model WalletBehaviour {
   type       String
   coins      Int
   computedAt DateTime
+}
+
+/// The entry timer (core's curation/entryTimer.ts; owner decision 2026-12-08, "Separate entry model,
+/// shadow first"): a boosted-tree model of "a buy now wins" at checkpoints in a call's first five
+/// minutes, fitted every 12 hours by the trainer's entryTimerTrainingJob.ts on the called coins'
+/// recorded price paths (PricePathRecord). `params` is EntryTimerParams (the trees and the buy
+/// cutoff), `exam` the policy's record on the newest quarter of coins held out of a fit on the
+/// rest. The job keeps the newest few. Read only by the scanner's shadow watch (entryTimerJob.ts).
+model EntryTimerModel {
+  id        String   @id @default(cuid())
+  trainedAt DateTime @default(now())
+  coins     Int
+  rows      Int
+  threshold Float
+  params    Json
+  exam      Json
+
+  @@index([trainedAt])
+}
+
+/// One called coin's entry timer, in shadow (entryTimerJob.ts): its first alert, the score at each
+/// checkpoint it reached, the decision and the grade. A coin is watched once, from its first alert.
+/// Nothing a user sees or a bot trades reads it; Admin and /stats/ops/entry-timer report it.
+model EntryTimerCall {
+  id             String    @id @default(cuid())
+  tokenId        String    @unique
+  token          Token     @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  curatedAlertId String?
+  mint           String
+  alertAt        DateTime
+  modelId        String
+  /// "watching", then "buy" or "skip"; "no_tape" when the curve tape had no price for it by the
+  /// first checkpoint, "lost" when it was being watched across a worker restart (the tape is in memory).
+  status         String
+  /// [{ sec, score }] for each checkpoint scored, oldest first.
+  scores         Json      @default("[]")
+  /// The checkpoint it bought at, and the price it paid (the 5-second price plus the 1% penalty).
+  buySec         Int?
+  buyPrice       Float?
+  decidedAt      DateTime?
+  /// The grade (fill target from the entry), and the same calls bought at 16 s for comparison.
+  /// Null until the window is covered; gradedAt stays null on a call the tape lost.
+  gradedAt       DateTime?
+  won            Boolean?
+  returnPct      Float?
+  exit           String?
+  baseWon        Boolean?
+  baseReturnPct  Float?
+  createdAt      DateTime  @default(now())
+
+  @@index([alertAt])
+  @@index([status, alertAt])
 }
 
 /// The coin simulator's admin preview (core's sim/coinSim.ts; owner pick "Admin-only preview first",

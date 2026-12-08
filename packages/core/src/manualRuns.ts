@@ -77,6 +77,11 @@ export const MANUAL_RUN_JOBS: readonly ManualRunJob[] = [
     heavy: false,
   },
   {
+    job: "entry-timer-training",
+    does: "Refits the entry timer (shadow) on the called coins' recorded price paths.",
+    heavy: false,
+  },
+  {
     job: "fdsa-exit-lab",
     does: "Replays FDSA exit plans over the recorded price paths and re-picks the tuned plan.",
     heavy: true,
