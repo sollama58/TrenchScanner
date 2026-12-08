@@ -26,6 +26,8 @@ import {
   runWeight,
   tenXVerdict,
   type OutcomeAggregates,
+  uncorroboratedPeak,
+  UNCORROBORATED_PEAK_MAX_MULTIPLE,
 } from "./labels.js";
 
 const T0 = new Date("2026-08-27T12:00:00Z");
@@ -430,6 +432,21 @@ describe("the 24-hour run peak", () => {
     ]);
     expect(agg.peak24hPriceUsd).toBe(6);
     expect(agg.peak24hAt).toEqual(minutes(24 * 60));
+  });
+});
+
+describe("uncorroboratedPeak", () => {
+  const agg = (peak: number) => ({ anchorPriceUsd: 0.5, peak1hPriceUsd: 0.5 * peak });
+  it("flags a rule-3 window peak at or over the bar", () => {
+    expect(uncorroboratedPeak(3, agg(UNCORROBORATED_PEAK_MAX_MULTIPLE))).toBe(true);
+    expect(uncorroboratedPeak(3, agg(13_011))).toBe(true);
+    expect(uncorroboratedPeak(3, agg(UNCORROBORATED_PEAK_MAX_MULTIPLE * 0.99))).toBe(false);
+  });
+  it("leaves fresh-quote anchors and legacy rules alone", () => {
+    for (const rule of [1, 2, 4, 5, 6]) expect(uncorroboratedPeak(rule, agg(13_011))).toBe(false);
+  });
+  it("never flags a row with no anchor", () => {
+    expect(uncorroboratedPeak(3, { anchorPriceUsd: 0, peak1hPriceUsd: 5 })).toBe(false);
   });
 });
 
