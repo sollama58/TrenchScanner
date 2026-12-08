@@ -27,10 +27,9 @@ import { linkedCount, linkedCountText } from "../linkedCount";
 import { cardOutcome, outcomeBadge, outcomeResult } from "../outcome";
 import { QUICK_LINK_SITES, pumpFunHref, useAppearance } from "../appearance";
 import { useShowNarrativeNote } from "../narrativeNote";
-import { calibratedRateLabel, calibratedRateTitle, cardCalibratedRate } from "../rates";
 import { scoreTone, scoreToneColor, scoreTooltip, useScoreWeights } from "../scoreWeights";
 import { filterCardStyle } from "../filterStyle";
-import { quoteToken } from "../quoteToken";
+import { quoteToken, quotesSol } from "../quoteToken";
 import { LaunchpadPill } from "../launchpadPill";
 import {
   TILE_FIRST_BUYERS_OF,
@@ -188,7 +187,6 @@ export function AlertCard({
   const result = outcomeResult(outcome);
   const isModel = curated && !curated.source.startsWith("heuristic");
   const calls = curated?.calledBy ?? [];
-  const shownRate = curated ? cardCalibratedRate(curated, calls) : null;
   const { pct: recordedPeak, isRunPeak } = recordedPeakOf(card);
   // The filter that raised it, when its owner gave it a color or icon: that style wins over
   // Customize's outline and accent on this card, and its icon marks the card.
@@ -330,6 +328,7 @@ export function AlertCard({
     </button>
   );
   const hideInAlert = figCount > 0 && show("alert");
+  const pairShown = quoteToken(card.token) !== null || quotesSol(card.token);
 
   // A click anywhere on the card that isn't a button or link, and isn't the end of a text selection.
   const openDetail = (e: React.MouseEvent) => {
@@ -348,12 +347,12 @@ export function AlertCard({
       onPointerEnter={detail ? () => void loadHolderLists(card) : undefined}
     >
       <header className="card-head">
-        <div className={`avatar-wrap tone-${badge.tone}`}>
-          <TokenAvatar url={card.token.imageUrl} mint={card.token.mintAddress} symbol={card.token.symbol} />
-          <QuoteBadge token={card.token} />
-        </div>
-        <div className="card-title">
-          <div className="title-row">
+        <div className="card-id">
+          <div className={`avatar-wrap tone-${badge.tone}`}>
+            <TokenAvatar url={card.token.imageUrl} mint={card.token.mintAddress} symbol={card.token.symbol} />
+            <QuoteBadge token={card.token} />
+          </div>
+          <div className="card-title">
             {detail ? (
               <button
                 type="button"
@@ -369,143 +368,157 @@ export function AlertCard({
                 {tokenLabel(card.token)}
               </strong>
             )}
-            <QuotePill token={card.token} />
-          </div>
-          {/* The ticker and the name have their own lines, ahead of every pill, so neither is cut
-              short by them (user ask 2026-12-08: name, ticker and photo are what a card is about). */}
-          {show("tokenName") && card.token.name && card.token.symbol && (
-            <div className="name-row">
+            {/* The ticker and the name have their own lines, ahead of every pill, so neither is cut
+                short by them (user ask 2026-12-08: name, ticker and photo are what a card is about). */}
+            {show("tokenName") && card.token.name && card.token.symbol && (
               <span className="token-name" title={card.token.name}>
                 {card.token.name}
-              </span>
-            </div>
-          )}
-          <div className="meta-row">
-            {show("launchpad") && <LaunchpadPill token={card.token} />}
-            <DexInfoLabel token={card.token} now={now} />
-            {show("time") && <span className="when age-chip">{ago(card.matchedAt, now)}</span>}
-            {quickBuy("top-left")}
-            {styled ? (
-              <span
-                className={`pill pill-icon ${filter.color ? "pill-filter" : "pill-mine"}`}
-                role="img"
-                title={`Caught by your filter “${filter.name}”`}
-                aria-label={`Your alert, from ${filter.name}`}
-              >
-                <FilterGlyph icon={filter.icon} />
-              </span>
-            ) : (
-              labelSource &&
-              card.kind === "match" && (
-                <span
-                  className="pill pill-mine pill-icon"
-                  role="img"
-                  title="Caught by your own filter"
-                  aria-label="Your alert"
-                >
-                  <SlidersIcon size={12} />
-                </span>
-              )
-            )}
-            {curated && show("modelPill") && (
-              <span
-                className={`pill pill-calls ${isModel || labelSource ? "pill-model" : "pill-heur"}`}
-                title={
-                  calls.length > 1
-                    ? `${calls.map((c) => `${c.modelName ?? "Model"}: score ${c.confidence.toFixed(0)}`).join("\n")}\n${SCORE_HINT}`
-                    : `${curated.modelName ?? (isModel ? "Model" : "Heuristic")}: score ${curated.confidence.toFixed(0)}\n${SCORE_HINT}`
-                }
-              >
-                {/* Each model a labelled chip in its own colour (Ember redesign, user ask 2026-12-08). */}
-                {labelSource && <span className="pill-text pill-calls-lead">Model</span>}
-                {(calls.length > 1
-                  ? calls.map((c) => c.modelName ?? "Model")
-                  : [curated.modelName ?? (isModel ? "Model" : "Heuristic")]
-                ).map((name, i) => (
-                  <span
-                    key={`${name}-${i}`}
-                    className="model-chip"
-                    style={{ "--mc": modelColor(name) } as React.CSSProperties}
-                  >
-                    <span className="model-chip-dot" aria-hidden />
-                    <span className="pill-text">{name}</span>
-                  </span>
-                ))}
-                {calls.length <= 1 && (
-                  <span className="model-chip-score num">Score {curated.confidence.toFixed(0)}</span>
-                )}
-              </span>
-            )}
-            {curated &&
-              show("conviction") &&
-              (calls.some((c) => c.tier === "high") || curated.tier === "high") && (
-                // A mark, not a worded pill: beside the model pill, the words squeezed both to "Hi…"
-                // (user report 2026-10-18).
-                <span
-                  className="pill pill-icon pill-conviction"
-                  role="img"
-                  title="High conviction: the model's recent alerts ranked like this one 2x'd at least 35% of the time"
-                  aria-label="High conviction"
-                >
-                  ❗
-                </span>
-              )}
-            {curated?.narrative && showNarrative && show("modelPill") && (
-              <span
-                className={`pill ${curated.narrative.verdict === "agrees" ? "pill-model" : "pill-warn"}`}
-                title={
-                  curated.narrative.verdict === "agrees"
-                    ? "The Narrative seat's deep read would have flagged this coin too"
-                    : "The Narrative seat's deep read would not have flagged this coin"
-                }
-              >
-                <span className="pill-text">Narrative: {curated.narrative.verdict}</span>
-              </span>
-            )}
-            {curated && show("calibrated") && shownRate !== null && (
-              <span className="pill pill-rate" title={calibratedRateTitle(shownRate, calls.length > 1)}>
-                <span className="pill-text">{calibratedRateLabel(shownRate)}</span>
               </span>
             )}
           </div>
         </div>
-        <div className="card-tools">
-          {quickBuy("top-right")}
-          {resultMark && show("result") && (
+        {/* The right half: what the coin trades against and where it launched over the result and
+            the Watchlist and search buttons (user ask 2026-12-08: the ticker's row left a blank
+            space at the right; split the top into the coin on the left, the facts on the right). */}
+        <div className="card-side">
+          <div className="card-tags">
+            {pairShown && <QuotePill token={card.token} sol />}
+            {show("launchpad") && <LaunchpadPill token={card.token} />}
+            <DexInfoLabel token={card.token} now={now} />
+          </div>
+          <div className="card-tools">
+            {quickBuy("top-right")}
+            {detail && (
+              // The Watchlist star beside the search button: one box, so a narrow card moves both to
+              // the second row together.
+              <div className="card-search card-watch-group">
+                <WatchStar
+                  token={{
+                    tokenId: card.tokenId,
+                    mint: card.token.mintAddress,
+                    symbol: card.token.symbol,
+                    name: card.token.name,
+                    imageUrl: card.token.imageUrl,
+                    marketCapUsd: nowMcap,
+                  }}
+                />
+                {look.cardSearch && (
+                  <CardSearchButton
+                    symbol={card.token.symbol}
+                    name={card.token.name}
+                    mint={card.token.mintAddress}
+                  />
+                )}
+              </div>
+            )}
+            {!hideInAlert && hideButton}
+          </div>
+        </div>
+        {/* Who called it, each model a chip with its score, then the alert's age and result: the
+            row under both halves (user ask 2026-12-08: the top looked messy). */}
+        <div className="meta-row">
+          {quickBuy("top-left")}
+          {styled ? (
             <span
-              className={`badge card-result ${badge.tone}`}
+              className={`pill pill-icon ${filter.color ? "pill-filter" : "pill-mine"}`}
               role="img"
-              title={badge.text}
-              aria-label={badge.text}
+              title={`Caught by your filter “${filter.name}”`}
+              aria-label={`Your alert, from ${filter.name}`}
             >
-              {/* Inter has no ⊘, and the fallback font draws it larger than the other marks. */}
-              {resultMark === "⊘" ? <span className="result-stop">⊘</span> : resultMark}
+              <FilterGlyph icon={filter.icon} />
+            </span>
+          ) : (
+            labelSource &&
+            card.kind === "match" && (
+              <span
+                className="pill pill-mine pill-icon"
+                role="img"
+                title="Caught by your own filter"
+                aria-label="Your alert"
+              >
+                <SlidersIcon size={12} />
+              </span>
+            )
+          )}
+          {curated && show("modelPill") && (
+            <span
+              className={`pill pill-calls ${isModel || labelSource ? "pill-model" : "pill-heur"}`}
+              title={
+                calls.length > 1
+                  ? `${calls.map((c) => `${c.modelName ?? "Model"}: score ${c.confidence.toFixed(0)}`).join("\n")}\n${SCORE_HINT}`
+                  : `${curated.modelName ?? (isModel ? "Model" : "Heuristic")}: score ${curated.confidence.toFixed(0)}\n${SCORE_HINT}`
+              }
+            >
+              {/* Each model a chip in its own colour with its score (Ember redesign, user ask 2026-12-08). */}
+              {(calls.length > 1
+                ? calls.map((c) => ({ name: c.modelName ?? "Model", score: c.confidence }))
+                : [
+                    {
+                      name: curated.modelName ?? (isModel ? "Model" : "Heuristic"),
+                      score: curated.confidence,
+                    },
+                  ]
+              ).map(({ name, score }, i) => (
+                <span
+                  key={`${name}-${i}`}
+                  className="model-chip"
+                  style={{ "--mc": modelColor(name) } as React.CSSProperties}
+                >
+                  <span className="model-chip-dot" aria-hidden />
+                  <span className="pill-text">{name}</span>
+                  <span className="model-chip-score num">{score.toFixed(0)}</span>
+                </span>
+              ))}
             </span>
           )}
-          {detail && (
-            // The Watchlist star beside the search button: one box, so a narrow card moves both to
-            // the second row together.
-            <div className="card-search card-watch-group">
-              <WatchStar
-                token={{
-                  tokenId: card.tokenId,
-                  mint: card.token.mintAddress,
-                  symbol: card.token.symbol,
-                  name: card.token.name,
-                  imageUrl: card.token.imageUrl,
-                  marketCapUsd: nowMcap,
-                }}
-              />
-              {look.cardSearch && (
-                <CardSearchButton
-                  symbol={card.token.symbol}
-                  name={card.token.name}
-                  mint={card.token.mintAddress}
-                />
-              )}
-            </div>
+          {curated &&
+            show("conviction") &&
+            (calls.some((c) => c.tier === "high") || curated.tier === "high") && (
+              // A mark, not a worded pill: beside the model pill, the words squeezed both to "Hi…"
+              // (user report 2026-10-18).
+              <span
+                className="pill pill-icon pill-conviction"
+                role="img"
+                title="High conviction: the model's recent alerts ranked like this one 2x'd at least 35% of the time"
+                aria-label="High conviction"
+              >
+                ❗
+              </span>
+            )}
+          {curated?.narrative && showNarrative && show("modelPill") && (
+            <span
+              className={`pill ${curated.narrative.verdict === "agrees" ? "pill-model" : "pill-warn"}`}
+              title={
+                curated.narrative.verdict === "agrees"
+                  ? "The Narrative seat's deep read would have flagged this coin too"
+                  : "The Narrative seat's deep read would not have flagged this coin"
+              }
+            >
+              <span className="pill-text">Narrative: {curated.narrative.verdict}</span>
+            </span>
           )}
-          {!hideInAlert && hideButton}
+          {/* The alert's age and its result at the row's end, where the 2x-rate line was (user ask
+              2026-12-08); the rate stays in the token view. */}
+          {(show("time") || (resultMark && show("result"))) && (
+            <span className="card-status">
+              {show("time") && (
+                <span className="when age-chip" title="When the alert fired">
+                  {ago(card.matchedAt, now)}
+                </span>
+              )}
+              {resultMark && show("result") && (
+                <span
+                  className={`badge card-result ${badge.tone}`}
+                  role="img"
+                  title={badge.text}
+                  aria-label={badge.text}
+                >
+                  {/* Inter has no ⊘, and the fallback font draws it larger than the other marks. */}
+                  {resultMark === "⊘" ? <span className="result-stop">⊘</span> : resultMark}
+                </span>
+              )}
+            </span>
+          )}
         </div>
       </header>
 
@@ -937,15 +950,19 @@ export function AlertCard({
 export function QuotePill({
   token,
   className = "",
+  sol = false,
 }: {
   token: Pick<Card["token"], "quoteMint" | "quoteSymbol">;
   className?: string;
+  /** Name SOL too, for a pair that trades against it (the Live card's right half, user ask 2026-12-08). */
+  sol?: boolean;
 }) {
-  const quote = quoteToken(token);
+  const found = quoteToken(token);
+  const quote = found ?? (sol && quotesSol(token) ? { label: "SOL", title: "Trades against SOL" } : null);
   if (!quote) return null;
   return (
     <span
-      className={`quote-pill ${className}`}
+      className={`quote-pill${found ? "" : " quote-sol"} ${className}`}
       title={quote.title}
       aria-label={`Trades against ${quote.label}`}
     >

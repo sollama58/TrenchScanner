@@ -23,6 +23,7 @@ import { captureReturnTo } from "./returnTo";
 import "./fonts.css";
 import "./styles.css";
 import "./ember.css";
+import "./cardStyles.css";
 
 // A page that sent the visitor here to sign in (Asyl's ?return=): kept before Privy's sign-in or
 // anything else rewrites the address.
