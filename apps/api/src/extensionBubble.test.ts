@@ -112,6 +112,8 @@ describe("the extension's bubble map", () => {
         { wallet: "o", pct: 2, blockZero: true, blockOne: true },
         { wallet: "s", pct: 1, sniper: true },
       ],
+      linkedClusters: [],
+      sameTimeClusters: [],
     };
     const map = overlayBubbleMap("m", "SYM", blocks, { takenAt: blocks.takenAt }, null);
     expect(map.holders.map((h) => [h.wallet, h.trait, h.block])).toEqual([
