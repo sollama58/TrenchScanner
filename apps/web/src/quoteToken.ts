@@ -53,6 +53,16 @@ function mintTint(mint: string): string {
 }
 
 /**
+ * Whether the token trades against SOL: no quote recorded (the scan's default pair), wrapped SOL,
+ * or a quote named SOL. False for any other quote, named or not.
+ */
+export function quotesSol(token: Pick<Token, "quoteMint" | "quoteSymbol">): boolean {
+  const mint = token.quoteMint?.trim();
+  if (!mint || mint === WRAPPED_SOL_MINT) return true;
+  return /^\$?w?sol$/i.test(token.quoteSymbol?.trim() ?? "");
+}
+
+/**
  * The coin a token trades against, when it isn't SOL (the cards' quote pill). Null for SOL, and
  * when no ticker is known yet: the pill always names the coin, never shows its contract address
  * (user report 2026-10-19). The worker stores every new quote with its ticker (quoteSymbols.ts).
