@@ -10129,8 +10129,8 @@ html:has(dialog.about-modal[open]) {
   background: color-mix(in srgb, var(--brand-a) 14%, var(--surface-2));
 }
 dialog.cz-modal {
-  width: min(980px, calc(100vw - 32px));
-  height: min(760px, calc(100dvh - 48px));
+  width: min(1200px, calc(100vw - 32px));
+  height: min(820px, calc(100dvh - 48px));
   max-height: calc(100dvh - 48px);
   overflow: hidden;
 }
@@ -10144,7 +10144,7 @@ dialog.cz-modal {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 16px 14px 20px;
+  padding: 12px 16px 12px 20px;
   border-bottom: 1px solid var(--border);
   background: linear-gradient(
     180deg,
@@ -10223,68 +10223,61 @@ dialog.cz-modal {
 .cz-close {
   flex: none;
 }
+/* Studio (2026-12-08): the rail, the open section and, for the card sections, the live preview. */
 .cz-main {
   display: grid;
-  grid-template-columns: 228px minmax(0, 1fr);
+  grid-template-columns: 76px minmax(0, 1fr);
   flex: 1;
   min-height: 0;
+}
+.cz-main.with-stage {
+  grid-template-columns: 76px minmax(0, 1fr) clamp(360px, 38vw, 470px);
 }
 .cz-nav {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 14px 10px;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--surface-2);
 }
-.cz-nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.cz-nav-label {
-  padding: 0 10px 4px;
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
 .cz-nav-item {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 3px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 2px 7px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 12px;
   background: transparent;
-  color: var(--ink-2);
+  color: var(--muted);
   font: inherit;
-  font-size: 13.5px;
-  text-align: left;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
   cursor: pointer;
 }
 .cz-nav-item svg {
   flex: none;
-  color: var(--muted);
 }
 .cz-nav-item:hover {
   background: var(--highlight);
   color: var(--ink);
 }
 .cz-nav-item.on {
-  border-color: color-mix(in srgb, var(--brand-b) 45%, transparent);
-  background: color-mix(in srgb, var(--brand-a) 18%, var(--surface-3));
+  border-color: color-mix(in srgb, var(--brand-b) 55%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 22%, var(--surface-3));
   color: var(--ink);
-  font-weight: 600;
 }
 .cz-nav-item.on svg {
   color: var(--brand-ink);
 }
 .cz-nav-none {
-  padding: 0 10px;
+  padding: 0 4px;
+  text-align: center;
 }
 .cz-pane {
   display: flex;
@@ -10302,42 +10295,246 @@ dialog.cz-modal {
   }
 }
 .cz-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
   padding-top: 18px;
 }
 .cz-section-head h3 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0 0 2px;
-  font-size: 16px;
+  font-size: 17px;
 }
 .cz-section-head p {
   margin: 0;
 }
+.cz-changed {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--brand-b) 45%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-a) 16%, transparent);
+  color: var(--brand-ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cz-changed:hover {
+  background: color-mix(in srgb, var(--brand-a) 28%, transparent);
+}
+.cz-changed.none {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  cursor: default;
+}
 .cz-guest {
   margin: 0;
 }
-.cz-preview {
-  position: sticky;
-  top: 0;
-  z-index: 2;
+/* The Alert cards section's tabs. */
+.cz-tabs {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0 -22px;
-  padding: 12px 22px;
-  background: var(--surface-solid);
+  gap: 20px;
   border-bottom: 1px solid var(--border);
 }
-.cz-preview-cards.cards {
-  grid-template-columns: minmax(0, 420px);
-  max-height: 240px;
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent);
-  mask-image: linear-gradient(180deg, #000 78%, transparent);
+.cz-tabs button {
+  margin-bottom: -1px;
+  padding: 2px 0 9px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
 }
-.cz-preview + .cz-section-head {
-  padding-top: 4px;
+.cz-tabs button:hover {
+  color: var(--ink);
+}
+.cz-tabs button.on {
+  border-bottom-color: var(--brand-b);
+  color: var(--ink);
+}
+.cz-tabpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cz-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.cz-presets .preset-options {
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.cz-presets .sound-option {
+  padding: 8px 10px;
+}
+.cz-presets .sound-option small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.cz-presets > .faint {
+  margin: 6px 0 0;
+}
+/* What's on the card: one block per part of the card, top to bottom. */
+.cz-zones {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cz-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cz-zone-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cz-zone-head h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.cz-zone-n {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+.cz-zone-head .link {
+  font-size: inherit;
+}
+.cz-zone-note,
+.cz-zone .check {
+  margin: 0;
+}
+.cz-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cz-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+.cz-chip:hover {
+  border-color: color-mix(in srgb, var(--brand-b) 50%, var(--border-strong));
+  color: var(--ink);
+}
+.cz-chip.on {
+  border-color: color-mix(in srgb, var(--brand-b) 70%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 24%, transparent);
+  color: var(--ink);
+}
+.cz-chip.on svg {
+  color: var(--brand-ink);
+}
+/* The live preview: the whole card, never cut off; it scrolls if the card is taller. */
+.cz-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: radial-gradient(
+    circle at 50% 25%,
+    color-mix(in srgb, var(--surface-3) 70%, var(--surface-solid)),
+    var(--bg, var(--surface-solid))
+  );
+}
+.cz-stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px 10px;
+}
+.cz-stage-label {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.cz-stage-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 18px 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cz-stage-card.cards {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: auto;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.cz-stage-card .card {
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+}
+/* Your feed at half size: a computer-wide grid zoomed down, so columns and width read true. */
+.cz-stage-feed {
+  zoom: 0.42;
+}
+.cz-stage-feed > .cards {
+  width: 1040px;
+}
+.cz-stage-note {
+  margin: 0;
+  padding: 0 18px 14px;
+  text-align: center;
+}
+.cz-lit {
+  border-radius: 10px;
+  animation: cz-lit 1.4s ease-out;
+}
+@keyframes cz-lit {
+  0%,
+  45% {
+    box-shadow:
+      0 0 0 2px var(--brand-b),
+      0 0 18px color-mix(in srgb, var(--brand-b) 45%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 2px transparent;
+  }
 }
 .cz-group {
   scroll-margin-top: 12px;
@@ -10402,6 +10599,11 @@ dialog.cz-modal {
 .cz-link:hover {
   border-color: color-mix(in srgb, var(--brand-b) 50%, transparent);
 }
+@media (max-width: 900px) {
+  .cz-main.with-stage {
+    grid-template-columns: 76px minmax(0, 1fr) 340px;
+  }
+}
 @media (max-width: 760px) {
   dialog.cz-modal {
     height: 92dvh;
@@ -10421,9 +10623,11 @@ dialog.cz-modal {
   .cz-close {
     margin-left: auto;
   }
-  .cz-main {
+  /* Phones: the sections as a row of chips, then the preview, then the settings. */
+  .cz-main,
+  .cz-main.with-stage {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
   .cz-nav {
     flex-direction: row;
@@ -10435,30 +10639,47 @@ dialog.cz-modal {
     border-bottom: 1px solid var(--border);
     scrollbar-width: none;
   }
-  .cz-nav-group {
-    flex-direction: row;
-    gap: 6px;
-  }
-  .cz-nav-label {
-    display: none;
-  }
   .cz-nav-item {
+    flex-direction: row;
     width: auto;
+    gap: 6px;
     white-space: nowrap;
     padding: 6px 12px;
     border-color: var(--border);
     border-radius: 999px;
     font-size: 13px;
   }
+  .cz-nav-item svg {
+    width: 15px;
+    height: 15px;
+  }
+  .cz-stage {
+    grid-row: 2;
+    max-height: 38dvh;
+    border-left: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .cz-stage-bar {
+    padding: 8px 14px 6px;
+  }
+  .cz-stage-body {
+    padding: 2px 14px 10px;
+  }
+  .cz-stage-note {
+    display: none;
+  }
+  /* A phone's own feed (its phone columns apply here too), a little smaller. */
+  .cz-stage-feed {
+    zoom: 0.62;
+  }
+  .cz-stage-feed > .cards {
+    width: 360px;
+    margin: 0 auto;
+  }
   .cz-pane {
+    min-width: 0;
+    grid-row: 3;
     padding: 0 14px 24px;
-  }
-  .cz-preview {
-    margin: 0 -14px;
-    padding: 10px 14px;
-  }
-  .cz-preview-cards.cards {
-    max-height: 170px;
   }
 }
 @media (max-width: 640px) {

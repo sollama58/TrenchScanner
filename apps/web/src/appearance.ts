@@ -617,6 +617,19 @@ export function sameAppearance(a: FeedAppearance, b: FeedAppearance): boolean {
   return key(a) === key(b);
 }
 
+/** The settings that differ between two looks (the hidden list as one, in any order). */
+export function changedSettings(a: FeedAppearance, b: FeedAppearance): number {
+  if (sameAppearance(a, b)) return 0;
+  let n = 0;
+  for (const key of Object.keys(a) as (keyof FeedAppearance)[]) {
+    if (key.endsWith("Rev")) continue;
+    const x = key === "hidden" ? [...a.hidden].sort() : a[key];
+    const y = key === "hidden" ? [...b.hidden].sort() : b[key];
+    if (JSON.stringify(x) !== JSON.stringify(y)) n++;
+  }
+  return n;
+}
+
 // ---- The store ----
 
 /** index.html reads this key too, to set the theme before the first paint. */

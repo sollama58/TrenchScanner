@@ -241,8 +241,7 @@ function ChaosPanel({ prefs: saved }: { prefs: AlertPrefs | null }) {
 function CustomizePanel() {
   const links: [CustomizeSection, string, string][] = [
     ["look", "Theme and colors", "Dark or light, and the colors cards and Scope use"],
-    ["cards", "Cards", "Presets, spacing, columns and the market cap line"],
-    ["card-fields", "Card pills and tiles", "What every alert card shows"],
+    ["cards", "Alert cards", "What each card shows, presets, spacing and columns, with a live preview"],
     ["scope", "Scope", "Rows, chips and columns"],
     ["token", "Token window", "Pro or Classic, what sits beside the chart, the safety pill"],
     ["chart", "Chart and bubble map", "Indicators, wallet trades, event flags"],

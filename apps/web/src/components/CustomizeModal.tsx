@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Filter, Leaderboard } from "../api";
 import {
   cardHideSet,
+  changedSettings,
   defaultLook,
   feedGridProps,
-  sameAppearance,
   setAppearance,
   useAppearance,
   useAppearanceSave,
@@ -25,12 +25,12 @@ import {
 import { useProState } from "../proTrade";
 import { columnLabel } from "../scope";
 import { useScopeSettings } from "../scopeSettings";
-import { scopeSampleCard } from "../scopeSample";
+import { previewCards } from "../customizeSample";
 import { tileMode } from "../tileTone";
 import { AlertCard } from "./AlertCard";
 import {
   BubbleMapControls,
-  CardFieldControls,
+  CardContentControls,
   CardLayoutControls,
   ChartControls,
   Choice,
@@ -38,6 +38,7 @@ import {
   PresetPicker,
   QuickLinkChecks,
   ThemeAndColors,
+  type CardZone,
 } from "./AppearancePanel";
 import { ChartEventsPicker } from "./ChartEventsPicker";
 import { HiddenTokensDialog } from "./HiddenTokensDialog";
@@ -56,7 +57,6 @@ import {
   SearchIcon,
   ShieldIcon,
   SlidersIcon,
-  StarIcon,
 } from "./Icons";
 import { ScopeColumnsPanel } from "./ScopeColumnsPanel";
 import { ColumnFilters, DisplaySettings, Switch } from "./ScopeSettingsPanels";
@@ -75,12 +75,19 @@ import { WatchlistManager } from "./WatchlistManager";
  * (appearance.ts), Scope (scopeSettings.ts), and the trade defaults and layout (syncedPrefs.ts).
  * Pixel sizes and whether the market bar starts open are this device's, and say so. A guest gets
  * the sections that shape what a guest sees, kept on this device.
+ *
+ * The Studio layout (user pick 2026-12-08): sections on a rail down the left, the open one in the
+ * middle and, for the sections that shape the alert cards, a live preview on the right that shows
+ * the whole card (the old one was cut off at its price boxes, so switching a stat tile showed
+ * nothing). A change to what a card shows lights up that part of the preview for a moment.
  */
 
 interface SectionDef {
   id: CustomizeSection;
   group: string;
   title: string;
+  /** The rail's label under the icon. */
+  short: string;
   icon: ReactNode;
   /** One line under the title, and what the search matches besides the title. */
   blurb: string;
@@ -94,9 +101,10 @@ interface SectionDef {
 const SECTIONS: readonly SectionDef[] = [
   {
     id: "look",
+    short: "Look",
     group: "Look",
     title: "Theme and colors",
-    icon: <PaletteIcon size={15} />,
+    icon: <PaletteIcon size={18} />,
     blurb:
       "Dark or light, and the colors of wins, losses, model alerts and your filter. Cards and Scope share them.",
     keywords: "theme dark light colour color accent outline tiles presets win loss",
@@ -105,55 +113,50 @@ const SECTIONS: readonly SectionDef[] = [
   },
   {
     id: "cards",
+    short: "Cards",
     group: "Live feed",
-    title: "Cards",
-    icon: <SlidersIcon size={15} />,
-    blurb: "Presets, spacing, columns, text size and the market cap line that hides fallen alerts.",
-    keywords: "layout spacing density columns width text size corners image avatar hide market cap preset",
-    guest: true,
-    preview: true,
-  },
-  {
-    id: "card-fields",
-    group: "Live feed",
-    title: "Card pills and tiles",
-    icon: <StarIcon size={15} />,
-    blurb: "What every alert card shows: its pills, stat tiles, links and extras.",
+    title: "Alert cards",
+    icon: <SlidersIcon size={18} />,
+    blurb: "What each card shows, part by part, and its size and spacing. The preview changes as you do.",
     keywords:
-      "fields pills tiles holders top10 snipers block zero fees socials volume score narrative search",
+      "layout spacing density columns width text size corners image avatar hide market cap preset fields pills tiles holders top10 snipers block zero fees socials volume score narrative search",
     guest: true,
     preview: true,
   },
   {
     id: "scope",
+    short: "Scope",
     group: "Live feed",
     title: "Scope rows",
-    icon: <RadarIcon size={15} />,
+    icon: <RadarIcon size={18} />,
     blurb: "How Scope's dense board looks: row layout, what each row shows and its data chips.",
     keywords: "scope rows chips list cards density hold still",
   },
   {
     id: "scope-columns",
+    short: "Columns",
     group: "Live feed",
     title: "Scope columns",
-    icon: <FunnelIcon size={15} />,
+    icon: <FunnelIcon size={18} />,
     blurb: "Up to six columns, left to right, and the filters on each one.",
     keywords: "scope columns filters graduated new models board",
   },
   {
     id: "token",
+    short: "Token",
     group: "Token window",
     title: "Token window",
-    icon: <ShieldIcon size={15} />,
+    icon: <ShieldIcon size={18} />,
     blurb: "Pro or Classic, what sits beside the chart, its sizes and the header's safety pill.",
     keywords: "pro classic terminal beside chart side column sizes safety pill coin window",
     guest: true,
   },
   {
     id: "chart",
+    short: "Chart",
     group: "Token window",
     title: "Chart",
-    icon: <ChartIcon size={15} />,
+    icon: <ChartIcon size={18} />,
     blurb: "Line or candles, indicators, drawings, labeled wallets' trades and event flags.",
     keywords:
       "chart candles line indicators rsi ema bollinger log fibonacci drawings wallet trades marks events flags",
@@ -161,46 +164,64 @@ const SECTIONS: readonly SectionDef[] = [
   },
   {
     id: "bubbles",
+    short: "Bubbles",
     group: "Token window",
     title: "Bubble map",
-    icon: <BubblesIcon size={15} />,
+    icon: <BubblesIcon size={18} />,
     blurb: "Which ties the bubble maps draw, the names on wallets and how often an open map redraws.",
     keywords: "bubble map links exchange cex funders side wallets transfers names refresh",
     guest: true,
   },
   {
     id: "trading",
+    short: "Trading",
     group: "Trading",
     title: "Trading",
-    icon: <BoltIcon size={15} />,
+    icon: <BoltIcon size={18} />,
     blurb: "Quick-link sites, and with Pro Mode the Trade panel's buttons, fees and quick buy.",
     keywords: "quick links terminal axiom gmgn buy sell presets slippage priority fee tip mev quick buy",
   },
   {
     id: "app",
+    short: "App",
     group: "App",
     title: "Tabs, top bar and lists",
-    icon: <GearIcon size={15} />,
+    icon: <GearIcon size={18} />,
     blurb: "Extra tabs, how the Live feed opens, the market bar, your watchlist and hidden tokens.",
     keywords: "tabs lighthouse top bar market bar watchlist hidden tokens live view alerts sounds",
   },
 ];
+
+/** The Alert cards section's tabs. */
+type CardTab = "content" | "layout" | "hide";
+
+/** The sections Customize shows: "card-fields", from older links, opens Alert cards. */
+const sectionOf = (id: CustomizeSection): CustomizeSection => (id === "card-fields" ? "cards" : id);
+
+/** The preview's view of a change to what the card shows: which part, bumped on every change. */
+interface Flash {
+  zone: CardZone;
+  n: number;
+}
 
 export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; onAlerts?: () => void }) {
   const state = useCustomize();
   const ref = useRef<HTMLDialogElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [section, setSection] = useState<CustomizeSection>(state.section);
+  const [section, setSection] = useState<CustomizeSection>(sectionOf(state.section));
   const [column, setColumn] = useState<string | null>(state.column);
+  const [cardTab, setCardTab] = useState<CardTab>("content");
+  const [flash, setFlash] = useState<Flash | null>(null);
   const shown = useMemo(() => SECTIONS.filter((s) => !guest || s.guest), [guest]);
 
   // Each opening lands on the section it was opened at (or the first a guest has).
   useEffect(() => {
     if (!state.open) return;
-    const wanted = shown.find((s) => s.id === state.section) ?? shown[0]!;
+    const wanted = shown.find((s) => s.id === sectionOf(state.section)) ?? shown[0]!;
     setSection(wanted.id);
     setColumn(state.column);
+    setCardTab("content");
     setQuery("");
   }, [state.open, state.seq, state.section, state.column, shown]);
 
@@ -209,8 +230,9 @@ export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; o
     if (!dialog) return;
     if (state.open && !dialog.open) {
       dialog.showModal();
-      // The open section's tab takes focus, not the search box (which would raise a phone's keyboard).
-      dialog.querySelector<HTMLElement>(".cz-nav-item.on")?.focus();
+      // The open section's tab takes focus, not the search box (which would raise a phone's keyboard),
+      // once the section it was opened at has rendered.
+      requestAnimationFrame(() => dialog.querySelector<HTMLElement>(".cz-nav-item.on")?.focus());
     }
     if (!state.open && dialog.open) dialog.close();
   }, [state.open]);
@@ -236,7 +258,6 @@ export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; o
     ? shown.filter((s) => `${s.title} ${s.group} ${s.blurb} ${s.keywords}`.toLowerCase().includes(q))
     : shown;
   const def = shown.find((s) => s.id === section) ?? shown[0]!;
-  const groups = [...new Set(matches.map((s) => s.group))];
   const pick = (id: CustomizeSection) => {
     setSection(id);
     setColumn(null);
@@ -288,38 +309,30 @@ export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; o
               <CloseIcon size={16} />
             </button>
           </header>
-          <div className="cz-main">
+          <div className={`cz-main${def.preview ? " with-stage" : ""}`}>
             <nav className="cz-nav" aria-label="Customize sections">
-              {groups.map((g) => (
-                <div key={g} className="cz-nav-group">
-                  <span className="cz-nav-label">{g}</span>
-                  {matches
-                    .filter((s) => s.group === g)
-                    .map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className={`cz-nav-item${s.id === def.id ? " on" : ""}`}
-                        aria-current={s.id === def.id ? "page" : undefined}
-                        onClick={() => pick(s.id)}
-                      >
-                        {s.icon}
-                        <span>{s.title}</span>
-                      </button>
-                    ))}
-                </div>
+              {matches.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`cz-nav-item${s.id === def.id ? " on" : ""}`}
+                  aria-current={s.id === def.id ? "page" : undefined}
+                  title={s.title}
+                  onClick={() => pick(s.id)}
+                >
+                  {s.icon}
+                  <span>{s.short}</span>
+                </button>
               ))}
-              {matches.length === 0 && (
-                <p className="muted small cz-nav-none">Nothing matches &ldquo;{query}&rdquo;.</p>
-              )}
+              {matches.length === 0 && <p className="muted small cz-nav-none">No match</p>}
             </nav>
             <div className="cz-pane" ref={paneRef} key={def.id}>
-              {def.preview && <CardPreview />}
               <div className="cz-section-head">
-                <h3>
-                  {def.icon} {def.title}
-                </h3>
-                <p className="muted small">{def.blurb}</p>
+                <div>
+                  <h3>{def.title}</h3>
+                  <p className="muted small">{def.blurb}</p>
+                </div>
+                {def.preview && <ChangedBadge />}
               </div>
               {guest && (
                 <p className="notice small cz-guest">
@@ -331,6 +344,9 @@ export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; o
                 id={def.id}
                 column={column}
                 onColumn={setColumn}
+                cardTab={cardTab}
+                onCardTab={setCardTab}
+                onCardChange={(zone) => setFlash((f) => ({ zone, n: (f?.n ?? 0) + 1 }))}
                 onAlerts={
                   onAlerts
                     ? () => {
@@ -341,6 +357,7 @@ export function CustomizeModal({ guest = false, onAlerts }: { guest?: boolean; o
                 }
               />
             </div>
+            {def.preview && <PreviewStage flash={flash} />}
           </div>
         </div>
       )}
@@ -372,18 +389,117 @@ function SyncBadge({ guest }: { guest: boolean }) {
   );
 }
 
-/** A made-up alert card with every reading, drawn as the feed would draw it now. */
-function CardPreview() {
+/** How many of the look's settings differ from the default, and one button back to it. */
+function ChangedBadge() {
   const look = useAppearance();
-  const card = useMemo(() => scopeSampleCard(Date.now()), []);
-  const hide = useMemo(() => cardHideSet(look), [look]);
+  const base = defaultLook(look);
+  const changed = changedSettings(look, base);
+  if (changed === 0) return <span className="cz-changed none">Default look</span>;
   return (
-    <div className="cz-preview" aria-label="Preview">
-      <span className="scope-preview-label">Preview</span>
-      <div className="cards cz-preview-cards" {...feedGridProps(look)} data-cols="1">
-        <AlertCard card={card} now={Date.now()} labelSource hide={hide} detail={false} links={false} />
+    <button
+      type="button"
+      className="cz-changed"
+      title="Put every card and color setting back to the default. Your token window and tabs stay as they are."
+      onClick={() => setAppearance(base)}
+    >
+      {changed} changed · Reset
+    </button>
+  );
+}
+
+/** Where each part of the card is in AlertCard's markup, to light it up. */
+const ZONE_SELECTOR: Record<CardZone, string> = {
+  header: ".card-head",
+  prices: ".card-figures",
+  tiles: ".card-stats",
+  extras: ".card-foot, .reasons",
+};
+
+/**
+ * The live preview: the whole example card as the feed draws it now, or the feed itself at half
+ * size (its columns, width and spacing). The part a change touched lights up for a moment.
+ */
+function PreviewStage({ flash }: { flash: Flash | null }) {
+  const look = useAppearance();
+  const [mode, setMode] = useState<"card" | "feed">("card");
+  const cards = useMemo(() => previewCards(Date.now()), []);
+  const hide = useMemo(() => cardHideSet(look), [look]);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const grid = feedGridProps(look);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!flash || !body) return;
+    const card = body.querySelector<HTMLElement>(".card");
+    if (!card) return;
+    // A part switched off entirely has nothing left to light: the card lights instead.
+    const parts = [...card.querySelectorAll<HTMLElement>(ZONE_SELECTOR[flash.zone])];
+    const lit = parts.length ? parts : [card];
+    lit[0]!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    for (const el of lit) {
+      el.classList.remove("cz-lit");
+      void el.offsetWidth;
+      el.classList.add("cz-lit");
+    }
+    const t = window.setTimeout(() => lit.forEach((el) => el.classList.remove("cz-lit")), 1400);
+    return () => window.clearTimeout(t);
+  }, [flash]);
+
+  return (
+    <aside className="cz-stage" aria-label="Live preview">
+      <div className="cz-stage-bar">
+        <span className="cz-stage-label">Live preview</span>
+        <div className="segmented small" role="radiogroup" aria-label="Preview">
+          {(
+            [
+              ["card", "One card"],
+              ["feed", "Your feed"],
+            ] as const
+          ).map(([v, text]) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={mode === v}
+              className={mode === v ? "on" : ""}
+              onClick={() => setMode(v)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
+      {/* A picture of the card, not a working one: drawn as a card that opens (so its search
+        button shows), and inert so nothing in it opens, fetches or takes focus. */}
+      <div className="cz-stage-body" ref={bodyRef} inert>
+        {mode === "card" ? (
+          <div className="cards cz-stage-card" {...grid} data-cols="1">
+            <AlertCard card={cards[0]!} now={Date.now()} labelSource hide={hide} detail links={false} />
+          </div>
+        ) : (
+          <div className="cz-stage-feed">
+            <div className="cards" {...grid}>
+              {cards.map((c) => (
+                <AlertCard
+                  key={c.id}
+                  card={c}
+                  now={Date.now()}
+                  labelSource
+                  hide={hide}
+                  detail
+                  links={false}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="faint small cz-stage-note">
+        {mode === "card"
+          ? "An example coin, drawn as the Live feed draws it. The part you change lights up."
+          : "Your feed at a smaller size: its columns, card width and spacing."}
+      </p>
+    </aside>
   );
 }
 
@@ -417,24 +533,25 @@ function SectionBody({
   id,
   column,
   onColumn,
+  cardTab,
+  onCardTab,
+  onCardChange,
   onAlerts,
 }: {
   id: CustomizeSection;
   column: string | null;
   onColumn: (id: string | null) => void;
+  cardTab: CardTab;
+  onCardTab: (tab: CardTab) => void;
+  onCardChange: (zone: CardZone) => void;
   onAlerts?: () => void;
 }) {
   switch (id) {
     case "look":
       return <LookSection />;
     case "cards":
-      return <CardsSection />;
     case "card-fields":
-      return (
-        <Group title="On each card" hint="Tap a pill to show or hide it. The preview above changes with it.">
-          <CardFieldControls />
-        </Group>
-      );
+      return <CardsSection tab={cardTab} onTab={onCardTab} onChange={onCardChange} />;
     case "scope":
       return <ScopeRowsSection />;
     case "scope-columns":
@@ -496,28 +613,63 @@ function LookSection() {
   );
 }
 
-function CardsSection() {
-  const look = useAppearance();
+const CARD_TABS: [CardTab, string][] = [
+  ["content", "What's on it"],
+  ["layout", "Size and spacing"],
+  ["hide", "Hide alerts"],
+];
+
+function CardsSection({
+  tab,
+  onTab,
+  onChange,
+}: {
+  tab: CardTab;
+  onTab: (tab: CardTab) => void;
+  onChange: (zone: CardZone) => void;
+}) {
   return (
     <>
-      <Group
-        title="Presets"
-        aside={
-          <ResetButton
-            label="Reset the whole look"
-            disabled={sameAppearance(look, defaultLook(look))}
-            onClick={() => setAppearance(defaultLook(look))}
-          />
-        }
-      >
-        <PresetPicker />
-      </Group>
-      <Group title="Layout and spacing">
-        <CardLayoutControls />
-      </Group>
-      <Group title="Hide alerts">
-        <HideAlertsControls />
-      </Group>
+      <div className="cz-tabs" role="tablist" aria-label="Alert cards">
+        {CARD_TABS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`cz-tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls="cz-tabpanel"
+            className={tab === id ? "on" : ""}
+            onClick={() => onTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div id="cz-tabpanel" role="tabpanel" aria-labelledby={`cz-tab-${tab}`} className="cz-tabpanel">
+        {tab === "content" && (
+          <>
+            <div className="cz-presets">
+              <span className="cz-label">Start from a preset</span>
+              <PresetPicker />
+            </div>
+            <CardContentControls onChange={onChange} />
+          </>
+        )}
+        {tab === "layout" && (
+          <Group
+            title="Size and spacing"
+            hint="Switch the preview to Your feed to see columns and card width."
+          >
+            <CardLayoutControls />
+          </Group>
+        )}
+        {tab === "hide" && (
+          <Group title="Hide alerts">
+            <HideAlertsControls />
+          </Group>
+        )}
+      </div>
     </>
   );
 }
