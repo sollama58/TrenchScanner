@@ -230,7 +230,14 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                       disabled={busy || team.length === 1}
                       onClick={() => toggle(e.id)}
                     >
-                      ×
+                      <svg viewBox="0 0 10 10" aria-hidden>
+                        <path
+                          d="M2 2l6 6M8 2l-6 6"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                      </svg>
                     </button>
                   )}
                   <button
