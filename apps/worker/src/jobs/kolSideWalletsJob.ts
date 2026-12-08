@@ -169,6 +169,16 @@ export async function runKolSideWalletsJob(
     GROUP BY kol."wallet"`,
   );
   readMs.kols = Date.now() - readStarted;
+  // A KOL holding side labels keeps its row with no tracked buy in 30 days (user ask 2026-12-08:
+  // Cupsey's own wallets went quiet while its labeled sides were held): without one, the checker
+  // can't list it or open its labeled wallets.
+  const quiet = await prisma.$queryRaw<{ wallet: string }[]>`
+    SELECT DISTINCT p."kolWallet" AS wallet
+    FROM "KolPossibleSide" p
+    JOIN "KolWallet" k ON k."wallet" = p."kolWallet" AND k."mainWallet" IS NULL`;
+  const withBuys = new Set(kols.map((k) => k.wallet));
+  for (const q of quiet)
+    if (!withBuys.has(q.wallet)) kols.push({ wallet: q.wallet, c24: 0n, c48: 0n, c72: 0n, c7: 0n, c30: 0n });
   readStarted = Date.now();
 
   // Every (KOL, wallet) pair that bought the same coins within the gap, counted per window. The
