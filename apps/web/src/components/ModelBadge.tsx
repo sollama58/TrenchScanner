@@ -28,7 +28,7 @@ export function ModelBadge({ kind, name, size = 48 }: { kind: StyleKind; name: s
   );
 }
 
-const GLYPHS: Record<StyleKind, ReactNode> = {
+export const GLYPHS: Record<StyleKind, ReactNode> = {
   net: (
     <>
       <path d="M3 6c3-2.5 15-2.5 18 0M3 6l4 14M21 6l-4 14M7 20h10M4.6 12.5h14.8M9.3 4.6 10 20M14.7 4.6 14 20" />
