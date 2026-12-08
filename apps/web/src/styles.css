@@ -11168,21 +11168,31 @@ dialog.cz-modal {
   gap: 20px;
   border-bottom: 1px solid var(--border);
 }
+/* The global button rule gives every button a radius, a hover border and background, and a 1px
+   press shift. On these tabs the radius bent the underline into a curve and the hover lit a box
+   around the label, so each is reset here (2026-12-08). */
 .cz-tabs button {
   margin-bottom: -1px;
   padding: 2px 0 9px;
   border: none;
   border-bottom: 2px solid transparent;
+  border-radius: 0;
   background: none;
   color: var(--muted);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
 }
-.cz-tabs button:hover {
+.cz-tabs button:hover:not(:disabled) {
+  border-bottom-color: var(--border-strong);
+  background: none;
   color: var(--ink);
 }
-.cz-tabs button.on {
+.cz-tabs button:active:not(:disabled) {
+  transform: none;
+}
+.cz-tabs button.on,
+.cz-tabs button.on:hover:not(:disabled) {
   border-bottom-color: var(--brand-b);
   color: var(--ink);
 }
