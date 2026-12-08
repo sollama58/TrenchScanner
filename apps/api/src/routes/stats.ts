@@ -28,6 +28,7 @@ import {
 } from "@trenchscanner/core";
 import type { RouteTimings } from "../routeTimings.js";
 import { cacheReport, SharedCache } from "../sharedCache.js";
+import { buildOverhangBacktest } from "./statsOverhangBacktest.js";
 import { marketCounts } from "../marketRows.js";
 import type { OnDemandLiveRefresher } from "../liveRefresh.js";
 import { exportQuerySchema, exportWindow, startExport } from "./statsExport.js";
@@ -401,6 +402,30 @@ export async function registerStatsRoutes(
     reply.header("cache-control", "no-store");
     return buildDbReport();
   });
+
+  /**
+   * Overhang backtested on the trade tape's called coins (statsOverhangBacktest.ts): did the
+   * holders' unsold profit over the curve's SOL at the call say how the call ended. A join over
+   * every holder row of the window's coins, so one fill serves ten minutes of readers.
+   */
+  const overhangBacktestQuery = z.object({ days: z.coerce.number().int().min(1).max(90).default(30) });
+  const overhangBacktestCache = new Map<
+    number,
+    SharedCache<Awaited<ReturnType<typeof buildOverhangBacktest>>>
+  >();
+  app.get(
+    "/overhang-backtest",
+    { config: { rateLimit: { max: 6, timeWindow: "1 minute" } }, preHandler: guard },
+    async (request, reply) => {
+      const q = overhangBacktestQuery.safeParse(request.query);
+      if (!q.success) return reply.code(400).send({ error: "days must be 1 to 90" });
+      reply.header("cache-control", "no-store");
+      const { days } = q.data;
+      let cache = overhangBacktestCache.get(days);
+      if (!cache) overhangBacktestCache.set(days, (cache = new SharedCache(10 * 60_000)));
+      return cache.get(() => buildOverhangBacktest(days));
+    },
+  );
 
   /**
    * Each KOL main wallet in core's KOL_MAINS and the roster entries the worker sorted as its Known
