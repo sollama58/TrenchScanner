@@ -13,6 +13,7 @@ import { registerAdminEnvRoutes } from "./adminEnv.js";
 import { registerAdminJobRunRoutes } from "./adminJobRuns.js";
 import { registerAdminRetrainRoutes } from "./adminRetrain.js";
 import { registerFdsaRoutes } from "./fdsa.js";
+import { SIDE_SUMMARY_MAX, sideWalletKolReport, sideWalletSummary } from "../sideWalletDiagnostics.js";
 import {
   accessReport,
   buildDiagnostics,
@@ -55,6 +56,9 @@ export const OPS_READS: readonly string[] = [
   "/errors",
   "/trainer",
   "/job-runs",
+  // sideWalletDiagnostics.ts (2026-12-08): the Side Wallet Checker's lists, near misses and labels.
+  "/side-wallets",
+  "/side-wallets/:kol",
   // routes/adminOps.ts
   "/overview",
   "/worker",
@@ -341,6 +345,11 @@ export async function buildTrainerReport(limit: number, metrics = true) {
   };
 }
 
+const sideSummarySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(SIDE_SUMMARY_MAX).default(60),
+});
+const SOLANA_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 const jobRunsSchema = z.object({
   job: z
     .string()
@@ -488,6 +497,21 @@ export async function registerStatsOpsRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
     }
     return buildTrainerReport(parsed.data.limit, parsed.data.metrics);
+  });
+
+  /** Every KOL's side-wallet list sizes and label counts, busiest first. */
+  app.get("/side-wallets", async (request, reply) => {
+    const parsed = sideSummarySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return sideWalletSummary(parsed.data.limit);
+  });
+  /** One KOL's group, coins, co-buyers below the list cutoffs, labels and removals. */
+  app.get("/side-wallets/:kol", async (request, reply) => {
+    const kol = (request.params as { kol?: string }).kol ?? "";
+    if (!SOLANA_ADDRESS.test(kol)) return reply.code(400).send({ error: "not a valid address" });
+    return sideWalletKolReport(kol);
   });
 
   await registerAdminOpsRoutes(app, {

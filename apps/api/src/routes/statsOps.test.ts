@@ -203,6 +203,53 @@ describe.skipIf(!dbAvailable)("/stats/ops", () => {
     await prisma.jobRun.deleteMany({ where: { job } });
   });
 
+  it("reads a KOL's side wallets: its co-buyers below the list cutoffs, its labels", async () => {
+    // Made-up addresses of the right shape: never real wallets in a test.
+    const kol = "KoLDiag1111111111111111111111111111111111111";
+    const side = "SideDiag111111111111111111111111111111111111";
+    const now = Date.now();
+    const tokens = [0, 1, 2].map((i) => `side-diag-token-${i}`);
+    await prisma.kolWallet.create({ data: { wallet: kol, name: "DiagKol", seenAt: new Date() } });
+    for (const [i, id] of tokens.entries()) {
+      await prisma.token.create({ data: { id, mintAddress: `SideDiagMint${i}`, symbol: "D", name: "D" } });
+      await prisma.tokenTradeTape.create({
+        data: { tokenId: id, status: "done", reason: "called", anchorAt: new Date(), windowEnd: new Date() },
+      });
+      const at = new Date(now - (i + 1) * 3_600_000);
+      await prisma.tokenWalletActivity.createMany({
+        data: [
+          { tokenId: id, wallet: kol, buys: 1, firstBuyAt: at },
+          { tokenId: id, wallet: side, buys: 1, firstBuyAt: new Date(at.getTime() + 20_000) },
+        ],
+      });
+    }
+    await prisma.kolPossibleSide.create({
+      data: { wallet: side, kolWallet: kol, pct: 100, shared: 3, kolCoins: 3, computedAt: new Date() },
+    });
+    try {
+      const res = await get(`/stats/ops/side-wallets/${kol}`);
+      expect(res.statusCode, res.body).toBe(200);
+      const body = res.json() as {
+        main: string;
+        buys: { wallet: string; taped30: number }[];
+        candidates: { wallet: string; shared30d: number; medianGapSec: number; loyalty30d: number }[];
+        labels: { count: number };
+      };
+      expect(body.main).toBe(kol);
+      expect(body.buys).toEqual([expect.objectContaining({ wallet: kol, taped30: 3 })]);
+      expect(body.candidates).toEqual([
+        expect.objectContaining({ wallet: side, shared30d: 3, medianGapSec: 20, loyalty30d: 100 }),
+      ]);
+      expect(body.labels.count).toBe(1);
+      expect((await get("/stats/ops/side-wallets/not-an-address")).statusCode).toBe(400);
+      expect((await get("/stats/ops/side-wallets?limit=5")).statusCode).toBe(200);
+    } finally {
+      await prisma.kolPossibleSide.deleteMany({ where: { kolWallet: kol } });
+      await prisma.token.deleteMany({ where: { id: { in: tokens } } });
+      await prisma.kolWallet.deleteMany({ where: { wallet: kol } });
+    }
+  });
+
   it("lists every read on its index", async () => {
     const res = await get("/stats/ops/");
     const body = res.json() as { reads: string[] };
