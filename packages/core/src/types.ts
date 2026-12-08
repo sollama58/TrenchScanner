@@ -283,7 +283,8 @@ export interface OnChainProfile {
    * launch's first ~5 seconds, the % of the supply sold and bought back in the same slot by other
    * wallets, how many wallets bought it back, and the % of the supply they hold now. From the
    * worker's launchSnipers.ts read; undefined until it lands, and with no slots to go by.
-   * Recorded as model inputs only.
+   * Read by the learners from 2026-12-08 (features.ts WASHED_BUNDLE_FEATURES); shown on its own as
+   * "Washed", never folded into bundledSupplyPct.
    */
   washSoldPct?: number;
   washRebuyers?: number;

@@ -310,7 +310,11 @@ export type ContentRequest =
   /** The tooltip's Snooze: hides the coin's ring, pill and alerts for a while. */
   | { type: "snooze"; mint: string; minutes: number }
   /** The tooltip's Look up: opens the side panel on the coin. */
-  | { type: "openCoin"; mint: string };
+  | { type: "openCoin"; mint: string }
+  /** Whether the connected account has Pro Mode: the coin window's Trade button shows only then. */
+  | { type: "pro" }
+  /** The coin window's Trade button: pops up TrenchScanner's trade window for the coin (Pro only). */
+  | { type: "tradeWindow"; mint: string };
 
 export interface StatsAnswer {
   /** Each coin asked about that TrenchScanner has numbers for, by mint; no calls, matches or AI. */
