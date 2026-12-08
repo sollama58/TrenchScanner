@@ -157,6 +157,7 @@ describe.skipIf(!dbAvailable)("/stats/ops", () => {
     "/stats/ops/fdsa/reviews",
     "/stats/ops/fdsa/lab",
     "/stats/ops/fdsa/replay",
+    "/stats/ops/models/ranking?days=1&kind=entry",
     "/stats/ops/api-usage",
     "/stats/ops/api-usage/helius",
     "/stats/ops/api-usage/trade-tape",

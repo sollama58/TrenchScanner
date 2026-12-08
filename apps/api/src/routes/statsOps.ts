@@ -77,6 +77,7 @@ export const OPS_READS: readonly string[] = [
   "/models/explain",
   "/models/:seat/calls",
   "/models/performance",
+  "/models/ranking",
   "/models/calls/:id",
   "/models/desk",
   "/feed-sim",

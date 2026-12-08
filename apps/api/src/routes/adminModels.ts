@@ -6,6 +6,7 @@ import { explainCall, recentSeatCalls, type CallExplain } from "../modelExplain.
 import { registerAdminFeedSimRoutes } from "./adminFeedSim.js";
 import { registerAdminModelsDeskRoutes } from "./adminModelsDesk.js";
 import { ADMIN_STALE_ON_ERROR_MS, SharedCacheMap } from "../sharedCache.js";
+import { buildModelRanking, RANKING_KINDS, RANKING_MAX_DAYS } from "../modelRanking.js";
 import {
   buildModelPerformance,
   PERF_MAX_MINUTES,
@@ -24,6 +25,10 @@ const EXPLAIN_CACHE_MAX = 64;
 
 const seatSchema = z.object({ seat: z.string().regex(/^[a-z0-9-]{1,40}$/, "not a model id") });
 const limitSchema = z.object({ limit: z.coerce.number().int().min(1).max(50).default(15) });
+const rankingSchema = z.object({
+  days: z.coerce.number().int().min(1).max(RANKING_MAX_DAYS).default(7),
+  kind: z.enum(RANKING_KINDS).default("event"),
+});
 const alertSchema = z.object({ id: z.string().regex(/^[a-z0-9]{8,40}$/i, "not an alert id") });
 
 /** How far back the explorer reaches: the window and the span before it stay inside retention. */
@@ -94,6 +99,27 @@ export async function registerAdminModelRoutes(
     return performance
       .for(key)
       .get(() => buildModelPerformance({ since, until }, model, opts.env.CURVE_TAPE_MAX_AGE_MINUTES));
+  });
+
+  // How well each seat's live score ranks its row kind (modelRanking.ts). Graded rows move by the
+  // minute; ten minutes old is current enough for a week's read.
+  const ranking = new SharedCacheMap<Awaited<ReturnType<typeof buildModelRanking>>>(
+    600_000,
+    16,
+    0,
+    ADMIN_STALE_ON_ERROR_MS,
+  );
+  app.get("/models/ranking", async (request, reply) => {
+    const parsed = rankingSchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    const { days, kind } = parsed.data;
+    return ranking.for(`${days}:${kind}`).get(() => {
+      // Whole minutes, so a read and its cache agree on the window.
+      const until = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+      return buildModelRanking({ since: new Date(until.getTime() - days * 86_400_000), until, kind });
+    });
   });
 
   const explained = new Map<string, CallExplain>();
