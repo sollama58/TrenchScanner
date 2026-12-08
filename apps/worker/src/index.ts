@@ -134,6 +134,7 @@ import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
 import { createNewPairsJobs } from "./jobs/newPairsJob.js";
 import { refreshKolAvatars } from "./jobs/kolAvatars.js";
+import { runOwnOverhangJob } from "./jobs/ownOverhangJob.js";
 import { runOverhangJob } from "./jobs/overhangJob.js";
 import {
   INTERRUPTED_RUN_RETRY_MS,
@@ -1155,6 +1156,18 @@ async function main() {
       {
         deadlineMinutes: 10,
       },
+    ),
+  );
+  // The same reading from the chain, holders first (ownOverhangJob.ts; owner ask 2026-12-08): off
+  // until OWN_OVERHANG_DAILY_CREDITS gives it a Helius budget. Scheduled either way, so its
+  // heartbeat says "idle" rather than going missing.
+  const ownOverhangReader = env.HELIUS_API_KEY ? new HeliusClient({ apiKey: env.HELIUS_API_KEY }) : null;
+  schedule("own-overhang", () =>
+    scheduleInterval(
+      "own-overhang",
+      () => runOwnOverhangJob({ reader: ownOverhangReader, dailyCredits: env.OWN_OVERHANG_DAILY_CREDITS }),
+      env.OVERHANG_INTERVAL_SECONDS / 60,
+      { deadlineMinutes: 10 },
     ),
   );
   // Every alert's Peak/ATH from the coin's own minute candles, for PEAK_TRACKING_DAYS after the
