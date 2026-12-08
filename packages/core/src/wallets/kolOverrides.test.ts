@@ -29,6 +29,11 @@ describe("Known Sides", () => {
       "Cupsey",
     );
   });
+
+  it("lists 6DQA…qqP as a Cupsey Known Side, whatever the roster names it", () => {
+    const side = { wallet: "6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP", name: null, twitter: null };
+    expect(knownSideMain(side)?.name).toBe("Cupsey");
+  });
 });
 
 describe("KOL overrides", () => {

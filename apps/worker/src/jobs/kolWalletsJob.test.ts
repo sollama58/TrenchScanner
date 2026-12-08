@@ -26,7 +26,11 @@ describe.skipIf(!dbAvailable)("kol-wallets job", () => {
     await prisma.kolWallet.deleteMany({ where: { wallet: { startsWith: `Ko1${tag}` } } });
     await prisma.kolPossibleSide.deleteMany({ where: { kolWallet: { startsWith: `Ko1${tag}` } } });
     await prisma.kolWallet.deleteMany({
-      where: { wallet: { in: [...KOL_OVERRIDES.keys(), ...KOL_MAINS.map((m) => m.wallet)] } },
+      where: {
+        wallet: {
+          in: [...KOL_OVERRIDES.keys(), ...KOL_MAINS.flatMap((m) => [m.wallet, ...(m.sides ?? [])])],
+        },
+      },
     });
   });
 
@@ -134,5 +138,18 @@ describe.skipIf(!dbAvailable)("kol-wallets job", () => {
     await prisma.kolWallet.update({ where: { wallet: side }, data: { name: "Someone else", twitter: null } });
     await applyKnownSides();
     expect((await prisma.kolWallet.findUnique({ where: { wallet: side } }))?.mainWallet).toBeNull();
+  });
+
+  it("puts a hand-listed side the roster leaves out on it, as its KOL's Known Side", async () => {
+    const main = KOL_MAINS.find((m) => m.sides?.length)!;
+    const listed = main.sides![0]!;
+    await prisma.kolWallet.deleteMany({ where: { wallet: listed } });
+    const sides = await applyKnownSides();
+    expect(sides).toContain(listed);
+    expect(await prisma.kolWallet.findUnique({ where: { wallet: listed } })).toMatchObject({
+      name: main.name,
+      source: "manual",
+      mainWallet: main.wallet,
+    });
   });
 });
