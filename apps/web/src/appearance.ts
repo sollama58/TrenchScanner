@@ -59,9 +59,9 @@ export const SNIPER_TOP10_REV = 2;
 /**
  * Which default card field list a look was saved against (apps/api/src/feedAppearance.ts has the same):
  * a list saved before the Cohort tile went off by default (rev 2) gets it hidden once, and one
- * saved before Washed took Empty's default place (rev 3) gets Empty hidden once; a list saved since
+ * saved before Washed took CEX-funded's default place (rev 3) gets CEX-funded hidden once; a list saved since
  * keeps whatever it says (user asks 2026-12-08: Cohort is no longer a default reading; Washed
- * replaces Empty in the 4x2 grid).
+ * replaces CEX-funded in the 4x2 grid).
  */
 export const HIDDEN_REV = 3;
 
@@ -177,10 +177,10 @@ export const DEFAULT_APPEARANCE: FeedAppearance = {
   chartTrendExtend: false,
   // Off by default, switchable back on in Customize: the composite score tile, so the stat tiles
   // fill a clean 4 x 2 grid, the TokenSage button (the token view keeps its own) and the 1st Buyers
-  // Holding tile, which Snipers replaced (user asks 2026-10-14), Cohort (user ask 2026-12-08), and Empty, whose place Washed took. The header's calibrated 2x pill
+  // Holding tile, which Snipers replaced (user asks 2026-10-14), Cohort (user ask 2026-12-08), and CEX-funded, whose place Washed took. The header's calibrated 2x pill
   // shows unless an account saved it hidden. An account that saved its own field list keeps that list.
   // Same list as apps/api/src/feedAppearance.ts.
-  hidden: ["score", "sage", "snipers", "cohort", "empty"],
+  hidden: ["score", "sage", "snipers", "cohort", "cexFunded"],
 };
 
 /** Trading sites a card can open the token in, as Settings lists them. */
@@ -496,7 +496,7 @@ export function normalizeAppearance(raw: unknown): FeedAppearance {
 
 /**
  * A saved look's hidden card fields; a list from before rev 2 gets Cohort hidden once, and one
- * from before rev 3 gets Empty hidden once (see HIDDEN_REV).
+ * from before rev 3 gets CEX-funded hidden once (see HIDDEN_REV).
  */
 function hiddenOf(r: Record<string, unknown>): CardField[] {
   if (!Array.isArray(r.hidden)) return [...DEFAULT_APPEARANCE.hidden];
@@ -505,7 +505,7 @@ function hiddenOf(r: Record<string, unknown>): CardField[] {
   ];
   const rev = typeof r.hiddenRev === "number" ? r.hiddenRev : 1;
   if (rev < 2 && !list.includes("cohort")) list.push("cohort");
-  if (rev < 3 && !list.includes("empty")) list.push("empty");
+  if (rev < 3 && !list.includes("cexFunded")) list.push("cexFunded");
   return list;
 }
 

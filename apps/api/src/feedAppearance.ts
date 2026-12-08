@@ -105,9 +105,9 @@ export const SNIPER_TOP10_REV = 2;
 /**
  * Which default card field list a look was saved against (apps/web/src/appearance.ts has the same):
  * a list saved before the Cohort tile went off by default (rev 2) gets it hidden once, and one
- * saved before Washed took Empty's default place (rev 3) gets Empty hidden once; a list saved since
+ * saved before Washed took CEX-funded's default place (rev 3) gets CEX-funded hidden once; a list saved since
  * keeps whatever it says (user asks 2026-12-08: Cohort is no longer a default reading; Washed
- * replaces Empty in the 4x2 grid).
+ * replaces CEX-funded in the 4x2 grid).
  */
 export const HIDDEN_REV = 3;
 /** The chart marks no trade under this many SOL, whatever the setting (user ask 2026-10-18). */
@@ -466,9 +466,9 @@ export const DEFAULT_FEED_APPEARANCE: FeedAppearance = {
   // fill a clean 4 x 2 grid, the TokenSage button (the token view keeps its own) and the 1st Buyers
   // Holding tile, which Snipers replaced (user asks 2026-10-14), and Cohort (user ask 2026-12-08).
   // The header's calibrated 2x pill shows unless an account saved it hidden. An account that saved
-  // its own field list keeps that list, but for Cohort and Empty, hidden once (HIDDEN_REV). Empty
+  // its own field list keeps that list, but for Cohort and CEX-funded, hidden once (HIDDEN_REV). CEX-funded
   // gave its place to Washed (user ask 2026-12-08).
-  hidden: ["score", "sage", "snipers", "cohort", "empty"],
+  hidden: ["score", "sage", "snipers", "cohort", "cexFunded"],
 };
 
 /**
@@ -518,13 +518,13 @@ export function parseFeedAppearance(stored: unknown): FeedAppearance {
   out.hidden = Array.isArray(raw.hidden)
     ? [...new Set(raw.hidden.filter((f): f is string => typeof f === "string" && known.has(f)))]
     : DEFAULT_FEED_APPEARANCE.hidden;
-  // Saved before Cohort (rev 2) or Empty (rev 3) went off by default: hidden once, as the new
+  // Saved before Cohort (rev 2) or CEX-funded (rev 3) went off by default: hidden once, as the new
   // default has it. A look from before any rev reads as rev 1.
   if (Array.isArray(raw.hidden)) {
     const rev = typeof raw.hiddenRev === "number" ? raw.hiddenRev : 1;
     const hidden = new Set(out.hidden as string[]);
     if (rev < 2) hidden.add("cohort");
-    if (rev < 3) hidden.add("empty");
+    if (rev < 3) hidden.add("cexFunded");
     out.hidden = [...hidden] as typeof out.hidden;
   }
   out.hiddenRev = HIDDEN_REV;

@@ -50,7 +50,7 @@ describe("parseFeedAppearance", () => {
       ...DEFAULT_FEED_APPEARANCE,
       win: "#00ff88",
       textSize: 110,
-      hidden: ["reasons", "cohort", "empty"],
+      hidden: ["reasons", "cohort", "cexFunded"],
     });
   });
 
@@ -282,18 +282,18 @@ describe("parseFeedAppearance", () => {
     // The score tile, TokenSage button and Cohort tile are hidden by default. The calibrated 2x pill
     // is not. A saved field list, including one that hid it, is kept, with Cohort hidden once when it
     // was saved before Cohort went off by default (HIDDEN_REV).
-    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers", "cohort", "empty"]);
-    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers", "cohort", "empty"]);
+    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers", "cohort", "cexFunded"]);
+    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers", "cohort", "cexFunded"]);
     expect(parseFeedAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
       "cohort",
-      "empty",
+      "cexFunded",
     ]);
-    // Saved after Cohort went off but before Washed took Empty's place (user ask 2026-12-08).
-    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score", "empty"]);
+    // Saved after Cohort went off but before Washed took CEX-funded's place (user ask 2026-12-08).
+    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score", "cexFunded"]);
     expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 3 }).hidden).toEqual(["score"]);
     // A tab opened before the bump still saves.
     expect(feedAppearanceSchema.safeParse({ ...DEFAULT_FEED_APPEARANCE, hiddenRev: 2 }).success).toBe(true);
@@ -301,7 +301,7 @@ describe("parseFeedAppearance", () => {
     // Dark until the user picks a theme; a saved "auto" keeps following the device.
     expect(parseFeedAppearance({}).theme).toBe("dark");
     expect(parseFeedAppearance({ theme: "auto" }).theme).toBe("auto");
-    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual(["cohort", "empty"]);
+    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual(["cohort", "cexFunded"]);
     expect(parseFeedAppearance({ hidden: [], hiddenRev: 3 }).hidden).toEqual([]);
   });
 
