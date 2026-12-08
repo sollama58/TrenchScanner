@@ -3452,165 +3452,516 @@ legend {
 }
 
 /* ---------- Utilities (tabs/UtilitiesTab.tsx) ---------- */
-/* The tools beside a toolbar that jumps to each (UtilitiesTab's ToolRail): a labeled rail on a
-   wide window, icons alone on a narrower one, a strip under the top bar on a phone. */
+/* The balance on the page, then every tool as a tile that opens it in a modal (user pick
+   2026-12-08, mock-up E): four large animated tiles for the main tools, illustrated cards for the
+   rest. The scenes are components/UtilityScenes.tsx. */
 .utilities {
-  --util-rail-w: 214px;
-  max-width: 1280px;
+  max-width: 1180px;
   margin: 0 auto;
-  display: grid;
-  grid-template-columns: var(--util-rail-w) minmax(0, 1fr);
-  gap: clamp(18px, 2.2vw, 32px);
-  align-items: start;
-}
-.util-main {
-  min-width: 0;
-}
-.util-anchor {
-  scroll-margin-top: calc(var(--util-topbar-h, 72px) + 16px);
-  min-width: 0;
-}
-.util-grid > .util-anchor {
-  display: flex;
-}
-.util-grid > .util-anchor > .util-card {
-  flex: 1;
-  min-width: 0;
-}
-.util-rail {
-  position: sticky;
-  /* --util-topbar-h: the top bar's height, set by the rail (UtilitiesTab's ToolRail). */
-  top: calc(var(--util-topbar-h, 72px) + 16px);
-  /* Its own scroll if a short window can't fit every stop. */
-  max-height: calc(100vh - var(--util-topbar-h, 72px) - 32px);
-  overflow-y: auto;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 8px;
-}
-.util-rail ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 18px;
 }
-.util-rail button {
-  position: relative;
+.util-group {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 10px 0 -4px;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.util-group span {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.util-bento {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.util-tile,
+.util-ill {
+  /* Over the site's button look: a tile lays its parts out top to bottom, full width. */
+  align-items: stretch;
+  justify-content: flex-start;
+  white-space: normal;
+  height: auto;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  overflow: hidden;
+  transition:
+    transform 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+.util-tile:hover,
+.util-ill:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--brand-b) 55%, transparent);
+  box-shadow: 0 18px 40px -20px color-mix(in srgb, var(--brand-a) 55%, transparent);
+}
+.util-tile:focus-visible,
+.util-ill:focus-visible {
+  outline: 2px solid var(--brand-b);
+  outline-offset: 3px;
+}
+.util-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  min-width: 0;
+}
+.util-tile-hero {
+  grid-column: span 2;
+  grid-row: span 2;
+  background:
+    radial-gradient(90% 70% at 100% 0%, color-mix(in srgb, var(--brand-a) 18%, transparent), transparent 62%),
+    var(--surface-solid);
+}
+.util-tile-wide {
+  grid-column: span 2;
+  background:
+    radial-gradient(
+      80% 90% at 100% 100%,
+      color-mix(in srgb, var(--good-ink) 10%, transparent),
+      transparent 60%
+    ),
+    var(--surface-solid);
+}
+.util-tile-body {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+}
+.util-tile-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.util-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.util-tile-name,
+.util-card-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--brand-ink);
+}
+.util-tile-name strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+.util-tile-hero .util-tile-name strong {
+  font-size: 24px;
+}
+.util-tile-wide .util-tile-name strong {
+  font-size: 21px;
+}
+.util-tile-blurb {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.util-tile-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.util-tile-scene {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 0;
+}
+.util-tile-prompt {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
+  padding: 13px 16px;
+  border-radius: 14px;
+  background: var(--surface-2, var(--surface-solid));
+  border: 1px solid var(--border-strong);
   color: var(--muted);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background 0.15s,
-    color 0.15s;
+  font-size: 14px;
 }
-.util-rail button svg {
-  flex: none;
+.util-tile-prompt i {
+  width: 2px;
+  height: 17px;
+  background: var(--brand-b);
+  animation: util-blink 1s steps(1) 3;
 }
-.util-rail button:hover {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.util-rail button.on {
+.util-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
   color: var(--brand-ink);
   background: color-mix(in srgb, var(--brand-a) 13%, transparent);
-  border-color: color-mix(in srgb, var(--brand-a) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand-b) 35%, transparent);
 }
-.util-rail button.on::before {
-  content: "";
-  position: absolute;
-  left: -9px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--brand-a);
+.util-tag-free {
+  color: var(--good-ink);
+  background: var(--good-wash);
+  border-color: color-mix(in srgb, var(--good-ink) 30%, transparent);
 }
-.util-rail-label {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.util-tag-pro {
+  color: var(--fomo-ink);
+  background: color-mix(in srgb, var(--fomo) 14%, transparent);
+  border-color: color-mix(in srgb, var(--fomo) 35%, transparent);
 }
-.util-rail-short {
-  display: none;
+.util-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  gap: 14px;
 }
-/* Narrower: icons alone, their names in the tooltip. */
-@media (max-width: 1240px) {
-  .utilities {
-    --util-rail-w: 58px;
-  }
-  .util-rail {
-    padding: 6px;
-  }
-  .util-rail button {
-    justify-content: center;
-    padding: 10px 0;
-  }
-  .util-rail button.on::before {
-    left: -7px;
-  }
-  .util-rail-label {
-    display: none;
+.util-ill {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+}
+.util-card-scene {
+  height: 112px;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(
+      80% 100% at 50% 100%,
+      color-mix(in srgb, var(--brand-a) 12%, transparent),
+      transparent 70%
+    ),
+    var(--surface-2, var(--surface-solid));
+  border-bottom: 1px solid var(--border);
+  transition: filter 0.3s;
+}
+.util-ill:hover .util-card-scene,
+.util-tile:hover .uscene {
+  filter: saturate(1.4) brightness(1.15);
+}
+.util-card-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px 18px;
+}
+.util-card-body .util-tile-blurb {
+  flex: 1;
+  font-size: 13px;
+}
+.util-card-name strong {
+  font-size: 16px;
+  color: var(--ink);
+}
+@media (max-width: 900px) {
+  .util-bento {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* A phone: one column, the toolbar a strip under the top bar, each stop's short name under it. */
-@media (max-width: 760px) {
-  .utilities {
+@media (max-width: 560px) {
+  .util-bento {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
   }
-  .util-anchor {
-    scroll-margin-top: calc(var(--util-topbar-h, 50px) + 86px);
+  .util-tile-hero,
+  .util-tile-wide {
+    grid-column: auto;
+    grid-row: auto;
   }
-  .util-rail {
-    top: calc(var(--util-topbar-h, 50px) + 8px);
-    z-index: 5;
-    max-height: none;
-    overflow: visible;
-    padding: 4px;
-    background: var(--surface-solid);
-    /* Covers the gap to the top bar, so the page doesn't scroll by in it. */
-    box-shadow:
-      0 -10px 0 2px var(--page),
-      var(--shadow);
+  .util-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .util-rail ul {
-    flex-direction: row;
+}
+
+/* The scenes: ember for the coin, mint for gains and wallets, violet for Pro Mode. */
+.uscene {
+  width: 100%;
+  height: auto;
+  transition: filter 0.3s;
+  --u-warm: var(--brand-b);
+  --u-good: var(--good-ink);
+}
+.uscene .draw {
+  fill: none;
+  stroke: var(--u-warm);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 600;
+  animation: util-draw 3.4s ease-out 3;
+}
+.uscene .target {
+  stroke: var(--u-good);
+  stroke-dasharray: 4 6;
+  opacity: 0.6;
+}
+.uscene .target-label {
+  fill: var(--u-good);
+  font-size: 12px;
+}
+.uscene-coin .up line,
+.uscene-coin .up rect {
+  stroke: var(--u-good);
+  fill: var(--u-good);
+}
+.uscene-coin .down line,
+.uscene-coin .down rect {
+  stroke: var(--bad);
+  fill: var(--bad);
+}
+.uscene-coin rect {
+  opacity: 0.85;
+}
+.uscene-wallet {
+  flex: none;
+  width: 160px;
+  height: 160px;
+}
+.uscene .ring {
+  fill: none;
+  stroke: var(--border-strong);
+}
+.uscene-wallet .sweep {
+  fill: color-mix(in srgb, var(--brand-a) 28%, transparent);
+  transform-origin: 60px 60px;
+  animation: util-spin 3s linear 3;
+}
+.uscene .blip,
+.uscene .pulse {
+  animation: util-pulse 1.8s ease-in-out 3;
+}
+.uscene .warm.blip {
+  fill: var(--brand-ink);
+}
+.uscene .good.blip {
+  fill: var(--u-good);
+}
+.uscene-sides .flow {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  animation: util-flow 1.4s linear 3;
+}
+.uscene-sides .flow.warm {
+  stroke: var(--u-warm);
+}
+.uscene-sides .flow.good {
+  stroke: var(--u-good);
+  opacity: 0.75;
+}
+.uscene-sides .tie {
+  stroke: var(--border-strong);
+}
+.uscene-sides .node {
+  fill: var(--surface-3, var(--surface-solid));
+  stroke-width: 2.5;
+}
+.uscene-sides .node.warm {
+  stroke: var(--u-warm);
+}
+.uscene-sides .node.good {
+  stroke: var(--u-good);
+}
+.uscene-pairs {
+  height: 132px;
+  overflow: hidden;
+  mask-image: linear-gradient(180deg, transparent, #000 20%, #000 80%, transparent);
+}
+.uscene-tick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: util-tick 9s linear 3;
+}
+.uscene-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--surface-2, var(--surface-solid));
+  border: 1px solid var(--border);
+}
+.uscene-row i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--u-warm);
+  animation: util-pulse 1.8s ease-in-out 3;
+}
+.uscene-row i.good {
+  background: var(--u-good);
+}
+.uscene-row b {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--border-strong);
+}
+.uscene-row em {
+  margin-left: auto;
+  font: 500 12px var(--mono);
+  font-style: normal;
+  color: var(--muted);
+}
+.uscene-small {
+  width: 86%;
+  height: 100px;
+}
+.uscene-small .area {
+  fill: color-mix(in srgb, var(--brand-a) 14%, transparent);
+}
+.uscene-small .shape {
+  fill: color-mix(in srgb, var(--brand-a) 22%, transparent);
+  stroke: var(--u-warm);
+  stroke-width: 2.5;
+}
+.uscene-small .outline {
+  fill: none;
+  stroke: var(--u-warm);
+  stroke-width: 2.5;
+}
+.uscene-small .pro {
+  fill: color-mix(in srgb, var(--fomo) 18%, transparent);
+  stroke: var(--fomo-ink);
+}
+.uscene-small .dot {
+  fill: var(--u-warm);
+}
+.uscene-small .dot.pro {
+  fill: var(--fomo-ink);
+}
+.uscene-small .hand {
+  stroke: var(--u-warm);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.uscene .spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: util-spin 4s linear 3;
+}
+.uscene-recent .spin {
+  transform-box: view-box;
+  transform-origin: 120px 56px;
+}
+.uscene .float {
+  animation: util-float 3s ease-in-out 3;
+}
+@keyframes util-draw {
+  0% {
+    stroke-dashoffset: 600;
   }
-  .util-rail li {
-    flex: 1 1 0;
-    min-width: 0;
+  55%,
+  100% {
+    stroke-dashoffset: 0;
   }
-  .util-rail button {
-    flex-direction: column;
-    gap: 3px;
-    padding: 7px 0 6px;
-    font-size: 11px;
+}
+@keyframes util-spin {
+  to {
+    transform: rotate(360deg);
   }
-  .util-rail button.on::before {
-    display: none;
+}
+@keyframes util-pulse {
+  0%,
+  100% {
+    opacity: 0.3;
   }
-  .util-rail-short {
-    display: block;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  50% {
+    opacity: 1;
   }
+}
+@keyframes util-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@keyframes util-tick {
+  to {
+    transform: translateY(calc(-50% - 3px));
+  }
+}
+@keyframes util-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes util-blink {
+  50% {
+    opacity: 0;
+  }
+}
+/* Each scene plays a few times and rests, then loops while the pointer is on its tile: a loop
+   that never stops redraws the whole page every frame (idleAnimations.test.ts). */
+.util-tile:hover .uscene *,
+.util-tile:hover .uscene-tick,
+.util-tile:hover .util-tile-prompt i,
+.util-ill:hover .uscene * {
+  animation-iteration-count: infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .uscene *,
+  .uscene-tick,
+  .util-tile-prompt i {
+    animation: none !important;
+  }
+  .uscene .draw {
+    stroke-dasharray: none;
+  }
+  .util-tile,
+  .util-ill {
+    transition: none;
+  }
+  .util-tile:hover,
+  .util-ill:hover {
+    transform: none;
+  }
+}
+
+/* A tool's modal: a lookup in a narrow one, the bigger tools in a wide one. The tool's own panel
+   sits flat inside it, the modal's title naming the tool. */
+.util-modal-wide {
+  width: min(1040px, calc(100vw - 32px));
+}
+.util-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.util-modal-title svg {
+  color: var(--brand-ink);
+}
+.util-modal .about-body > .panel {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
 .util-intro h1 {
   font-size: 30px;
@@ -27936,59 +28287,6 @@ button.wlm-remove:hover:not(:disabled) {
   }
   .sim-tip {
     min-width: 160px;
-  }
-}
-
-/* Utilities › the way into the simulator. */
-.util-sim {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  overflow: hidden;
-  background:
-    radial-gradient(
-      120% 140% at 100% 0%,
-      color-mix(in srgb, var(--series-1) 14%, transparent),
-      transparent 60%
-    ),
-    var(--surface);
-}
-.util-sim-copy {
-  flex: 1;
-  min-width: 0;
-}
-.util-sim-copy h2 {
-  margin: 4px 0 6px;
-}
-.util-sim-copy p {
-  max-width: 560px;
-  margin-bottom: 14px;
-}
-.util-sim-art {
-  flex: none;
-  width: 240px;
-  height: 120px;
-}
-.util-sim-art .c1 {
-  fill: color-mix(in srgb, var(--series-1) 16%, transparent);
-}
-.util-sim-art .c2 {
-  fill: color-mix(in srgb, var(--series-1) 32%, transparent);
-}
-.util-sim-art .m {
-  fill: none;
-  stroke: color-mix(in srgb, var(--series-1) 62%, #ffffff);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-}
-.util-sim-art .t {
-  stroke: var(--good-ink);
-  stroke-dasharray: 5 4;
-  opacity: 0.7;
-}
-@media (max-width: 640px) {
-  .util-sim-art {
-    display: none;
   }
 }
 

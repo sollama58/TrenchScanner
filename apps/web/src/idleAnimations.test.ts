@@ -33,6 +33,11 @@ const LOOPING_ALLOWED = new Set([
   ".bm-xfer.on .bm-xfer-flow",
   ".bm-xfer:hover .bm-xfer-flow",
   ".asyl-edge-g.hot .asyl-edge.asyl-edge-deploy",
+  // A Utilities tile's scene (user pick 2026-12-08): it plays three times, then loops only on hover.
+  ".util-tile:hover .uscene *",
+  ".util-tile:hover .uscene-tick",
+  ".util-tile:hover .util-tile-prompt i",
+  ".util-ill:hover .uscene *",
   // The sign-in page's hero (user ask 2026-10-23), not the dashboard.
   ".this-is-fine-ring",
   ".this-is-fine-flame",

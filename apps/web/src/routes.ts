@@ -52,7 +52,7 @@ export function resolveTab(wanted: Tab, who: { isAdmin: boolean; portfolioOn: bo
   return wanted;
 }
 
-type ModelTabModule = typeof import("./tabs/ModelTab");
+type ModelTabModule = typeof import("./tabs/TeamTab");
 type LighthouseTabModule = typeof import("./tabs/LighthouseTab");
 type FiltersTabModule = typeof import("./tabs/FiltersTab");
 type SettingsTabModule = typeof import("./tabs/SettingsTab");
@@ -84,7 +84,7 @@ export const loaded: {
   signin?: SignInModule;
 } = {};
 
-export const loadModelTab = () => import("./tabs/ModelTab").then((m) => (loaded.model = m));
+export const loadModelTab = () => import("./tabs/TeamTab").then((m) => (loaded.model = m));
 export const loadLighthouseTab = () => import("./tabs/LighthouseTab").then((m) => (loaded.lighthouse = m));
 export const loadFiltersTab = () => import("./tabs/FiltersTab").then((m) => (loaded.filters = m));
 export const loadSettingsTab = () => import("./tabs/SettingsTab").then((m) => (loaded.settings = m));

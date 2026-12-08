@@ -24,6 +24,7 @@ import "./fonts.css";
 import "./styles.css";
 import "./ember.css";
 import "./cardStyles.css";
+import "./models.css";
 
 // A page that sent the visitor here to sign in (Asyl's ?return=): kept before Privy's sign-in or
 // anything else rewrites the address.
