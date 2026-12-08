@@ -1,7 +1,5 @@
-import type { CuratedStats, Leaderboard, LeaderboardEntry } from "../api";
+import type { CuratedStats, Leaderboard } from "../api";
 import { pct } from "../format";
-import { modelColor } from "../modelColor";
-import { ArrowRightIcon } from "./Icons";
 
 /** One figure in the Live feed's headline row. */
 export interface HeadlineFigure {
@@ -46,35 +44,13 @@ export function headlineFigures(stats: CuratedStats | null, goalPct: number): He
   return out;
 }
 
-/** The models this reader follows, as the board lists them. */
-export function followedModels(board: Leaderboard | null): LeaderboardEntry[] {
-  if (!board) return [];
-  return board.entries.filter((e) => board.selectedModels.includes(e.id));
-}
-
-/** "41% 2x · 24h", or what the model is doing when it has no rate yet. */
-export function modelRecordText(e: LeaderboardEntry): string {
-  if (e.status === "untrained") return "Training";
-  if (e.status === "silent") return "Quiet";
-  const day = e.last24h;
-  if (day && day.graded > 0 && day.hitRate2xPct !== null) return `${pct(day.hitRate2xPct)} 2x · 24h`;
-  return "Calling";
-}
-
-export function FeedHeadline({
-  stats,
-  board,
-  modelsOn,
-  onModels,
-}: {
-  stats: CuratedStats | null;
-  board: Leaderboard | null;
-  modelsOn: boolean;
-  onModels: () => void;
-}) {
+/**
+ * The figures row over the feed. The models strip that sat under it is gone (user ask
+ * 2026-12-08: with every model followed it ran to four rows); the Models tab has them.
+ */
+export function FeedHeadline({ stats, board }: { stats: CuratedStats | null; board: Leaderboard | null }) {
   const figures = headlineFigures(stats, board?.targets.hitRate2xPct ?? 75);
-  const models = modelsOn ? followedModels(board) : [];
-  if (figures.length === 0 && models.length === 0) return null;
+  if (figures.length === 0) return null;
   return (
     <div className="feed-headline">
       {figures.length > 0 && (
@@ -86,32 +62,6 @@ export function FeedHeadline({
             </div>
           ))}
         </dl>
-      )}
-      {models.length > 0 && (
-        <div className="feed-models" aria-label="Models you follow">
-          {models.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              className="feed-model"
-              style={{ "--mc": modelColor(e.name) } as React.CSSProperties}
-              onClick={onModels}
-              title={`${e.name}: ${e.summary ?? e.description}`}
-            >
-              <span className="model-chip-dot" aria-hidden />
-              <span className="feed-model-name">{e.name}</span>
-              <span className="feed-model-rec">{modelRecordText(e)}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            className="feed-model more"
-            onClick={onModels}
-            title="Pick the models you follow"
-          >
-            Models <ArrowRightIcon size={12} />
-          </button>
-        </div>
       )}
     </div>
   );

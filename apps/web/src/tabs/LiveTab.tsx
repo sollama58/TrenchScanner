@@ -268,7 +268,7 @@ export function LiveTab({
             />
           </div>
         </header>
-        <FeedHeadline stats={stats.data} board={lb} modelsOn={modelsOn} onModels={() => goTo("model")} />
+        <FeedHeadline stats={stats.data} board={lb} />
         {scope && (
           <Suspense fallback={<ScopeRowSkeletons />}>
             <ScopeBoard

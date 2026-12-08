@@ -52,6 +52,64 @@ export { socialLinks };
 /** Clicks on these inside a card do their own thing rather than open the token modal. */
 const OWN_CLICK = "a, button, input, select, textarea, label, summary, [role='button']";
 
+/** The goal's two ends as multiples of the alert's market cap: the -50% stop and 2x. */
+const TRACK_STOP = 0.5;
+const TRACK_GOAL = 2;
+
+/**
+ * Where "Now" sits between the stop (-50%) and the goal (2x), from 0 to 1, with the alert (1x) at
+ * a third; null without both market caps.
+ */
+export function goalTrackAt(alertMcap: number, nowMcap: number | null): number | null {
+  if (!(alertMcap > 0) || nowMcap === null || !Number.isFinite(nowMcap)) return null;
+  const x = nowMcap / alertMcap;
+  return Math.min(1, Math.max(0, (x - TRACK_STOP) / (TRACK_GOAL - TRACK_STOP)));
+}
+
+/**
+ * The run from the alert toward 2x, or down toward the stop (card redesign, user ask 2026-12-08:
+ * show the data "more efficiently and stylistically"): one thin bar under the figures, the goal
+ * the project is judged on (curation/labels.ts).
+ */
+function GoalTrack({ alertMcap, nowMcap }: { alertMcap: number; nowMcap: number | null }) {
+  const at = goalTrackAt(alertMcap, nowMcap);
+  if (at === null || nowMcap === null) return null;
+  const alertAt = (1 - TRACK_STOP) / (TRACK_GOAL - TRACK_STOP);
+  const up = at >= alertAt;
+  const x = nowMcap / alertMcap;
+  const label = `${x >= 10 ? x.toFixed(0) : x.toFixed(2)}x of the alert: ${
+    x >= TRACK_GOAL
+      ? "past the 2x goal"
+      : x <= TRACK_STOP
+        ? "at the -50% stop"
+        : up
+          ? "on the way to 2x"
+          : "down toward the -50% stop"
+  }`;
+  return (
+    <div
+      className={`goal-track ${up ? "up" : "down"}${x >= TRACK_GOAL ? " hit" : ""}`}
+      role="img"
+      aria-label={label}
+      title={label}
+    >
+      <div className="goal-track-bar">
+        <span
+          className="goal-track-fill"
+          style={{ left: `${Math.min(at, alertAt) * 100}%`, width: `${Math.abs(at - alertAt) * 100}%` }}
+        />
+        <span className="goal-track-alert" style={{ left: `${alertAt * 100}%` }} />
+        <span className="goal-track-now" style={{ left: `${at * 100}%` }} />
+      </div>
+      <div className="goal-track-ends" aria-hidden>
+        <span>Stop</span>
+        <span style={{ left: `${alertAt * 100}%` }}>Alert</span>
+        <span>2x</span>
+      </div>
+    </div>
+  );
+}
+
 /** The coin's Dex and Pump pages (the card footer's links; Scope's trade links too). */
 export const LINKS = [
   { label: "Dex", href: (m: string) => `https://dexscreener.com/solana/${m}` },
@@ -452,7 +510,7 @@ export function AlertCard({
             </div>
           )}
           {show("now") && (
-            <div className={`fig${nowAge !== null ? " stale" : ""}`}>
+            <div className={`fig fig-now${nowAge !== null ? " stale" : ""}`}>
               <label>
                 Now
                 {nowAge !== null && <span className="fig-age"> · {nowAge}</span>}
@@ -490,6 +548,7 @@ export function AlertCard({
           )}
         </div>
       )}
+      {show("now") && <GoalTrack alertMcap={alertMcap} nowMcap={nowMcap} />}
 
       {!compact && statCount > 0 && (
         <dl
