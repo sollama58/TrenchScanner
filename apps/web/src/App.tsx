@@ -88,6 +88,7 @@ import { setTrackedAccount } from "./trackedWallets";
 import { ProGraceBanner } from "./components/ProGraceBanner";
 import { BugButton } from "./components/BugButton";
 import { ThisIsFine } from "./components/ThisIsFine";
+import { JoggingBot, SmokingBot } from "./components/BotMoods";
 import { TwoFactorPromptHost } from "./components/TwoFactorPrompt";
 import { onRecheckMe, setMe } from "./me";
 import { Sidebar } from "./components/Sidebar";
@@ -699,6 +700,7 @@ export function App() {
               </button>
             }
           >
+            <SmokingBot />
             The server didn&apos;t answer ({session.message}). It may be restarting; try again in a moment.
           </ThisIsFine>
         )}
@@ -1030,7 +1032,7 @@ function Boot() {
   useEffect(() => beginWait(), []);
   return (
     <div className="boot">
-      <LogoMark size={40} />
+      <JoggingBot />
     </div>
   );
 }
