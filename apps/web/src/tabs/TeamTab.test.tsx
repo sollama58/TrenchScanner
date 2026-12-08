@@ -17,7 +17,13 @@ const entry = (
     composite: {
       score: over.score === undefined ? 20 : over.score,
       warmingUp: over.warmingUp ?? false,
-      live: { graded: over.graded ?? 50, winRatePct: 22.5, avgSimReturnPct: -4 },
+      live: {
+        graded: over.graded ?? 50,
+        winRatePct: 22.5,
+        goalRatePct: 7,
+        tenXRatePct: 1.5,
+        avgSimReturnPct: -4,
+      },
     },
   }) as unknown as LeaderboardEntry;
 
@@ -52,6 +58,13 @@ describe("shelvesOf", () => {
 
 describe("cardFigures", () => {
   it("reads the live record and the live catch", () => {
-    expect(cardFigures(entry("a", "catch", "trees"))).toEqual({ r2: 22.5, catches: 40, ret: -4, graded: 50 });
+    expect(cardFigures(entry("a", "catch", "trees"))).toEqual({
+      r2: 22.5,
+      r4: 7,
+      r10: 1.5,
+      catches: 40,
+      ret: -4,
+      graded: 50,
+    });
   });
 });
