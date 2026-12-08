@@ -143,9 +143,11 @@ const envSchema = z.object({
   // Overhang read from the chain, holders first (owner ask 2026-12-08; wallets/holderOverhang.ts):
   // the scanner's ownOverhangJob.ts reads each called coin's largest holders and their own
   // histories in the coin, eight times over the quarter hour after the call, on the Helius key.
-  // Its Helius credits a UTC day, counted by the job itself. 0, the default: off, until the owner
-  // sets a budget (a first reading is on the order of a hundred credits, a re-read a few).
-  OWN_OVERHANG_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(0),
+  // Its Helius credits a UTC day, counted by the job itself; 0 is off. 3,000 is the owner's pick
+  // of 2026-12-08 ("3,000 for one day, to measure"): about 20 calls a day, to learn what a coin's
+  // series really costs before a larger budget (the estimate was ~150 credits a coin). Set in the
+  // code rather than on Render at the owner's standing preference.
+  OWN_OVERHANG_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(3_000),
   // The winner book's harvest on the same key (wallets/winnerBookHarvest.ts, user ask 2026-12-06,
   // "rebuild it now and make sure we save it so it persists beyond when the key expires"): one
   // top-traders read per graded coin, stored in CgTopTrader for good. It spends only what the chart
