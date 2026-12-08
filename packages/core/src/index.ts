@@ -59,6 +59,7 @@ export * from "./wallets/walletScore.js";
 export * from "./wallets/sameSizeGroups.js";
 export * from "./wallets/cohorts.js";
 export * from "./wallets/overhang.js";
+export * from "./wallets/holderOverhang.js";
 export * from "./wallets/webs.js";
 export * from "./wallets/winnerBookHarvest.js";
 export * from "./sim/coinSim.js";

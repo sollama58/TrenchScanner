@@ -985,6 +985,9 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
       prisma.bubbleMapAtAlert.deleteMany({ where: { alertAt: { lt: snapshotCutoff } } }),
     ),
     // Called coins' Overhang readings (overhangJob.ts): recorded only, kept as long as the snapshots.
+    stage("ownOverhangReading", none, () =>
+      prisma.ownOverhangReading.deleteMany({ where: { alertAt: { lt: snapshotCutoff } } }),
+    ),
     stage("overhangReading", none, () =>
       prisma.overhangReading.deleteMany({ where: { alertAt: { lt: snapshotCutoff } } }),
     ),
