@@ -4,7 +4,6 @@ import { quickBuyShown, useProState, useTradeSettings, type QuickBuySettings } f
 import type { Card, CardField, FeedAppearance, Snapshot } from "../api";
 import { ago, change, holdTimeText, minutes, multiple, pct, shortAddress, tokenLabel, usd } from "../format";
 import {
-  BrainIcon,
   ChefHatIcon,
   CheckIcon,
   CopyIcon,
@@ -46,6 +45,7 @@ import {
 } from "../tileTone";
 import { FilterGlyph } from "./FilterBadge";
 import { openTokenModal, refreshTokenModal } from "../tokenModal";
+import { modelColor } from "../modelColor";
 
 export { socialLinks };
 
@@ -349,13 +349,24 @@ export function AlertCard({
                     : `${curated.modelName ?? (isModel ? "Model" : "Heuristic")}: score ${curated.confidence.toFixed(0)}\n${SCORE_HINT}`
                 }
               >
-                <BrainIcon size={12} />
-                <span className="pill-text">
-                  {labelSource && "Model · "}
-                  {calls.length > 1
-                    ? calls.map((c) => c.modelName ?? "Model").join(" + ")
-                    : `${curated.modelName ?? (isModel ? "Model" : "Heuristic")} · Score ${curated.confidence.toFixed(0)}`}
-                </span>
+                {/* Each model a labelled chip in its own colour (Ember redesign, user ask 2026-12-08). */}
+                {labelSource && <span className="pill-text pill-calls-lead">Model</span>}
+                {(calls.length > 1
+                  ? calls.map((c) => c.modelName ?? "Model")
+                  : [curated.modelName ?? (isModel ? "Model" : "Heuristic")]
+                ).map((name, i) => (
+                  <span
+                    key={`${name}-${i}`}
+                    className="model-chip"
+                    style={{ "--mc": modelColor(name) } as React.CSSProperties}
+                  >
+                    <span className="model-chip-dot" aria-hidden />
+                    <span className="pill-text">{name}</span>
+                  </span>
+                ))}
+                {calls.length <= 1 && (
+                  <span className="model-chip-score num">Score {curated.confidence.toFixed(0)}</span>
+                )}
               </span>
             )}
             {curated &&

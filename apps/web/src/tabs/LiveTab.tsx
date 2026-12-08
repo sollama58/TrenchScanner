@@ -25,6 +25,7 @@ import { cardHideSet, feedGridProps, useAppearance } from "../appearance";
 import { registerCardSearch } from "../cardSearch";
 import { CaSearchButton } from "../components/CaSearchButton";
 import { ScanStatus } from "../components/ScanStatus";
+import { FeedHeadline } from "../components/FeedHeadline";
 import { HiddenTokensDialog } from "../components/HiddenTokensDialog";
 import { AsOf } from "../components/AsOf";
 import { dueToUnhide, hideToken, unhideTokens, useHiddenTokenIds, useHiddenTokens } from "../hiddenTokens";
@@ -164,15 +165,14 @@ export function LiveTab({
         </Suspense>
       </SectionBoundary>
       <section className="panel feed">
-        <header className="section-head">
-          <div>
-            <span className="eyebrow">Live feed</span>
+        <header className="section-head feed-head">
+          <div className="feed-title-block">
             <div className="heading-row">
-              <h2>
+              <p className="feed-sub">
                 {bothOn
                   ? "Alerts your filter and models both caught"
                   : `Your alerts${modelsOn ? (highConviction ? " and high-conviction alerts" : " and model alerts") : ""}`}
-              </h2>
+              </p>
               <button
                 type="button"
                 className="ghost icon-btn"
@@ -268,6 +268,7 @@ export function LiveTab({
             />
           </div>
         </header>
+        <FeedHeadline stats={stats.data} board={lb} modelsOn={modelsOn} onModels={() => goTo("model")} />
         {scope && (
           <Suspense fallback={<ScopeRowSkeletons />}>
             <ScopeBoard

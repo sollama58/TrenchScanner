@@ -1,0 +1,634 @@
+/* Ember (user decision 2026-12-08, picked from four mockups): the site on pure black with white
+   type, one orange-ember accent and mint for gains, pill-shaped controls, and the tabs moved into
+   a sidebar with the portfolio, the wallet and our other sites. Loaded after styles.css, so the
+   tokens here win over its dark ones; the light theme keeps its own surfaces with the same accent. */
+
+:root {
+  --page: #000000;
+  --surface: rgba(11, 11, 12, 0.92);
+  --surface-solid: #0b0b0c;
+  --surface-2: #111113;
+  --surface-3: #19191c;
+  --ink: #f5f5f5;
+  --ink-2: #b4b4ba;
+  /* 6.6:1 on #000 and 5.9:1 on --surface-3: body text in every place it sits. */
+  --muted: #94949b;
+  --grid: #1c1c20;
+  --axis: #2c2c31;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.15);
+  --highlight: rgba(255, 255, 255, 0.04);
+  --brand-a: #ff6a1f;
+  --brand-b: #ff8a3d;
+  --brand-ink: #ff9a5c;
+  --good-ink: #34d399;
+  --good-wash: rgba(52, 211, 153, 0.1);
+  --ember-grad: linear-gradient(90deg, #ffc08a, #ff7a2f 55%, #ff4d1a);
+  --sidebar-w: 264px;
+  --shell-left: 0px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --brand-a: #e8590c;
+    --brand-b: #f76707;
+    --brand-ink: #b8460b;
+    --ember-grad: linear-gradient(90deg, #f59f00, #e8590c 55%, #c92a2a);
+  }
+}
+:root[data-theme="light"] {
+  --brand-a: #e8590c;
+  --brand-b: #f76707;
+  --brand-ink: #b8460b;
+  --ember-grad: linear-gradient(90deg, #f59f00, #e8590c 55%, #c92a2a);
+}
+
+/* The ember gradient as text (a headline figure short of the goal). */
+.feed-figure dd.tone-ember {
+  background: var(--ember-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ---------- Controls ---------- */
+button.primary,
+.button.primary {
+  background: var(--ember-grad);
+  color: #0b0b0c;
+  font-weight: 700;
+  border-radius: 999px;
+}
+.backdrop {
+  background:
+    radial-gradient(
+      60% 40% at 80% -10%,
+      color-mix(in srgb, var(--brand-a) 10%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0) 0 0 / 28px 28px;
+}
+
+/* ---------- Shell: the sidebar ---------- */
+.sidebar {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  width: var(--sidebar-w);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: color-mix(in srgb, var(--page) 92%, var(--surface-2));
+  border-right: 1px solid var(--border);
+}
+.sb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+.sb-brand .brand-name {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.sb-close {
+  display: none;
+}
+.sb-nav [role="tablist"] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sb-tab {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  position: relative;
+}
+.sb-tab .icon {
+  color: var(--muted);
+}
+.sb-tab:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sb-tab.on,
+.sb-tab.on:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--ink);
+  box-shadow: inset 3px 0 0 var(--brand-a);
+}
+.sb-tab.on .icon {
+  color: var(--brand-ink);
+}
+.sb-tab.locked {
+  color: var(--muted);
+}
+.sb-tab-label {
+  flex: 1;
+  text-align: left;
+}
+.sb-eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.sb-portfolio {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 14px 16px;
+  text-align: left;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in srgb, var(--brand-a) 16%, transparent),
+      transparent 60%
+    ),
+    var(--surface-solid);
+  color: var(--ink);
+}
+button.sb-portfolio:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand-a) 45%, var(--border));
+  background:
+    radial-gradient(
+      120% 90% at 100% 0%,
+      color-mix(in srgb, var(--brand-a) 22%, transparent),
+      transparent 60%
+    ),
+    var(--surface-solid);
+}
+.sb-portfolio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.sb-portfolio-sol {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin-top: 4px;
+}
+.sb-portfolio-sol small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sb-portfolio-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.sb-portfolio-usd {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sb-portfolio-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+.sb-portfolio.empty p {
+  margin: 6px 0 10px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+.sb-pill-btn {
+  justify-content: center;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--ink);
+  color: var(--page);
+  border: 0;
+}
+.sb-pill-btn:hover:not(:disabled) {
+  background: var(--ink);
+  filter: brightness(0.9);
+}
+.sb-spacer {
+  flex: 1;
+  min-height: 8px;
+}
+.sb-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sb-links .sb-eyebrow {
+  padding: 0 10px 4px;
+}
+.sb-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none !important;
+}
+.sb-link span {
+  flex: 1;
+}
+.sb-link > .icon:last-child {
+  color: var(--muted);
+}
+.sb-link:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+.sb-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.sb-account .wallet-menu {
+  flex: 1;
+  min-width: 0;
+}
+.sb-account .wallet-pill {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  font-weight: 600;
+}
+.sb-account .wallet-pill::before {
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: conic-gradient(#ff7a2f, #ffc08a, #ff4d1a, #ff7a2f);
+}
+/* Near the bottom of the screen the wallet menu opens upward. */
+.sb-account .wallet-menu-list {
+  top: auto;
+  bottom: calc(100% + 10px);
+  left: -6px;
+  right: auto;
+}
+.sb-account .sb-connect {
+  flex: 1;
+  padding: 10px 14px;
+}
+.sb-signout {
+  flex: none;
+}
+.sb-legal {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.sb-legal a {
+  color: var(--ink-2);
+}
+
+/* Desktop: the sidebar is a column; the page and the pinned market bar start right of it. */
+@media (min-width: 1024px) {
+  .app.has-sidebar {
+    --shell-left: var(--sidebar-w);
+    padding-left: var(--sidebar-w);
+  }
+  .app.has-sidebar > .topbar {
+    display: none;
+  }
+}
+.mkt-mini.fixed {
+  left: var(--shell-left);
+}
+
+/* Tablets and phones: the sidebar is a drawer from the left; the slim top bar opens it. */
+@media (max-width: 1023.98px) {
+  .sidebar {
+    width: min(300px, 86vw);
+    transform: translateX(-102%);
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+    z-index: 70;
+    padding-top: calc(16px + env(safe-area-inset-top));
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .sidebar.open {
+    transform: none;
+    box-shadow: 24px 0 60px -20px rgba(0, 0, 0, 0.8);
+  }
+  .sb-close {
+    display: inline-flex;
+  }
+  .sb-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 69;
+    background: rgba(0, 0, 0, 0.6);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+.topbar.shell-bar .topbar-inner {
+  gap: 10px;
+  padding: 8px 12px;
+}
+.menu-btn {
+  color: var(--ink);
+}
+.topbar.shell-bar .brand-name {
+  font-size: 15px;
+}
+
+/* ---------- The Live feed's head ---------- */
+/* No big title (user ask 2026-12-08: "users know what page they're on"): one line saying whose
+   alerts these are, beside the tour's info button. */
+.feed-head {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.feed-sub {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.feed-controls .segmented {
+  border-radius: 999px;
+}
+.feed-controls .segmented button {
+  border-radius: 999px;
+}
+.feed-controls .segmented button.on {
+  background: var(--ink);
+  color: var(--page);
+  border-color: transparent;
+}
+.feed-controls .stats-btn,
+.feed-controls .status-pill {
+  border-radius: 999px;
+}
+.feed-headline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 4px 0 20px;
+}
+.feed-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0;
+}
+.feed-figure dt {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.feed-figure dd {
+  margin: 2px 0 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+}
+.feed-figure dd.tone-good {
+  color: var(--good-ink);
+}
+.feed-figure dd.tone-bad {
+  color: var(--bad-ink);
+}
+.feed-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feed-model {
+  --mc: var(--muted);
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mc) 32%, var(--border));
+  background: color-mix(in srgb, var(--mc) 8%, var(--surface-solid));
+  font-size: 13px;
+}
+.feed-model:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--mc) 60%, var(--border));
+  background: color-mix(in srgb, var(--mc) 14%, var(--surface-solid));
+}
+.feed-model-name {
+  font-weight: 700;
+}
+.feed-model-rec {
+  color: var(--muted);
+  font-size: 12px;
+}
+.feed-model.more {
+  color: var(--ink-2);
+  padding-left: 14px;
+}
+
+/* ---------- Model chips on a card ---------- */
+.pill-calls {
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.pill-calls-lead {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.model-chip {
+  --mc: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--mc) 40%, transparent);
+  background: color-mix(in srgb, var(--mc) 13%, transparent);
+  color: color-mix(in oklab, var(--mc) 55%, var(--ink));
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.model-chip-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mc);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--mc) 70%, transparent);
+}
+.model-chip-score {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* ---------- Alert cards ---------- */
+.cards {
+  gap: 16px;
+}
+.card {
+  background: var(--surface-solid);
+  border: 1px solid var(--card-outline, var(--border));
+  border-radius: 22px;
+  padding: 18px 18px 14px;
+  gap: 14px;
+}
+.card:hover {
+  border-color: var(--card-outline, var(--border-strong));
+  box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+}
+/* A card that won: an ember glow at its top instead of the thin strip. */
+.cards:not([data-outline-result="off"]) .card.result-pass {
+  border-color: var(--card-outline, color-mix(in srgb, var(--brand-a) 40%, transparent));
+  background:
+    radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, var(--brand-a) 12%, transparent), transparent 70%),
+    var(--surface-solid);
+}
+.cards:not([data-outline-result="off"]) .card.result-pass::before {
+  background: var(--ember-grad);
+  height: 2px;
+}
+.symbol {
+  font-size: 17px;
+  font-weight: 800;
+}
+.card .avatar {
+  border-color: var(--surface-solid);
+}
+.card-figures {
+  gap: 8px;
+}
+.card .fig {
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-2);
+  padding: 10px 12px;
+}
+.card .fig > .num {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.card .fig .delta {
+  font-weight: 700;
+}
+.card.tone-good .fig.peak {
+  background: color-mix(in srgb, var(--good-ink) 9%, var(--surface-2));
+}
+.card-stats div {
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.card-stats dt {
+  letter-spacing: 0.1em;
+}
+.card-stats dd {
+  font-weight: 700;
+}
+.card .badge,
+.card .age-chip {
+  border-radius: 999px;
+}
+@media (min-width: 1024px) {
+  .app.has-sidebar .content {
+    padding: 32px 36px 40px;
+  }
+}
+
+/* Ember's figures are Inter, heavy and tabular, rather than the mono the dense views keep. */
+.card .num,
+.feed-figure .num,
+.sb-portfolio .num {
+  font-family: var(--font);
+  letter-spacing: -0.01em;
+}
+/* The feed sits on the page itself, not in a box. */
+.panel.feed {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 8px 0 0;
+}
+.sb-account .wallet-pill {
+  min-width: 0;
+  overflow: hidden;
+}
+.sb-account .wallet-pill .num {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sb-signout {
+  padding: 7px 12px;
+  font-size: 12px;
+}
+/* The sidebar's wallet row has no room for the admin tag: the Admin tab says it. */
+.sb-account .admin-tag {
+  display: none;
+}
+/* Phones: the heading left-aligned over its controls, and the models strip one swipeable row. */
+@media (max-width: 640px) {
+  .feed-head {
+    align-items: stretch;
+  }
+  .feed-figures {
+    gap: 10px 24px;
+  }
+  .feed-figure dd {
+    font-size: 22px;
+  }
+  .feed-models {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+  .feed-model {
+    flex: none;
+  }
+}

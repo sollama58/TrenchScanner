@@ -86,11 +86,12 @@ export function GuestLiveTab({ onConnect }: { onConnect: () => void }) {
         </button>
       </div>
       <section className="panel feed">
-        <header className="section-head">
-          <div>
-            <span className="eyebrow">Guest feed · {delay} min delay</span>
+        <header className="section-head feed-head">
+          <div className="feed-title-block">
             <div className="heading-row">
-              <h2>Alerts from {modelName}</h2>
+              <p className="feed-sub">
+                Alerts from {modelName} · guest feed, {delay} min delay
+              </p>
               <button
                 type="button"
                 className="ghost icon-btn"
