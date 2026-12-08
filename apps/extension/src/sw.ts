@@ -752,6 +752,7 @@ async function handle(request: PanelRequest): Promise<unknown> {
         "tooltipSavedAt",
         "runsNotified",
         "coinWindow",
+        "tradeWindowBounds",
       ]);
       const defaults = cleanTooltip(undefined);
       setAlertsAlarm(defaults);
@@ -896,9 +897,18 @@ async function openTradeWindow(mint: string, account: string | null, besideWindo
       // Closed since: a new one opens.
     }
   }
+  // Where the reader last put it and how big (user ask 2026-12-08), else beside the browser window.
+  const { tradeWindowBounds: saved } = (await chrome.storage.local
+    .get("tradeWindowBounds")
+    .catch(() => ({}))) as {
+    tradeWindowBounds?: TradeBounds;
+  };
   let left: number | undefined;
   let top: number | undefined;
-  if (besideWindow !== undefined) {
+  let width = TRADE_W;
+  let height = TRADE_H;
+  if (validBounds(saved)) ({ left, top, width, height } = saved);
+  else if (besideWindow !== undefined) {
     const beside = await chrome.windows.get(besideWindow).catch(() => null);
     if (beside?.left !== undefined && beside.width !== undefined) {
       left = Math.max(0, beside.left + beside.width - TRADE_W - 24);
@@ -908,8 +918,8 @@ async function openTradeWindow(mint: string, account: string | null, besideWindo
   const made = await chrome.windows.create({
     url,
     type: "popup",
-    width: TRADE_W,
-    height: TRADE_H,
+    width,
+    height,
     focused: true,
     ...(left !== undefined ? { left, top } : {}),
   });
@@ -917,6 +927,37 @@ async function openTradeWindow(mint: string, account: string | null, besideWindo
   if (made?.id !== undefined && tabId !== undefined)
     await chrome.storage.session.set({ tradeWindow: { windowId: made.id, tabId } }).catch(() => undefined);
 }
+
+interface TradeBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function validBounds(b: unknown): b is TradeBounds {
+  if (typeof b !== "object" || b === null) return false;
+  const { left, top, width, height } = b as Partial<TradeBounds>;
+  return (
+    [left, top, width, height].every((n) => typeof n === "number" && Number.isFinite(n)) &&
+    width! >= 320 &&
+    height! >= 400
+  );
+}
+
+// The trade pop-up's place and size, kept whenever the reader moves or resizes it, so it opens
+// there next time (local only; removed on disconnect).
+chrome.windows?.onBoundsChanged?.addListener((win) => {
+  void (async () => {
+    const { tradeWindow } = (await chrome.storage.session.get("tradeWindow").catch(() => ({}))) as {
+      tradeWindow?: { windowId: number };
+    };
+    if (!tradeWindow || win.id !== tradeWindow.windowId) return;
+    const bounds = { left: win.left, top: win.top, width: win.width, height: win.height };
+    if (validBounds(bounds))
+      await chrome.storage.local.set({ tradeWindowBounds: bounds }).catch(() => undefined);
+  })();
+});
 
 /** A ring page: a tab of one of the three sites the manifest's content script runs on. */
 const RING_HOSTS = /(^|\.)(axiom\.trade|padre\.gg|gmgn\.ai)$/;

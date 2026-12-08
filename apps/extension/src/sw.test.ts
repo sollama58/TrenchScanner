@@ -38,6 +38,7 @@ function area(map: Map<string, unknown>) {
   };
 }
 
+let onBounds: (w: chrome.windows.Window) => void = () => undefined;
 (globalThis as { chrome?: unknown }).chrome = {
   runtime: {
     id: EXT_ID,
@@ -66,6 +67,7 @@ function area(map: Map<string, unknown>) {
     create: vi.fn(async () => ({ id: 50, tabs: [{ id: 51 }] })),
     get: vi.fn(async () => ({ left: 100, top: 20, width: 1600 })),
     update: vi.fn(async () => undefined),
+    onBoundsChanged: { addListener: (l: (w: chrome.windows.Window) => void) => (onBounds = l) },
   },
 };
 const chromeMock = (globalThis as { chrome?: unknown }).chrome as {
@@ -224,6 +226,18 @@ describe("the Pro trade window (user ask 2026-12-08)", () => {
     expect(chromeMock.windows.update).toHaveBeenCalledWith(50, expect.objectContaining({ focused: true }));
     // Not an address: nothing opens.
     expect(await send(onMessage, { type: "tradeWindow", mint: "nope" }, page)).toBeNull();
+
+    // The reader moves and resizes it; closed and opened again, it opens there.
+    onBounds({ id: 99, left: 1, top: 1, width: 500, height: 800 } as chrome.windows.Window);
+    onBounds({ id: 50, left: 30, top: 40, width: 480, height: 820 } as chrome.windows.Window);
+    await vi.waitFor(() =>
+      expect(local.get("tradeWindowBounds")).toEqual({ left: 30, top: 40, width: 480, height: 820 }),
+    );
+    chromeMock.tabs.update.mockRejectedValueOnce(new Error("No tab with id: 51"));
+    await send(onMessage, { type: "tradeWindow", mint: A }, page);
+    expect(chromeMock.windows.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ left: 30, top: 40, width: 480, height: 820 }),
+    );
   });
 });
 
