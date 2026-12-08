@@ -167,6 +167,8 @@
 }
 .tb-slot.empty {
   justify-content: center;
+  color: inherit;
+  cursor: pointer;
   min-height: 200px;
   background: transparent;
   border: 1.5px dashed var(--border-strong);

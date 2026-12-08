@@ -15,15 +15,12 @@ import { PAGE_DAYS, WINDOWS, windowLong, windowShort, type WindowDays } from "./
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
- * the reader picks up to four models for their feed, a gauge shows the share of the window's
+ * the reader picks the models for their feed (as many as they like: user ask 2026-12-08), a gauge shows the share of the window's
  * runners that team would have caught with its pooled 2x / 4x / 10x rates and profit under it,
  * the top three stand on a podium, and every model sits on a shelf for its trading style with
  * its own character (ModelBadge). The page it replaced, with the leaderboard chart, KOL rates, the
  * week and the winners, lives on in Admin as "Models page (old)" (ModelsClassic).
  */
-
-/** The most models a team holds here. The Live tab's checkboxes can still pick more. */
-export const TEAM_MAX = 4;
 
 /** A model's live record, in the figures a card shows. */
 export function cardFigures(e: LeaderboardEntry) {
@@ -94,7 +91,6 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
   const byId = new Map(lb.entries.map((e) => [e.id, e]));
   const team = lb.selectedModels.map((id) => byId.get(id)).filter((e): e is LeaderboardEntry => !!e);
   const onTeam = new Set(lb.selectedModels);
-  const full = team.length >= TEAM_MAX;
   const cov = coverageView(lb);
   const adds = new Map((lb.coverage?.additions ?? []).map((a) => [a.id, a]));
 
@@ -112,7 +108,6 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
     }
   };
   const toggle = (id: string) => {
-    if (!onTeam.has(id) && full) return;
     // An empty list means "follow the default" to the API: the last model stays until another joins.
     if (onTeam.has(id) && team.length === 1) return;
     void save(toggledModels(lb, id));
@@ -123,14 +118,14 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
         type="button"
         className={`tb-add${onTeam.has(e.id) ? " on" : ""}`}
         aria-pressed={onTeam.has(e.id)}
-        disabled={busy || (!onTeam.has(e.id) && full) || (onTeam.has(e.id) && team.length === 1)}
+        disabled={busy || (onTeam.has(e.id) && team.length === 1)}
         onClick={() => toggle(e.id)}
       >
-        {onTeam.has(e.id) ? "On your team" : full ? "Team full" : "Add to team"}
+        {onTeam.has(e.id) ? "On your team" : "Add to team"}
       </button>
     );
   const openDetail = (id: string) => setDetail(id);
-  const best = cov?.best && !full && !guest ? cov.best : null;
+  const best = cov?.best && !guest ? cov.best : null;
   const bestEntry = best ? byId.get(best.id) : undefined;
   const shelves = shelvesOf(lb.entries);
   const base: GradedRates | null =
@@ -144,7 +139,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
           <p className="muted">
             {guest
               ? `As a guest you see the default team's alerts, ${GUEST_DELAY_MINUTES} minutes late. Connect a wallet to pick your own.`
-              : `Pick up to ${TEAM_MAX} models. Your feed shows their alerts, and the gauge shows how many of the tokens that doubled your team would have caught.`}
+              : `Pick as many models as you like. Your feed shows their alerts, and the gauge shows how many of the tokens that doubled your team would have caught.`}
           </p>
           <p className={board.stale ? "stale small" : "small"}>
             <AsOf computedAt={lb.computedAt} now={now} />
@@ -172,7 +167,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <span className="muted small">
               {lb.followsDefault || lb.followBest
                 ? "The top picks, updated automatically"
-                : `${team.length} of ${TEAM_MAX} picked`}
+                : `${team.length} picked`}
             </span>
           </div>
           <div className="tb-slots">
@@ -204,14 +199,19 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                 </div>
               );
             })}
-            {Array.from({ length: guest ? 0 : Math.max(0, TEAM_MAX - team.length) }, (_, i) => (
-              <div className="tb-slot empty" key={`open-${i}`}>
+            {!guest && (
+              // A button, not a #link: the hash is the app's tab route.
+              <button
+                type="button"
+                className="tb-slot empty"
+                onClick={() => document.getElementById("tb-styles")?.scrollIntoView({ behavior: "smooth" })}
+              >
                 <span className="tb-plus" aria-hidden>
                   +
                 </span>
-                <span className="small muted">Open spot</span>
-              </div>
-            ))}
+                <span className="small muted">Add a model</span>
+              </button>
+            )}
           </div>
           {best && bestEntry && (
             <div className="tb-next">
@@ -286,7 +286,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
         </div>
       </section>
 
-      <section aria-label="Models by style" className="tb-shelves">
+      <section aria-label="Models by style" className="tb-shelves" id="tb-styles">
         <div className="tb-row">
           <h3 className="tb-h">Browse by style</h3>
           <span className="muted small">
@@ -342,10 +342,10 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                           className={`tb-pill${on ? " on" : ""}`}
                           aria-pressed={on}
                           aria-label={on ? `Remove ${e.name} from your team` : `Add ${e.name} to your team`}
-                          disabled={busy || (!on && full) || (on && team.length === 1)}
+                          disabled={busy || (on && team.length === 1)}
                           onClick={() => toggle(e.id)}
                         >
-                          {on ? "✓ On team" : full ? "Full" : "+ Add"}
+                          {on ? "✓ On team" : "+ Add"}
                         </button>
                       )}
                     </li>
