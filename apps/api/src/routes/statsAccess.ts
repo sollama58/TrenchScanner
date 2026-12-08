@@ -23,7 +23,8 @@ export type StatsCaller = { kind: "operator" } | { kind: "partner"; name: string
  * trimmed to the bars) and the calls themselves (the alerts export, and the paths export for the
  * rows a call was made on: statsExport.ts calledOnly). Not the outcomes
  * export (every model input on every row: the training data), not ai-reviews, shadow, screen,
- * narratives, wallets, wallet-activity, tape, top-models or the send logs, and nothing operational.
+ * narratives, wallets, wallet-activity, tape, top-models, the send logs or FDSA's reviews and
+ * positions, and nothing operational.
  */
 export const PARTNER_READS = [
   "/stats/hit-rates",

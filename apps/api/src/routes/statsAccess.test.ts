@@ -100,6 +100,8 @@ describe("partner access to /stats", () => {
       "wallet-activity",
       "tape",
       "telegram-sent",
+      "fdsa-reviews",
+      "fdsa-positions",
     ]) {
       const res = await app.inject({
         method: "GET",
