@@ -136,9 +136,9 @@ describe("buildCandidateFeatures - short-window derivations", () => {
       "nsLogoScore",
       "nsCatPolitical",
       // The washed bundle (user decision 2026-12-08).
-      "washSoldPct",
-      "washRebuyers",
-      "washHeldPct",
+      "washSoldPct2",
+      "washRebuyers2",
+      "washHeldPct2",
     ] as const) {
       expect(RETIRED_LEARNER_INPUTS.has(name)).toBe(false);
       expect(LEARNER_FEATURE_NAMES).toContain(name);

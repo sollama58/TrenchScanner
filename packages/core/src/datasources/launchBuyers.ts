@@ -70,6 +70,12 @@ export interface LaunchBuyersReading {
    */
   washSold?: number;
   washRebuyers?: LaunchBuyer[];
+  /**
+   * The wash rule the figures above were read under: WASH_RULE from 2026-12-08's audit (buy-backs
+   * anywhere in the sale's block, and only from a read that saw past the window). Absent on reads
+   * saved before, whose wash figures launchFigures reads as unknown.
+   */
+  washRule?: number;
 }
 
 /** The launch's shape as the models read it (features firstBuyersSupplyPct and friends). */
@@ -116,6 +122,7 @@ export function launchFigures(
     | "blockOneBuyers"
     | "washSold"
     | "washRebuyers"
+    | "washRule"
   >,
 ): LaunchFigures {
   if (!(reading.supply > 0)) {
@@ -132,7 +139,10 @@ export function launchFigures(
     };
   }
   const washed =
-    reading.createSlot !== null && reading.washSold !== undefined && reading.washRebuyers !== undefined;
+    reading.createSlot !== null &&
+    reading.washRule === WASH_RULE &&
+    reading.washSold !== undefined &&
+    reading.washRebuyers !== undefined;
   const bought = reading.buyers.reduce((sum, b) => sum + b.bought, 0);
   const blockZero = reading.createSlot === null ? undefined : reading.blockZeroBuyers;
   const blockOne = reading.createSlot === null ? undefined : reading.blockOneBuyers;
@@ -255,6 +265,15 @@ export function parseLaunchBuyers(
   const createSlot = slotOf(create);
   const blockZero = new Map<string, LaunchBuyer>();
   const blockOne = new Map<string, LaunchBuyer>();
+  // The newest slot read. Transactions come oldest first, so every slot before it was read whole;
+  // the last one may be cut off by the page (or the buyer count) and read only in part.
+  let lastSlot: number | null = null;
+  for (const tx of ok) {
+    const slot = slotOf(tx);
+    if (slot !== null && (lastSlot === null || slot > lastSlot)) lastSlot = slot;
+  }
+  /** Whether the read saw past `slot`, so `slot` and everything before it are whole. */
+  const readPast = (slot: number) => lastSlot !== null && lastSlot > slot;
   for (const tx of ok.slice(1)) {
     const slot = slotOf(tx);
     const inBlockZero = createSlot !== null && slot === createSlot;
@@ -297,8 +316,13 @@ export function parseLaunchBuyers(
       slot: slotOf(create),
     });
   }
+  // A window the read did not see the end of is unknown, not clean (audit 2026-12-08): a busy
+  // launch's first page can end inside it, showing a sale without its buy-back. Block one alike.
   const wash =
-    createSlot === null ? null : findWashedBundle(mint, ok.slice(1), createSlot, curveOwner, supply);
+    createSlot === null || !readPast(createSlot + WASH_WINDOW_SLOTS)
+      ? null
+      : findWashedBundle(mint, ok.slice(1), createSlot, curveOwner, supply);
+  const blockOneWhole = createSlot !== null && readPast(createSlot + 1);
   return {
     buyers: [...buyers.values()],
     launchAt: create.blockTime ? new Date(create.blockTime * 1000) : null,
@@ -307,8 +331,8 @@ export function parseLaunchBuyers(
     devAccounts,
     createSlot,
     blockZeroBuyers: [...blockZero.values()],
-    blockOneBuyers: [...blockOne.values()],
-    ...(wash ? { washSold: wash.sold, washRebuyers: wash.rebuyers } : {}),
+    ...(blockOneWhole ? { blockOneBuyers: [...blockOne.values()] } : {}),
+    ...(wash ? { washSold: wash.sold, washRebuyers: wash.rebuyers, washRule: WASH_RULE } : {}),
   };
 }
 
@@ -317,6 +341,12 @@ export function parseLaunchBuyers(
  * about 5 seconds at Solana's ~400 ms slots (user ask 2026-12-05: "only the first ~5s").
  */
 export const WASH_WINDOW_SLOTS = 12;
+/**
+ * The wash rule's version, kept on each reading (LaunchBuyersReading.washRule). 2: buy-backs
+ * anywhere in the sale's block (#1408), read only when the read saw past the window (audit
+ * 2026-12-08). Readings without it read as unknown.
+ */
+export const WASH_RULE = 2;
 /** The least one wallet must sell in a slot, as % of the supply, for the sale to count as a bundle's. */
 export const WASH_MIN_SOLD_PCT = 1;
 /** The buy-back must come to within this share of the tokens sold, either way (0.3: 70% to 130%). */
