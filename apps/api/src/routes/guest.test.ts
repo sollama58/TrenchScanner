@@ -128,7 +128,7 @@ describe.skipIf(!dbAvailable)("guest feed", () => {
       followsDefault: true,
       followBest: true,
     });
-    expect((await app.inject({ method: "GET", url: "/guest/models?days=2" })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: "/guest/models?days=4" })).statusCode).toBe(400);
   });
 
   it("serves a 24h leaderboard with its own baseline, but no 24h insights fill", async () => {

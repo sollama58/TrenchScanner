@@ -11,7 +11,7 @@ import { modelColor } from "../modelColor";
 import { STYLES, styleOf, type TradingStyle } from "../modelStyle";
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
-import { PAGE_DAYS, WINDOWS, windowLong, windowShort, type WindowDays } from "./modelShared";
+import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -86,7 +86,7 @@ export function shelvesOf(
 
 export function ModelTab({ guest = false }: { guest?: boolean }) {
   const now = useNow(60_000);
-  const [days, setDays] = useState<WindowDays>(PAGE_DAYS);
+  const days = BOARD_DAYS;
   const [pick, setPick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -179,19 +179,10 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <AsOf computedAt={lb.computedAt} now={now} />
           </p>
         </div>
-        <div className="tb-window" role="group" aria-label="Window">
-          {WINDOWS.map((d) => (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={d === days}
-              className={d === days ? "on" : ""}
-              onClick={() => setDays(d)}
-            >
-              {windowShort(d)}
-            </button>
-          ))}
-        </div>
+        <p className="tb-window" title="Every figure on this page is over the same window">
+          <span className="tb-window-dot" aria-hidden />
+          Stats averaged from the last {windowLong(days)}
+        </p>
       </header>
 
       <section className="tb-hero" aria-label="Your team" ref={hero}>

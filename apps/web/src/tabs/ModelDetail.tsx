@@ -23,7 +23,7 @@ import {
   ROLE_LABEL,
   RulesInUse,
   STATUS_TEXT,
-  WINDOWS,
+  BREAKDOWN_WINDOWS,
   windowLong,
   windowShort,
   bestReturnTitle,
@@ -198,109 +198,126 @@ function ModelDetail({
         <summary>
           <span>Under the hood</span>
           <span className="muted small">
-            Score, every window, what it leans on, exam, cutoffs and training
+            Every window, score, what it leans on, exam, cutoffs and training
           </span>
         </summary>
         <div className="pc-hood-body">
-          <div className="row model-detail-chips">
-            <span className={`badge ${STATUS_TEXT[e.status].tone}`}>{STATUS_TEXT[e.status].text}</span>
-            {e.isBest && (
-              <span className="badge info" title={bestReturnTitle(board, now)}>
-                best 24h score
-              </span>
-            )}
-            {e.isDefault && <span className="badge info">default feed</span>}
-            {mine && <span className="badge">{guest ? "guest feed" : "on your team"}</span>}
-            <span className="badge">{ROLE_LABEL[e.role]}</span>
-          </div>
+          <section className="pc-sec pc-perf-sec">
+            <header className="pc-sec-head">
+              <h3>Performance by window</h3>
+              <span className="muted small">Its live alerts, window by window</span>
+            </header>
+            <PerfBreakdown entry={e} api={api} days={days} targets={t} tenXGoal={tenXGoal} />
+          </section>
+
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Standing</h3>
+            </header>
+            <div className="model-detail-score">
+              <ScoreBar score={e.composite.score} band={e.composite.band ?? null} title="Score, 0 to 100" />
+              {e.scoreExplained && <p className="faint small">{e.scoreExplained}</p>}
+            </div>
+            <div className="row model-detail-chips">
+              <span className={`badge ${STATUS_TEXT[e.status].tone}`}>{STATUS_TEXT[e.status].text}</span>
+              {e.isBest && (
+                <span className="badge info" title={bestReturnTitle(board, now)}>
+                  best 24h score
+                </span>
+              )}
+              {e.isDefault && <span className="badge info">default feed</span>}
+              {mine && <span className="badge">{guest ? "guest feed" : "on your team"}</span>}
+              <span className="badge">{ROLE_LABEL[e.role]}</span>
+            </div>
+          </section>
+
           {e.rules && (
-            <>
-              <h3>The checks it runs</h3>
+            <section className="pc-sec">
+              <header className="pc-sec-head">
+                <h3>The checks it runs</h3>
+              </header>
               <RulesInUse rules={e.rules} now={now} />
-            </>
+            </section>
           )}
 
-          <h3>How it&apos;s doing</h3>
-          <div className="model-detail-score">
-            <ScoreBar score={e.composite.score} band={e.composite.band ?? null} title="Score, 0 to 100" />
-            {e.scoreExplained && <p className="faint small">{e.scoreExplained}</p>}
-          </div>
-
-          <h4 className="model-sub">Last {windowLong(days)}, live</h4>
-          <div className="model-figs">
-            {/* The 2x lift is the board's hour-matched "vs market", the same figure the leaderboard
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Last {windowLong(days)} against its goals</h3>
+            </header>
+            <div className="model-figs">
+              {/* The 2x lift is the board's hour-matched "vs market", the same figure the leaderboard
             ranks on; the 4x and 10x have no hour-matched market, so they show the window's
             random-pick rate beside them without a multiple. */}
-            <RateFig
-              label="Doubled (2x)"
-              rate={live.winRatePct}
-              goal={t.hitRate2xPct}
-              graded={live.graded}
-              lift={e.vsMarket?.lift ?? null}
-              baseRate={e.vsMarket?.marketRatePct ?? null}
-              baseLabel="filtered market in its hours"
-            />
-            <RateFig
-              label="Hit 4x"
-              rate={live.goalRatePct}
-              goal={t.hitRate4xPct}
-              graded={live.graded}
-              lift={null}
-              baseRate={base?.hitRate4xPct ?? null}
-              baseLabel="random"
-            />
-            <RateFig
-              label="Hit 10x"
-              rate={live.tenXRatePct ?? null}
-              goal={tenXGoal}
-              graded={live.graded}
-              lift={null}
-              baseRate={base?.hitRate10xPct ?? null}
-              baseLabel="random"
-              digits={1}
-            />
-            <div className="model-fig">
-              <label>
-                Avg return per alert
-                <ExitPlanInfo />
-              </label>
-              <span className={`num ${profitTone(live.avgSimReturnPct)}`}>
-                {signedPct(live.avgSimReturnPct)}
-              </span>
-              <small className="faint">
-                {live.totalSimReturnPct != null
-                  ? `${stakes(live.totalSimReturnPct)} over ${live.simCalls ?? live.graded} alerts`
-                  : "No settled alerts yet"}
-              </small>
+              <RateFig
+                label="Doubled (2x)"
+                rate={live.winRatePct}
+                goal={t.hitRate2xPct}
+                graded={live.graded}
+                lift={e.vsMarket?.lift ?? null}
+                baseRate={e.vsMarket?.marketRatePct ?? null}
+                baseLabel="filtered market in its hours"
+              />
+              <RateFig
+                label="Hit 4x"
+                rate={live.goalRatePct}
+                goal={t.hitRate4xPct}
+                graded={live.graded}
+                lift={null}
+                baseRate={base?.hitRate4xPct ?? null}
+                baseLabel="random"
+              />
+              <RateFig
+                label="Hit 10x"
+                rate={live.tenXRatePct ?? null}
+                goal={tenXGoal}
+                graded={live.graded}
+                lift={null}
+                baseRate={base?.hitRate10xPct ?? null}
+                baseLabel="random"
+                digits={1}
+              />
+              <div className="model-fig">
+                <label>
+                  Avg return per alert
+                  <ExitPlanInfo />
+                </label>
+                <span className={`num ${profitTone(live.avgSimReturnPct)}`}>
+                  {signedPct(live.avgSimReturnPct)}
+                </span>
+                <small className="faint">
+                  {live.totalSimReturnPct != null
+                    ? `${stakes(live.totalSimReturnPct)} over ${live.simCalls ?? live.graded} alerts`
+                    : "No settled alerts yet"}
+                </small>
+              </div>
             </div>
-          </div>
-          <p className="faint small">
-            {live.calls} alert{live.calls === 1 ? "" : "s"}, {live.graded} graded
-            {live.avgReturnDoublings != null
-              ? ` · ${doublings(live.avgReturnDoublings)} doublings per alert`
-              : ""}
-            {e.highConviction
-              ? ` · high-conviction alerts doubled ${pct(e.highConviction.winRatePct)} of ${e.highConviction.graded}`
-              : ""}
-            {recordSince(e, board)
-              ? `, since it took its seat on ${shortMonthDay(recordSince(e, board)!)}`
-              : ""}
-            . The 2x tile&apos;s small figure is its lift, the board&apos;s &quot;vs filtered market&quot;:
-            how many times the filtered market&apos;s 2x rate in the same hours it hit. The 4x and 10x show
-            the random-pick rate over the window. {RULE_NOTE}
-          </p>
-          <p className="faint small">
-            Profit follows one fixed <ExitPlanInfo text="exit plan" />
-            {board.exitPlan ? `: ${board.exitPlan}` : "."}
-          </p>
-
-          <h4 className="model-sub">Every window</h4>
-          <WindowsTable entry={e} api={api} days={days} targets={t} />
+            <p className="faint small">
+              {live.calls} alert{live.calls === 1 ? "" : "s"}, {live.graded} graded
+              {live.avgReturnDoublings != null
+                ? ` · ${doublings(live.avgReturnDoublings)} doublings per alert`
+                : ""}
+              {e.highConviction
+                ? ` · high-conviction alerts doubled ${pct(e.highConviction.winRatePct)} of ${e.highConviction.graded}`
+                : ""}
+              {recordSince(e, board)
+                ? `, since it took its seat on ${shortMonthDay(recordSince(e, board)!)}`
+                : ""}
+              . The 2x tile&apos;s small figure is its lift, the board&apos;s &quot;vs filtered market&quot;:
+              how many times the filtered market&apos;s 2x rate in the same hours it hit. The 4x and 10x show
+              the random-pick rate over the window. {RULE_NOTE}
+            </p>
+            <p className="faint small">
+              Profit follows one fixed <ExitPlanInfo text="exit plan" />
+              {board.exitPlan ? `: ${board.exitPlan}` : "."}
+            </p>
+          </section>
 
           <Weightings weights={weights.data} error={weights.error !== null} role={e.role} />
 
-          <div className="model-more">
-            <h3>Live against its exam</h3>
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Live against its exam</h3>
+            </header>
             <div className="table-wrap">
               <table className="model-compare">
                 <thead>
@@ -332,11 +349,19 @@ function ModelDetail({
                 {basis.proven10xPct != null ? `, 10x ${pct(basis.proven10xPct, 1)}` : ""}.
               </p>
             )}
+          </section>
 
-            <h3>Its cutoffs</h3>
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Its cutoffs</h3>
+            </header>
             <CutoffSection run={latestRun} weights={weights.data} targets={t} />
+          </section>
 
-            <h3>Latest exam</h3>
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Latest exam</h3>
+            </header>
             {latestRun ? (
               <>
                 <p className="muted small">
@@ -403,8 +428,12 @@ function ModelDetail({
                     : "Not trained yet."}
               </p>
             )}
+          </section>
 
-            <h3>Previous iterations</h3>
+          <section className="pc-sec">
+            <header className="pc-sec-head">
+              <h3>Previous iterations</h3>
+            </header>
             {myRuns.length > 1 ? (
               <>
                 <p className="faint small">
@@ -499,7 +528,7 @@ function ModelDetail({
                 </p>
               )
             )}
-          </div>
+          </section>
 
           {!guest && <RecentCalls modelId={e.id} now={now} />}
         </div>
@@ -524,20 +553,24 @@ function Weightings({
 }) {
   // What a model leans on is shown to admins only; the API leaves it out for everyone else.
   if (role === "rules" || w?.recipeHidden) return null;
-  const heading = <h3>What it weighs most</h3>;
+  const heading = (
+    <header className="pc-sec-head">
+      <h3>What it weighs most</h3>
+    </header>
+  );
   if (!w) {
     return (
-      <>
+      <section className="pc-sec">
         {heading}
         <p className="faint small">{error ? "Couldn't load its weightings." : "Loading…"}</p>
-      </>
+      </section>
     );
   }
   if (w.inputs && w.inputs.length > 0) {
     // Only a linear model's inputs push one way throughout.
     const linear = w.inputs.some((f) => f.direction !== null);
     return (
-      <>
+      <section className="pc-sec">
         {heading}
         <p className="muted small">
           Each signal&apos;s share of the push on its score over the last{" "}
@@ -556,7 +589,7 @@ function Weightings({
             };
           })}
         />
-      </>
+      </section>
     );
   }
   if (w.members && w.members.length > 0) {
@@ -575,7 +608,7 @@ function Weightings({
     ].sort((a, b) => b.value - a.value);
     const any = rows.some((r) => r.value > 0);
     return (
-      <>
+      <section className="pc-sec">
         {heading}
         {w.rule && <p className="muted small">{w.rule}</p>}
         {any ? (
@@ -599,14 +632,14 @@ function Weightings({
             It hasn&apos;t alerted on any of the recent moments its weightings are read on.
           </p>
         )}
-      </>
+      </section>
     );
   }
   return (
-    <>
+    <section className="pc-sec">
       {heading}
       <p className="faint small">Appears once it has a trained model.</p>
-    </>
+    </section>
   );
 }
 
@@ -786,78 +819,111 @@ function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: Leaderbo
 }
 
 /**
- * The same model over 24 hours and 7 days, from the leaderboard of each window (the shared cache
- * already holds the one on screen, and hovering the window switch prefetches the other).
+ * Its live record over each breakdown window (24h, 48h, 5, 7 and 14 days), one board per window:
+ * the rank, 2x / 4x / 10x against their goals, the share of runners it caught and its profit.
  */
-function WindowsTable({
+function PerfBreakdown({
   entry,
   api,
   days,
   targets: t,
+  tenXGoal,
 }: {
   entry: LeaderboardEntry;
   api: string;
   days: number;
   targets: Leaderboard["targets"];
+  tenXGoal: number;
 }) {
+  // One hook per window, in a fixed order: BREAKDOWN_WINDOWS never changes length.
   const boards = [
-    usePolling<Leaderboard>(`${api}/models?days=${WINDOWS[0]}`, 120_000),
-    usePolling<Leaderboard>(`${api}/models?days=${WINDOWS[1]}`, 120_000),
-    usePolling<Leaderboard>(`${api}/models?days=${WINDOWS[2]}`, 120_000),
+    usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[0]}`, 120_000),
+    usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[1]}`, 120_000),
+    usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[2]}`, 120_000),
+    usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[3]}`, 120_000),
+    usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[4]}`, 120_000),
   ];
   return (
-    <div className="table-wrap">
-      <table className="model-compare">
-        <thead>
-          <tr>
-            <th>Window</th>
-            <th className="r">Graded</th>
-            <th className="r">2x</th>
-            <th className="r">4x</th>
-            <th className="r">10x</th>
-            <th className="r">
-              Avg profit
-              <ExitPlanInfo />
-            </th>
-            <th className="r">Rank</th>
-          </tr>
-        </thead>
-        <tbody>
-          {WINDOWS.map((w, i) => {
-            const row = boards[i]!.data?.entries.find((x) => x.id === entry.id) ?? null;
-            const r = row?.composite.live ?? null;
-            return (
-              <tr key={w} className={w === days ? "selected" : ""}>
-                <td>{windowLong(w)}</td>
-                {r ? (
-                  <>
-                    <td className="r num">{r.graded.toLocaleString()}</td>
-                    <td
-                      className={`r num ${rateTone(r.winRatePct, t.hitRate2xPct, r.graded)}`}
-                      title={rateTitle(r.winRatePct, r.graded)}
-                    >
-                      {pct(r.winRatePct)}
-                    </td>
-                    <td className={`r num ${rateTone(r.goalRatePct, t.hitRate4xPct, r.graded)}`}>
-                      {pct(r.goalRatePct)}
-                    </td>
-                    <td className="r num">{pct(r.tenXRatePct, 1)}</td>
-                    <td className={`r num ${profitTone(r.avgSimReturnPct)}`}>
-                      {signedPct(r.avgSimReturnPct)}
-                    </td>
-                    <td className="r num">#{row!.rank}</td>
-                  </>
-                ) : (
-                  <td className="faint" colSpan={6}>
-                    {boards[i]!.error ? "Couldn't load" : "Loading…"}
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="pc-perf" role="table" aria-label="Live record by window">
+      <div className="pc-perf-row pc-perf-head" role="row">
+        <span role="columnheader">Window</span>
+        <span role="columnheader">Rank</span>
+        <span role="columnheader">2x</span>
+        <span role="columnheader">4x</span>
+        <span role="columnheader">10x</span>
+        <span role="columnheader">Catch</span>
+        <span role="columnheader">Profit</span>
+        <span role="columnheader" className="pc-perf-graded">
+          Graded
+        </span>
+      </div>
+      {BREAKDOWN_WINDOWS.map((w, i) => {
+        const board = boards[i]!;
+        const row = board.data?.entries.find((x) => x.id === entry.id) ?? null;
+        const r = row?.composite.live ?? null;
+        return (
+          <div
+            key={w}
+            role="row"
+            className={`pc-perf-row${w === days ? " on" : ""}`}
+            title={
+              r ? `${r.graded.toLocaleString()} graded alerts over the last ${windowLong(w)}` : undefined
+            }
+          >
+            <span role="cell" className="pc-perf-win">
+              {windowShort(w)}
+            </span>
+            {r && row ? (
+              <>
+                <span role="cell" className="pc-perf-rank">
+                  #{row.rank}
+                </span>
+                <PerfRate value={r.winRatePct} goal={t.hitRate2xPct} graded={r.graded} />
+                <PerfRate value={r.goalRatePct} goal={t.hitRate4xPct} graded={r.graded} />
+                <PerfRate value={r.tenXRatePct ?? null} goal={tenXGoal} graded={r.graded} digits={1} />
+                <span role="cell" className="num">
+                  {pct(row.liveCatch?.pct ?? null)}
+                </span>
+                <span role="cell" className={`num ${profitTone(r.avgSimReturnPct)}`}>
+                  {signedPct(r.avgSimReturnPct)}
+                </span>
+                <span role="cell" className="num pc-perf-graded">
+                  {r.graded.toLocaleString()}
+                </span>
+              </>
+            ) : (
+              <span role="cell" className="faint pc-perf-wait">
+                {board.error ? "Couldn't load" : board.data ? "No record in this window" : "Loading…"}
+              </span>
+            )}
+          </div>
+        );
+      })}
     </div>
+  );
+}
+
+/** A rate cell: the figure, toned against its goal, over a thin bar that fills at twice the goal. */
+function PerfRate({
+  value,
+  goal,
+  graded,
+  digits = 0,
+}: {
+  value: number | null;
+  goal: number | null;
+  graded: number;
+  digits?: number;
+}) {
+  const fill = value === null || !goal ? 0 : Math.min(1, value / (goal * 2));
+  return (
+    <span role="cell" className={`pc-perf-rate num ${goal === null ? "" : rateTone(value, goal, graded)}`}>
+      {pct(value, digits)}
+      <i aria-hidden>
+        <b style={{ width: `${Math.round(fill * 100)}%` }} />
+        {goal ? <u /> : null}
+      </i>
+    </span>
   );
 }
 
@@ -866,8 +932,10 @@ function RecentCalls({ modelId, now }: { modelId: string; now: number }) {
   const page = usePolling<CuratedPage>(`/curated?model=${encodeURIComponent(modelId)}`, 60_000);
   const calls = page.data?.alerts.slice(0, RECENT_CALLS) ?? [];
   return (
-    <>
-      <h3>Latest alerts</h3>
+    <section className="pc-sec">
+      <header className="pc-sec-head">
+        <h3>Latest alerts</h3>
+      </header>
       {page.data === null ? (
         <p className="faint small">{page.error ? "Couldn't load its alerts." : "Loading…"}</p>
       ) : calls.length === 0 ? (
@@ -897,7 +965,7 @@ function RecentCalls({ modelId, now }: { modelId: string; now: number }) {
           })}
         </ul>
       )}
-    </>
+    </section>
   );
 }
 
