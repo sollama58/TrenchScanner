@@ -435,36 +435,6 @@ button.sb-portfolio:hover:not(:disabled) {
 .feed-figure dd.tone-bad {
   color: var(--bad-ink);
 }
-.feed-models {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.feed-model {
-  --mc: var(--muted);
-  gap: 8px;
-  padding: 7px 14px 7px 10px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--mc) 32%, var(--border));
-  background: color-mix(in srgb, var(--mc) 8%, var(--surface-solid));
-  font-size: 13px;
-}
-.feed-model:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--mc) 60%, var(--border));
-  background: color-mix(in srgb, var(--mc) 14%, var(--surface-solid));
-}
-.feed-model-name {
-  font-weight: 700;
-}
-.feed-model-rec {
-  color: var(--muted);
-  font-size: 12px;
-}
-.feed-model.more {
-  color: var(--ink-2);
-  padding-left: 14px;
-}
-
 /* ---------- Model chips on a card ---------- */
 .pill-calls {
   gap: 5px;
@@ -506,78 +476,223 @@ button.sb-portfolio:hover:not(:disabled) {
   color: var(--muted);
 }
 
-/* ---------- Alert cards ---------- */
+/* ---------- Alert cards (second pass, user ask 2026-12-08: "look better and more efficiently
+   and stylistically show the data") ----------
+   One price panel with "Now" leading, a thin track from the -50% stop through the alert to 2x,
+   then the readings as a borderless grid of label and value instead of a wall of boxes. */
 .cards {
-  gap: 16px;
+  gap: 14px;
 }
 .card {
-  background: var(--surface-solid);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-2) 70%, var(--surface-solid)),
+    var(--surface-solid) 40%
+  );
   border: 1px solid var(--card-outline, var(--border));
-  border-radius: 22px;
-  padding: 18px 18px 14px;
-  gap: 14px;
+  border-radius: 20px;
+  padding: 16px 16px 12px;
+  gap: 12px;
 }
 .card:hover {
   border-color: var(--card-outline, var(--border-strong));
   box-shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
 }
-/* A card that won: an ember glow at its top instead of the thin strip. */
+/* A card that won: an ember glow along its top. */
 .cards:not([data-outline-result="off"]) .card.result-pass {
   border-color: var(--card-outline, color-mix(in srgb, var(--brand-a) 40%, transparent));
   background:
-    radial-gradient(90% 55% at 50% 0%, color-mix(in srgb, var(--brand-a) 12%, transparent), transparent 70%),
+    radial-gradient(90% 45% at 50% 0%, color-mix(in srgb, var(--brand-a) 13%, transparent), transparent 70%),
     var(--surface-solid);
 }
 .cards:not([data-outline-result="off"]) .card.result-pass::before {
   background: var(--ember-grad);
   height: 2px;
 }
+.card-head {
+  gap: 10px;
+}
+.card .avatar {
+  width: 40px;
+  height: 40px;
+  border-color: var(--surface-solid);
+}
 .symbol {
   font-size: 17px;
   font-weight: 800;
+  letter-spacing: -0.015em;
 }
-.card .avatar {
-  border-color: var(--surface-solid);
+.card .token-name {
+  font-size: 12.5px;
 }
-.card-figures {
-  gap: 8px;
-}
-.card .fig {
-  border: 0;
-  border-radius: 14px;
-  background: var(--surface-2);
-  padding: 10px 12px;
-}
-.card .fig > .num {
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-.card .fig .delta {
-  font-weight: 700;
-}
-.card.tone-good .fig.peak {
-  background: color-mix(in srgb, var(--good-ink) 9%, var(--surface-2));
-}
-.card-stats div {
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-}
-.card-stats dt {
-  letter-spacing: 0.1em;
-}
-.card-stats dd {
-  font-weight: 700;
+.card .meta-row {
+  gap: 5px;
 }
 .card .badge,
 .card .age-chip {
   border-radius: 999px;
 }
-@media (min-width: 1024px) {
-  .app.has-sidebar .content {
-    padding: 32px 36px 40px;
-  }
+
+/* The price panel: Alert, Now and Peak side by side on one surface, split by hairlines. */
+.card-figures {
+  display: flex;
+  gap: 0;
+  padding: 10px 4px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.card .fig {
+  flex: 1 1 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0 10px;
+  gap: 1px;
+}
+.card .fig + .fig {
+  border-left: 1px solid var(--border);
+}
+.card .fig.fig-now {
+  flex-grow: 1.35;
+}
+.card .fig > label {
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+}
+.card .fig > .num:not(.delta, .ath) {
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+.card .fig.fig-now > .num:not(.delta) {
+  font-size: 21px;
+  font-weight: 850;
+}
+.card .fig .delta {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 750;
+  background: color-mix(in srgb, currentColor 13%, transparent);
+}
+.card .fig .ath {
+  font-size: 11px;
+  color: var(--muted);
+}
+.card.tone-good .fig.peak,
+.card.tone-bad .fig.peak {
+  background: none;
+}
+
+/* Stop -50% · Alert · 2x, with the run so far filled in. */
+.goal-track {
+  display: grid;
+  gap: 4px;
+  margin-top: -2px;
+}
+.goal-track-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-3);
+}
+.goal-track-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+}
+.goal-track.up .goal-track-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--good-ink) 45%, transparent), var(--good-ink));
+}
+.goal-track.down .goal-track-fill {
+  background: linear-gradient(270deg, color-mix(in srgb, var(--bad-ink) 45%, transparent), var(--bad-ink));
+}
+.goal-track.hit .goal-track-fill {
+  background: var(--ember-grad);
+}
+.goal-track-alert {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.goal-track-now {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 2px var(--surface-solid);
+}
+.goal-track-ends {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.goal-track-ends span[style] {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+/* The readings: label over value, four to a row, no boxes; a reading past a safety line keeps
+   its colour (tileTone.ts) and a soft wash. */
+.card-stats {
+  gap: 10px 8px;
+  padding: 10px 2px 2px;
+  border-top: 1px solid var(--border);
+}
+.card-stats div {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  gap: 1px;
+}
+.card-stats div.toned-box,
+.card-stats div.toned-max,
+.card-stats div.risky {
+  margin: -3px -5px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  border: 0;
+}
+.card-stats dt {
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
+}
+.card-stats dd {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+/* "Not checked" and other words in place of a figure: quiet, one line. */
+.card-stats dd.muted {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.card .reasons li {
+  border-radius: 999px;
+  font-size: 11px;
+}
+.card-foot {
+  padding-top: 8px;
+}
+.card .mint {
+  border-radius: 999px;
 }
 
 /* Ember's figures are Inter, heavy and tabular, rather than the mono the dense views keep. */
@@ -610,7 +725,7 @@ button.sb-portfolio:hover:not(:disabled) {
 .sb-account .admin-tag {
   display: none;
 }
-/* Phones: the heading left-aligned over its controls, and the models strip one swipeable row. */
+/* Phones: the heading left-aligned over its controls. */
 @media (max-width: 640px) {
   .feed-head {
     align-items: stretch;
@@ -620,15 +735,5 @@ button.sb-portfolio:hover:not(:disabled) {
   }
   .feed-figure dd {
     font-size: 22px;
-  }
-  .feed-models {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline: -12px;
-    padding-inline: 12px;
-  }
-  .feed-model {
-    flex: none;
   }
 }
