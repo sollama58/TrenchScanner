@@ -4,12 +4,15 @@ import {
   packHolderOverhangWallets,
   prisma,
   pumpCurveAddressOf,
+  pumpSwapPoolOf,
   reconcileFold,
   summarizeHolderOverhang,
   tradesFromChainTransactions,
+  WRAPPED_SOL_MINT,
   type ChainTx,
   type HeliusClient,
   type HolderOverhangWallet,
+  type PoolVaults,
   type TapeTrade,
 } from "@trenchscanner/core";
 import type { Prisma } from "@prisma/client";
@@ -35,9 +38,15 @@ const logger = createLogger("own-overhang");
  * Helius credits, counted here one per call asked and kept on each row, so the day's total
  * survives a restart. The job stops for the day at the cap; a reading under way finishes.
  *
- * Left for later: a coin past its curve (the reading keeps its holders' cost but no ratio, since
- * the liquidity is then a pool's), and a holder with over MAX_ACCOUNT_SIGNATURES transactions in
- * the coin (a bot: its tokens are counted without a cost rather than read at any price).
+ * The market a reading is set against (`market` on the row): a SOL curve's price and real SOL, or,
+ * once the curve has graduated, its PumpSwap pool's (the first day's 15 coins, 2026-12-08: 12 had
+ * no ratio, graduated or coin-quoted or launched elsewhere). The pool costs two calls the first
+ * time and one after, in place of the curve's.
+ *
+ * Left for later: a coin-quoted curve or pool and a launch off Pump.fun (the reading keeps its
+ * holders' cost but no ratio: "quote-coin", "none"), and a holder with over MAX_ACCOUNT_SIGNATURES
+ * transactions in the coin (a bot: its tokens are counted without a cost rather than read at any
+ * price).
  */
 
 const MIN = 60_000;
@@ -61,7 +70,12 @@ const LAMPORTS = 1e9;
 
 export type OwnOverhangReader = Pick<
   HeliusClient,
-  "getTopHoldersBatch" | "getAccountSignaturesBatch" | "getTransactionsBatch" | "getCurveStatesBatch"
+  | "getTopHoldersBatch"
+  | "getAccountSignaturesBatch"
+  | "getTransactionsBatch"
+  | "getCurveStatesBatch"
+  | "getPoolVaultsBatch"
+  | "getTokenAmountsBatch"
 >;
 
 export interface OwnOverhangJobDeps {
@@ -101,7 +115,12 @@ interface CoinState {
   balances: Map<string, number>;
   /** Senders whose history has been read (or tried). */
   hopped: Set<string>;
+  /** The graduated coin's pool vaults, once read: the curve is not asked again. */
+  pool: PoolVaults | null;
 }
+
+/** Where a reading's price and liquidity came from, or why it has none. */
+type Market = "curve" | "pool" | "quote-coin" | "none" | "failed";
 
 const coins = new Map<string, CoinState>();
 
@@ -173,20 +192,23 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
       trades: new Map(),
       balances: new Map(),
       hopped: new Set(),
+      pool: null,
     };
     coins.set(mint, state);
   }
   const curveAddress = pumpCurveAddressOf(mint);
-  credits += curveAddress ? 2 : 1;
+  const poolAddress = pumpSwapPoolOf(mint);
+  const askCurve = curveAddress !== undefined && !state.pool;
+  credits += askCurve ? 2 : 1;
   const [topHolders, curves] = await Promise.all([
     reader.getTopHoldersBatch([mint], HOLDERS, { nowMs: now }),
-    curveAddress ? reader.getCurveStatesBatch([curveAddress]) : null,
+    askCurve ? reader.getCurveStatesBatch([curveAddress]) : null,
   ]);
   const top = topHolders.get(mint);
   if (!top || top.status !== "found") throw new Error("holders not read");
   const supply = Number(top.supply ?? 0) / TOKEN_UNITS;
   const holders = top.holders
-    .filter((h) => h.owner !== curveAddress)
+    .filter((h) => h.owner !== curveAddress && h.owner !== poolAddress)
     .map((h) => ({ owner: h.owner, held: (h.pct / 100) * supply, accounts: h.accounts ?? [] }));
 
   // Signatures: a new account from its start, a known one only when its owner's balance moved.
@@ -274,12 +296,41 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
   });
   for (const h of holders) state.balances.set(h.owner, h.held);
 
-  const curve = curveAddress ? curves?.get(curveAddress) : null;
-  const onCurve = curve && curve !== "failed" && !curve.complete && curve.quoteIsSol ? curve : null;
-  const market = {
-    priceSol: onCurve ? onCurve.virtualQuote / LAMPORTS / (onCurve.virtualToken / TOKEN_UNITS) : null,
-    liquiditySol: onCurve ? onCurve.realQuote / LAMPORTS : null,
+  const curve = askCurve ? curves?.get(curveAddress) : null;
+  let market: { from: Market; priceSol: number | null; liquiditySol: number | null } = {
+    from: curve === "failed" ? "failed" : "none",
+    priceSol: null,
+    liquiditySol: null,
   };
+  if (curve && curve !== "failed" && !curve.quoteIsSol) market.from = "quote-coin";
+  else if (curve && curve !== "failed" && !curve.complete && curve.virtualToken > 0)
+    market = {
+      from: "curve",
+      priceSol: curve.virtualQuote / LAMPORTS / (curve.virtualToken / TOKEN_UNITS),
+      liquiditySol: curve.realQuote / LAMPORTS,
+    };
+  else if (poolAddress && (state.pool || (curve && curve !== "failed" && curve.complete))) {
+    // Graduated: the canonical SOL pool prices it, on its quote vault plus the virtual reserve.
+    market.from = "failed";
+    if (!state.pool) {
+      credits += 1;
+      const vaults = (
+        await reader.getPoolVaultsBatch(new Map([[poolAddress, { mint, quoteMint: WRAPPED_SOL_MINT }]]))
+      ).get(poolAddress);
+      if (vaults && vaults !== "failed") state.pool = vaults;
+      else if (vaults === null) market.from = "none";
+    }
+    if (state.pool) {
+      credits += 1;
+      const amounts = await reader.getTokenAmountsBatch([state.pool.base, state.pool.quote]);
+      const base = amounts.get(state.pool.base);
+      const quote = amounts.get(state.pool.quote);
+      if (typeof base === "number" && typeof quote === "number" && base > 0) {
+        const sol = (quote + state.pool.virtualQuote) / LAMPORTS;
+        if (sol > 0) market = { from: "pool", priceSol: sol / (base / TOKEN_UNITS), liquiditySol: sol };
+      }
+    }
+  }
   const summary = summarizeHolderOverhang(wallets, market);
   await prisma.ownOverhangReading.createMany({
     data: [
@@ -291,6 +342,7 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
         readAt: new Date(now),
         priceSol: market.priceSol,
         liquiditySol: market.liquiditySol,
+        market: market.from,
         supplyTokens: supply > 0 ? supply : null,
         ...summary,
         credits,

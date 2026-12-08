@@ -4249,9 +4249,13 @@ model OwnOverhangReading {
   /// Minutes after the call this reading was due at.
   minute          Int
   readAt          DateTime
-  /// The curve's price (SOL a whole token) and real SOL; null off the curve or on a coin-quoted one.
+  /// The price (SOL a whole token) and the SOL behind it: the curve's real SOL, or a graduated
+  /// coin's pool's. Null where `market` is not "curve" or "pool".
   priceSol        Float?
   liquiditySol    Float?
+  /// Where those came from, or why there are none: "curve", "pool", "quote-coin" (not quoted in
+  /// SOL), "none" (no Pump.fun curve or pool), "failed" (unread). Null on rows before 2026-12-09.
+  market          String?
   supplyTokens    Float?
   holdersRead     Int
   /// Holders with a cost for at least half of what they hold.

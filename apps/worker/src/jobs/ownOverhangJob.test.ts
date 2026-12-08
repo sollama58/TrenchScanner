@@ -1,7 +1,13 @@
 // Must precede the @trenchscanner/core import - constructing PrismaClient reads DATABASE_URL.
 import "../bootstrap-env.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { prisma, pumpCurveAddressOf, type ChainTx } from "@trenchscanner/core";
+import {
+  prisma,
+  pumpCurveAddressOf,
+  pumpSwapPoolOf,
+  type ChainTx,
+  type PoolVaults,
+} from "@trenchscanner/core";
 import { dueMinute, resetOwnOverhang, runOwnOverhangJob, type OwnOverhangReader } from "./ownOverhangJob.js";
 
 const MIN = 60_000;
@@ -111,6 +117,24 @@ function fakeReader() {
     getTransactionsBatch: vi.fn((signatures: readonly string[]) =>
       Promise.resolve(new Map(signatures.map((s) => [s, TXS[s] ?? null]))),
     ),
+    getPoolVaultsBatch: vi.fn((pools: ReadonlyMap<string, unknown>) =>
+      Promise.resolve(
+        new Map<string, PoolVaults | null | "failed">(
+          [...pools.keys()].map((pool) => [
+            pool,
+            { base: "vault-base", quote: "vault-quote", virtualQuote: 1e9 },
+          ]),
+        ),
+      ),
+    ),
+    getTokenAmountsBatch: vi.fn(() =>
+      Promise.resolve(
+        new Map<string, number | null | "failed">([
+          ["vault-base", 200_000_000 * 1e6],
+          ["vault-quote", 19e9],
+        ]),
+      ),
+    ),
   } satisfies OwnOverhangReader;
 }
 
@@ -183,6 +207,7 @@ describe.skipIf(!dbAvailable)("runOwnOverhangJob", () => {
       inheritedTokens: 50_000_000,
       unknownTokens: 0,
       liquiditySol: 4,
+      market: "curve",
       credits: 8,
     });
     expect(row!.priceSol).toBeCloseTo(0.00000005, 12);
@@ -197,6 +222,61 @@ describe.skipIf(!dbAvailable)("runOwnOverhangJob", () => {
     // The same minute again: nothing to do.
     await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW });
     expect(await rows()).toHaveLength(1);
+  });
+
+  it("prices a graduated coin on its pool, and leaves the pool out of the holders", async () => {
+    const reader = fakeReader();
+    const graduated = { virtualToken: 0, virtualQuote: 0, realQuote: 0, complete: true, quoteIsSol: true };
+    reader.getCurveStatesBatch.mockImplementation(() => Promise.resolve(new Map([[CURVE, graduated]])));
+    const pool = pumpSwapPoolOf(MINT)!;
+    reader.getTopHoldersBatch.mockImplementation(() =>
+      Promise.resolve(
+        new Map([
+          [
+            MINT,
+            {
+              status: "found" as const,
+              supply: String(1_000_000_000 * 1e6),
+              holders: [
+                { owner: pool, pct: 20, accounts: ["vault-base"] },
+                { owner: ALICE, pct: 10, accounts: [`${ALICE}-ata`] },
+              ],
+            },
+          ],
+        ]),
+      ),
+    );
+    const first = await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW });
+    // Holders and curve (2), the pool and its vaults (2), Alice's account and her buy (2).
+    expect(first).toMatchObject({ read: 1, failed: 0, credits: 6 });
+    const [row] = await rows();
+    // 19 SOL in the vault and 1 virtual over 200M tokens: 0.0000001 SOL a token, 20 SOL behind it.
+    expect(row).toMatchObject({ market: "pool", holdersRead: 1, liquiditySol: 20, heldTokens: 100_000_000 });
+    expect(row!.priceSol).toBeCloseTo(0.0000001, 12);
+    // Alice: 100M worth 10 SOL, bought for 2.
+    expect(row!.overhang).toBeCloseTo(8 / 20);
+
+    // A minute on, nothing moved: the holders and the vaults' balances, no curve and no pool.
+    const second = await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW + MIN });
+    expect(second).toMatchObject({ read: 1, credits: 2 });
+    expect(reader.getCurveStatesBatch).toHaveBeenCalledTimes(1);
+    expect(reader.getPoolVaultsBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why a coin-quoted curve has no ratio", async () => {
+    const reader = fakeReader();
+    const quoted = {
+      virtualToken: 1e15,
+      virtualQuote: 7e6,
+      realQuote: 1e3,
+      complete: false,
+      quoteIsSol: false,
+    };
+    reader.getCurveStatesBatch.mockImplementation(() => Promise.resolve(new Map([[CURVE, quoted]])));
+    await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW });
+    const [row] = await rows();
+    expect(row).toMatchObject({ market: "quote-coin", priceSol: null, liquiditySol: null, overhang: null });
+    expect(reader.getPoolVaultsBatch).not.toHaveBeenCalled();
   });
 
   it("re-reads a coin whose holders have not moved for two calls", async () => {
