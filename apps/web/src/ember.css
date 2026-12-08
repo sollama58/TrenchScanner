@@ -43,14 +43,6 @@
   --ember-grad: linear-gradient(90deg, #f59f00, #e8590c 55%, #c92a2a);
 }
 
-/* The ember gradient as text (a headline figure short of the goal). */
-.feed-figure dd.tone-ember {
-  background: var(--ember-grad);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 /* ---------- Controls ---------- */
 button.primary,
 .button.primary {
@@ -500,38 +492,6 @@ button.sb-portfolio:hover:not(:disabled) {
 .feed-controls .status-pill {
   border-radius: 999px;
 }
-.feed-headline {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  margin: 4px 0 20px;
-}
-.feed-figures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 40px;
-  margin: 0;
-}
-.feed-figure dt {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.feed-figure dd {
-  margin: 2px 0 0;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.15;
-}
-.feed-figure dd.tone-good {
-  color: var(--good-ink);
-}
-.feed-figure dd.tone-bad {
-  color: var(--bad-ink);
-}
 /* ---------- Model chips on a card ---------- */
 .pill-calls {
   gap: 5px;
@@ -794,7 +754,6 @@ button.sb-portfolio:hover:not(:disabled) {
 
 /* Ember's figures are Inter, heavy and tabular, rather than the mono the dense views keep. */
 .card .num,
-.feed-figure .num,
 .sb-portfolio .num {
   font-family: var(--font);
   letter-spacing: -0.01em;
@@ -826,11 +785,5 @@ button.sb-portfolio:hover:not(:disabled) {
 @media (max-width: 640px) {
   .feed-head {
     align-items: stretch;
-  }
-  .feed-figures {
-    gap: 10px 24px;
-  }
-  .feed-figure dd {
-    font-size: 22px;
   }
 }

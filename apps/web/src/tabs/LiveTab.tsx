@@ -25,7 +25,6 @@ import { cardHideSet, feedGridProps, useAppearance } from "../appearance";
 import { registerCardSearch } from "../cardSearch";
 import { CaSearchButton } from "../components/CaSearchButton";
 import { ScanStatus } from "../components/ScanStatus";
-import { FeedHeadline } from "../components/FeedHeadline";
 import { HiddenTokensDialog } from "../components/HiddenTokensDialog";
 import { AsOf } from "../components/AsOf";
 import { dueToUnhide, hideToken, unhideTokens, useHiddenTokenIds, useHiddenTokens } from "../hiddenTokens";
@@ -268,7 +267,6 @@ export function LiveTab({
             />
           </div>
         </header>
-        <FeedHeadline stats={stats.data} board={lb} />
         {scope && (
           <Suspense fallback={<ScopeRowSkeletons />}>
             <ScopeBoard
