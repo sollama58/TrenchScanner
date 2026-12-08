@@ -3415,6 +3415,21 @@ model CuratedPeakCorrection {
   correctedAt DateTime @default(now())
 }
 
+/// One CandidateOutcome whose grade was taken back and the row retired ungraded: `reason`
+/// "uncorroborated-peak" is a rule-3 row whose label-window peak reached
+/// UNCORROBORATED_PEAK_MAX_MULTIPLE of an anchor nothing corroborated (owner decision 2026-12-08,
+/// migration 20261208190000_void_uncorroborated_peaks; the watcher now closes such rows ungraded
+/// itself). `previous` is the grade columns as they were, enough to put them back:
+///   UPDATE "CandidateOutcome" o SET "finalizedAt" = (v.previous->>'finalizedAt')::timestamp,
+///     "hit2xIn1h" = (v.previous->>'hit2xIn1h')::boolean, ... (each key of `previous`)
+///   FROM "VoidedOutcomeGrade" v WHERE v."outcomeId" = o.id;
+model VoidedOutcomeGrade {
+  outcomeId String   @id
+  previous  Json
+  reason    String
+  voidedAt  DateTime @default(now())
+}
+
 /// One CandidateOutcome re-graded from Pump.fun's minute candles because its coin trades only
 /// against another coin DexScreener prices in no USD (apps/worker/src/jobs/quoteRegrade.ts): before
 /// PR #551 every lookup but the band refresh read such a coin as $0, so its runs went unseen. One

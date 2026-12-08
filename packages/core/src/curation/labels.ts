@@ -78,6 +78,36 @@ export const FINE_TICK_SMOOTHING_MS = 5_000;
 /** The rule a decision anchored on DexScreener's price is graded under (no usable fresh quote). */
 export const DEXSCREENER_ANCHOR_LABEL_RULE = 3;
 /**
+ * A rule-3 row whose label-window peak reaches this multiple of its anchor is closed ungraded
+ * (owner decision 2026-12-08, notes/model-evaluation-2026-12-07/summary.md). A rule-3 anchor is
+ * the scan's own price with no second price behind it, and three such rows (10-19, 12-02, 12-04)
+ * read 2,200x to 13,000x within 2 to 15 minutes of a $7-11k anchor. The anchor was the bad price,
+ * not the peak: their pools held 38 to 92 times their market cap in liquidity (no other decision
+ * row holds more than 1.6), the 16-second fill already sat at the "peak", and Pump.fun's candles
+ * would not vouch for the anchor (labelRegradeJob skipped them as implausible). Graded, they
+ * counted as wins and their ladder returns (up to +128,562%) pulled every mean return up. Rows
+ * anchored on a fresh quote are checked against a second price at the anchor
+ * (freshAnchorRatioTrusted); across about 80k of them the highest window peak was 107x, so the
+ * bar sits well clear of any run the record has seen.
+ */
+export const UNCORROBORATED_PEAK_MAX_MULTIPLE = 1_000;
+
+/**
+ * Whether a row's label-window peak is too far above an anchor nothing corroborated to be graded:
+ * a rule-3 row (UNCORROBORATED_PEAK_MAX_MULTIPLE). Such a row closes ungraded, as a row with no
+ * price in its win window does.
+ */
+export function uncorroboratedPeak(
+  labelRule: number,
+  agg: Pick<OutcomeAggregates, "anchorPriceUsd" | "peak1hPriceUsd">,
+): boolean {
+  return (
+    labelRule === DEXSCREENER_ANCHOR_LABEL_RULE &&
+    agg.anchorPriceUsd > 0 &&
+    agg.peak1hPriceUsd >= agg.anchorPriceUsd * UNCORROBORATED_PEAK_MAX_MULTIPLE
+  );
+}
+/**
  * The oldest rule the live record, catch rates and charts count. A curated alert keeps the rule-3
  * grade it went out with (its verdict is copied from that row), so dropping rule 3 there would drop
  * every call made before fresh pricing, and the winners they caught.

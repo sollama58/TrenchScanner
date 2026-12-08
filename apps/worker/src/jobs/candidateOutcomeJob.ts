@@ -14,6 +14,7 @@ import {
   foldWindowCloseTrail,
   exitPlanPositionOpen,
   cleanPeakPriceUsd,
+  uncorroboratedPeak,
   EXIT_PLAN,
   CANDIDATE_WATCH_WINDOW_MINUTES,
   CANDIDATE_EXTENDED_WATCH_HOURS,
@@ -502,6 +503,7 @@ export async function runCandidateWatchJob(
   let finalized = 0;
   let retired = 0;
   let unobserved = 0;
+  let uncorroborated = 0;
   let fromSnapshots = 0;
   let crashTicksSkipped = 0;
   let crashTicksDeferred = 0;
@@ -729,6 +731,19 @@ export async function runCandidateWatchJob(
         data.finalized24hAt = tickAt;
         closedUngraded = true;
         unobserved += 1;
+      } else if (
+        row.finalizedAt === null &&
+        elapsedMs >= labelWindowMs &&
+        uncorroboratedPeak(row.labelRule, merged)
+      ) {
+        // A rule-3 row whose window peak reached UNCORROBORATED_PEAK_MAX_MULTIPLE of its anchor:
+        // nothing but the scan's own price stands behind that anchor, and every such peak seen so
+        // far was a bad anchor, not a run (labels.ts). Retired ungraded like an unobserved row, so
+        // it stays out of training, every hit rate and every return, and an alert on it is stamped
+        // closed with no verdict. The aggregates are kept as the evidence.
+        data.finalized24hAt = tickAt;
+        closedUngraded = true;
+        uncorroborated += 1;
       } else if (row.finalizedAt === null && elapsedMs >= labelWindowMs) {
         closedLabels = computeOutcomeLabels(merged);
         data.finalizedAt = tickAt;
@@ -793,9 +808,10 @@ export async function runCandidateWatchJob(
       // While the trailing share is held, what the call would return if it sold now: the share
       // priced at the latest reading, as the hold cap would price it. Reports average it in,
       // labelled open, so a winner riding its trail isn't missing while the losers are counted.
-      const openReturnPct = positionOpen
-        ? simulateExitPlan(merged, null, EXIT_PLAN, price ?? row.lastPriceUsd)
-        : null;
+      const openReturnPct =
+        positionOpen && !closedUngraded
+          ? simulateExitPlan(merged, null, EXIT_PLAN, price ?? row.lastPriceUsd)
+          : null;
       if (openReturnPct !== row.openReturnPct) data.openReturnPct = openReturnPct;
       // A row not on the 24h watch retires the moment its labels and its return are both in: at
       // the window close for a call that stopped or never sold, at the trail's exit for one that
@@ -988,6 +1004,7 @@ export async function runCandidateWatchJob(
     finalized,
     retired,
     retiredUngraded: unobserved,
+    uncorroboratedPeaks: uncorroborated,
     repaired,
   };
   logger.info("candidate watch sweep complete", { durationMs: Date.now() - startedAt, ...summary });

@@ -1024,6 +1024,65 @@ describe.skipIf(!dbAvailable)("candidate outcome pipeline", () => {
     expect(after.outcomeFinalizedAt!.getTime()).toBe(updated.finalized24hAt!.getTime());
   });
 
+  it("closes a rule-3 row whose window peak reached 1000x its anchor ungraded, and grades the rest", async () => {
+    // Owner decision 2026-12-08: a rule-3 anchor has no second price behind it, and every such
+    // peak seen was a bad anchor (labels.ts, UNCORROBORATED_PEAK_MAX_MULTIPLE).
+    const anchorAt = new Date(Date.now() - 31 * MINUTE);
+    const seenPeak = (multiple: number) => ({
+      peak1hPriceUsd: multiple,
+      peak1hAt: new Date(anchorAt.getTime() + 2 * MINUTE),
+      peakBeforeStopPriceUsd: multiple,
+      peak24hPriceUsd: multiple,
+      peak24hAt: new Date(anchorAt.getTime() + 2 * MINUTE),
+      hit2xAt: new Date(anchorAt.getTime() + 2 * MINUTE),
+      lastCheckedAt: new Date(anchorAt.getTime() + 29 * MINUTE),
+      lastPriceUsd: multiple,
+    });
+    const bad = await createToken("uncorroborated-peak");
+    const badRow = await seedRow(bad.id, anchorAt, 1.0, { labelRule: 3, ...seenPeak(2_000) });
+    const alert = await prisma.curatedAlert.create({
+      data: {
+        tokenId: bad.id,
+        candidateOutcomeId: badRow.id,
+        confidence: 0.7,
+        anchorMcapUsd: 100_000,
+        anchorPriceUsd: 1.0,
+        source: "heuristic-v1",
+      },
+    });
+    // Under the bar on rule 3, and over it on a fresh-quote anchor: both graded as wins.
+    const under = await createToken("rule3-under-bar");
+    const underRow = await seedRow(under.id, anchorAt, 1.0, { labelRule: 3, ...seenPeak(999) });
+    const fresh = await createToken("rule4-over-bar");
+    const freshRow = await seedRow(fresh.id, anchorAt, 1.0, { labelRule: 4, ...seenPeak(2_000) });
+
+    const summary = await runCandidateWatchJob(
+      stubDexScreener({ [bad.mintAddress]: 1_900, [under.mintAddress]: 950, [fresh.mintAddress]: 1_900 }),
+      env,
+    );
+
+    const closed = await prisma.candidateOutcome.findUniqueOrThrow({ where: { id: badRow.id } });
+    expect(closed.finalizedAt).toBeNull();
+    expect(closed.hit2xIn1h).toBeNull();
+    expect(closed.labelValue).toBeNull();
+    expect(closed.simReturnPct).toBeNull();
+    expect(closed.openReturnPct).toBeNull();
+    expect(closed.finalized24hAt).not.toBeNull();
+    // The peak it saw stays on the row as the evidence.
+    expect(closed.peak1hPriceUsd).toBe(2_000);
+    const after = await prisma.curatedAlert.findUniqueOrThrow({ where: { id: alert.id } });
+    expect(after.hit2xIn1h).toBeNull();
+    expect(after.outcomeFinalizedAt!.getTime()).toBe(closed.finalized24hAt!.getTime());
+    expect((summary as Record<string, number>).uncorroboratedPeaks).toBeGreaterThanOrEqual(1);
+
+    for (const id of [underRow.id, freshRow.id]) {
+      const graded = await prisma.candidateOutcome.findUniqueOrThrow({ where: { id } });
+      expect(graded.finalizedAt).not.toBeNull();
+      expect(graded.hit2xIn1h).toBe(true);
+      expect(graded.labelValue).toBeGreaterThan(0);
+    }
+  });
+
   it("retires a row with no price as soon as the win window has passed, not at the goal window", async () => {
     const token = await createToken("unfilled-20m");
     // No price for 20 minutes: a first price is refused after 15, so nothing can grade this row.
