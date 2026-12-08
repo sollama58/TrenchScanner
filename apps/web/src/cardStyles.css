@@ -21,28 +21,25 @@
 .cards .card.card-skeleton {
   padding-top: 16px;
 }
-/* The coin's band: the header runs to the card's edges on a tint of the accent, mint once it won. */
+/* The coin's band: the header runs to the card's edges on a light tint of the accent, mint once it
+   won (toned down, user ask 2026-12-08: less flashy). */
 .cards .card > .card-head {
   margin: 0 calc(-1 * var(--pad-x));
   padding: 16px var(--pad-x) 12px;
   background:
-    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--brand-b) 26%, transparent), transparent 55%),
-    linear-gradient(
-      160deg,
-      color-mix(in srgb, var(--brand-a) 16%, var(--surface-2)),
-      var(--surface-solid) 85%
-    );
-  border-bottom: 1px solid color-mix(in srgb, var(--brand-a) 22%, var(--border));
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--brand-b) 11%, transparent), transparent 55%),
+    linear-gradient(160deg, color-mix(in srgb, var(--brand-a) 7%, var(--surface-2)), var(--surface-solid) 85%);
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-a) 12%, var(--border));
 }
 .cards .card.result-pass > .card-head {
   background:
-    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--good-ink) 26%, transparent), transparent 55%),
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--good-ink) 11%, transparent), transparent 55%),
     linear-gradient(
       160deg,
-      color-mix(in srgb, var(--good-ink) 14%, var(--surface-2)),
+      color-mix(in srgb, var(--good-ink) 6%, var(--surface-2)),
       var(--surface-solid) 85%
     );
-  border-bottom-color: color-mix(in srgb, var(--good-ink) 28%, var(--border));
+  border-bottom-color: color-mix(in srgb, var(--good-ink) 15%, var(--border));
 }
 .cards .avatar-wrap {
   padding: 2px;
@@ -74,16 +71,38 @@
 .cards .card .fig.fig-now > .num:not(.delta) {
   font-size: 23px;
 }
+/* The track: slim and quiet (user ask 2026-12-08), from the stop through the alert and the 2x
+   goal to 10x (AlertCard GoalTrack). */
+.cards .goal-track {
+  gap: 3px;
+}
 .cards .goal-track-bar {
-  height: 10px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), var(--surface-solid) calc(10% - 1px) 10%),
-    var(--surface-3);
+  height: 4px;
+  background: var(--surface-3);
+}
+.cards .goal-track-alert {
+  top: -3px;
+  bottom: -3px;
+  width: 1.5px;
+  background: var(--muted);
+}
+.cards .goal-track-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--brand-b) 70%, transparent);
 }
 .cards .goal-track-now {
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+}
+.cards .goal-track-ends {
+  font-size: 9px;
+  letter-spacing: 0.06em;
 }
 .cards .card-stats {
   grid-template-columns: repeat(2, minmax(0, 1fr));

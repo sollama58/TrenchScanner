@@ -20,12 +20,14 @@ describe("the sidebar portfolio", () => {
 });
 
 describe("goalTrackAt", () => {
-  it("puts the -50% stop at 0, the alert at a third and 2x at 1, clamped", () => {
+  it("puts the -50% stop at 0 and 10x at 1 on a log scale, the alert and 2x between, clamped", () => {
     expect(goalTrackAt(100, 50)).toBe(0);
-    expect(goalTrackAt(100, 100)).toBeCloseTo(1 / 3);
-    expect(goalTrackAt(100, 200)).toBe(1);
-    expect(goalTrackAt(100, 900)).toBe(1);
+    expect(goalTrackAt(100, 100)).toBeCloseTo(Math.log(2) / Math.log(20));
+    expect(goalTrackAt(100, 200)).toBeCloseTo(Math.log(4) / Math.log(20));
+    expect(goalTrackAt(100, 1000)).toBe(1);
+    expect(goalTrackAt(100, 5000)).toBe(1);
     expect(goalTrackAt(100, 10)).toBe(0);
+    expect(goalTrackAt(100, 0)).toBe(0);
   });
 
   it("has no place without both market caps", () => {
