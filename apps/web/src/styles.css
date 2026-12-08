@@ -25269,6 +25269,10 @@ button.watchlist-remove:active:not(:disabled) {
 }
 .mkt-logo.t-btc {
   background: #f7931a;
+  /* The ₿ placeholder (U+20BF), shown until the logo loads, is the only character on the first
+     screen in the fonts' Latin Extended range: in Inter it made every first visit download the
+     85 KB latin-ext file for one glyph (2026-12-08). The system font draws it instead. */
+  font-family: system-ui, sans-serif;
 }
 .mkt-logo.t-sol {
   background: linear-gradient(135deg, #9945ff, #14f195);
