@@ -243,6 +243,19 @@ function LookStep({ draft, set }: { draft: FilterInput; set: Setter }) {
         title="Name & look"
         text="A name, and the color and icon its alerts wear on the Live tab. Leave both on Default to keep your Customize look."
       />
+      <div className="fw-look-preview" aria-hidden="true">
+        <span className="fw-look-card">
+          <span className="fw-look-coin" />
+          <span className="fw-look-text">
+            <strong>$TOKEN</strong>
+            <small className="muted">{draft.name.trim() || "Your filter"} caught it</small>
+          </span>
+          <span className="fw-glyph">
+            <FilterGlyph icon={draft.icon} size={15} />
+          </span>
+        </span>
+        <small className="muted">How its alerts look on the Live tab</small>
+      </div>
       <label className="field">
         <span>Name</span>
         <input value={draft.name} maxLength={60} autoFocus onChange={(e) => set("name", e.target.value)} />
@@ -407,10 +420,10 @@ function SafetyStep({
               else onChange(applySafetyLevel(draft, l.id));
             }}
           >
-            <strong>
-              {l.title}
+            <span className="fw-level-top">
+              <strong>{l.title}</strong>
               {l.id === "standard" && <span className="fw-tag">Recommended</span>}
-            </strong>
+            </span>
             <span>{l.text}</span>
           </button>
         ))}
@@ -438,11 +451,15 @@ function SafetyStep({
         <ChevronRightIcon size={14} /> {rest.length} more safety settings
         {restSet > 0 ? ` (${restSet} set)` : ""}
       </button>
-      <div id="fw-safety-more" className="grid2" hidden={!more}>
-        {rest.map((f) => (
-          <NumberInput key={f.key} f={f} draft={draft} set={set} />
-        ))}
-      </div>
+      {/* Rendered only while open: .grid2's display beats the hidden attribute, which left the
+        fold's fields showing while it read closed (user report 2026-12-08). */}
+      {more && (
+        <div id="fw-safety-more" className="grid2">
+          {rest.map((f) => (
+            <NumberInput key={f.key} f={f} draft={draft} set={set} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -685,7 +702,10 @@ function SliderInput({ f, draft, set }: { f: FieldSpec; draft: FilterInput; set:
           set(f.key, f.scale ? v * f.scale : v);
         }}
       />
-      <small className="faint">{f.hint}</small>
+      {/* The longer hints run to five lines; two show, and the rest is on hover. */}
+      <small className="faint fw-slider-hint" title={f.hint}>
+        {f.hint}
+      </small>
     </div>
   );
 }
