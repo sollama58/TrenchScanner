@@ -1,5 +1,5 @@
 import { SectionBoundary } from "./components/SectionBoundary";
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import {
   ACCESS_ENDED_EVENT,
   api,
@@ -35,6 +35,7 @@ import {
   ToolsIcon,
   LogoMark,
   LockIcon,
+  MenuIcon,
   PhoneIcon,
   PulseIcon,
   ShieldIcon,
@@ -80,10 +81,9 @@ import { setTrackedAccount } from "./trackedWallets";
 import { ProGraceBanner } from "./components/ProGraceBanner";
 import { BugButton } from "./components/BugButton";
 import { ThisIsFine } from "./components/ThisIsFine";
-import { AdminReportsBadge } from "./components/AdminReportsBadge";
 import { TwoFactorPromptHost } from "./components/TwoFactorPrompt";
 import { onRecheckMe, setMe } from "./me";
-import { WalletMenu } from "./components/WalletMenu";
+import { Sidebar } from "./components/Sidebar";
 import { HeaderBalances } from "./components/HeaderBalances";
 import { clearPasses } from "./twoFactor";
 import { loadedPrivyControls, privyConfig, usePrivyWanted, wantPrivy } from "./privyBridge";
@@ -154,23 +154,8 @@ const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
  * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
  */
 const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
-/** Asyl, the wallet-link explorer: the tab bar's "Intel" opens it (user ask 2026-10-24). */
+/** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar has its own link). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
-
-/** The tab bar's way into Asyl: a tab to look at, a link to what it does. */
-function IntelTab() {
-  return (
-    <button
-      type="button"
-      className="intel-tab"
-      title="Open Asyl: who funds, pays and trades with whom"
-      onClick={() => window.location.assign(ASYL_URL)}
-    >
-      <BubblesIcon size={15} />
-      <span>Intel</span>
-    </button>
-  );
-}
 
 /** The open tab's view, which the selected tab button controls. */
 const TAB_PANEL_ID = "tab-panel";
@@ -250,6 +235,9 @@ export function App() {
     return isGuest() ? { state: "guest" } : { state: "loading" };
   });
   const [wantedTab, setTab] = useState<Tab>(tabFromHash);
+  // The sidebar's drawer on tablets and phones (a desktop always shows the sidebar).
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
   const sageMint = useSageMint();
   const walletAddress = useWalletAddress();
   // The session as last rendered, for the cross-tab and session-ended handlers below.
@@ -595,69 +583,51 @@ export function App() {
         ? `TrenchScanner: ${tabLabel}`
         : "TrenchScanner";
 
+  // The sidebar for a session or a guest; the sign-in page and the loading screens keep the plain bar.
+  const shell = signedIn || guest;
+  const sidebarTabs = guest ? shownTabs : tabs;
+
   return (
-    <div className="app">
+    <div className={`app${shell ? " has-sidebar" : ""}`}>
       <div className="backdrop" aria-hidden />
-      <header className={`topbar${portfolioOn && lighthouseOn ? " packed" : ""}`}>
+      {shell && (
+        <Sidebar
+          tabs={sidebarTabs}
+          tab={tab}
+          goTo={goTo}
+          guest={guest}
+          user={signedIn ? session.user : null}
+          open={menuOpen}
+          onClose={closeMenu}
+          onConnect={connectWallet}
+          onSettings={openSettingsAt}
+          onPortfolio={portfolioOn ? () => goTo("portfolio") : undefined}
+          portfolioOpen={tab === "portfolio"}
+          onSignOut={() => void signOut()}
+          panelId={TAB_PANEL_ID}
+        />
+      )}
+      {/* With the sidebar, a desktop has no top bar: this one shows on tablets and phones only
+          (styles), with the menu button that opens the sidebar as a drawer. */}
+      <header className={`topbar${shell ? " shell-bar" : ""}`}>
         <div className="topbar-inner">
+          {shell && (
+            <button
+              type="button"
+              className="icon-btn menu-btn"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Open the menu"
+              aria-expanded={menuOpen}
+            >
+              <MenuIcon size={20} />
+            </button>
+          )}
           <a className="brand" href="#" onClick={() => goTo("live")}>
             <LogoMark />
             <span className="brand-name">
-              Trench<span>Scanner</span> <small className="brand-by">by ASDFASDFA</small>
+              Trench<span>Scanner</span> {!shell && <small className="brand-by">by ASDFASDFA</small>}
             </span>
           </a>
-          {guest && (
-            <nav className="tabs" aria-label="Sections">
-              {/* As for a session below: the tablist holds only tabs, Intel sits beside it (audit 10-27 WB-19). */}
-              <div className="tablist" role="tablist">
-                {shownTabs.map(({ id, label, Icon }) => {
-                  // Live, Models and the Lighthouse work read-only without a wallet; the rest are
-                  // saved to one.
-                  const locked = id !== "live" && id !== "model" && id !== "lighthouse";
-                  return (
-                    <button
-                      key={id}
-                      id={`tab-${id}`}
-                      role="tab"
-                      aria-selected={tab === id}
-                      aria-controls={tab === id ? TAB_PANEL_ID : undefined}
-                      aria-disabled={locked || undefined}
-                      className={`${tab === id ? "on" : ""}${locked ? " locked" : ""}`}
-                      title={locked ? `Connect a wallet to use ${label}` : undefined}
-                      onClick={() => goTo(id)}
-                    >
-                      {locked ? <LockIcon size={13} /> : <Icon size={15} />}
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <IntelTab />
-            </nav>
-          )}
-          {signedIn && (
-            <nav className="tabs" aria-label="Sections">
-              {/* The tablist wrapper uses display: contents, so its buttons lay out as the bar's own. */}
-              <div className="tablist" role="tablist">
-                {tabs.map(({ id, label, Icon }) => (
-                  <button
-                    key={id}
-                    id={`tab-${id}`}
-                    role="tab"
-                    aria-selected={tab === id}
-                    aria-controls={tab === id ? TAB_PANEL_ID : undefined}
-                    className={tab === id ? "on" : ""}
-                    onClick={() => goTo(id)}
-                  >
-                    <Icon size={15} />
-                    <span>{label}</span>
-                    {id === "admin" && <AdminReportsBadge />}
-                  </button>
-                ))}
-              </div>
-              <IntelTab />
-            </nav>
-          )}
           <div className="topbar-right">
             {guest && (
               <button className="button primary connect-btn" onClick={connectWallet}>
@@ -665,15 +635,6 @@ export function App() {
               </button>
             )}
             {signedIn && <HeaderBalances />}
-            {signedIn && (
-              <WalletMenu
-                user={session.user}
-                onSettings={openSettingsAt}
-                onPortfolio={portfolioOn ? () => goTo("portfolio") : undefined}
-                portfolioOpen={tab === "portfolio"}
-                onSignOut={signOut}
-              />
-            )}
           </div>
         </div>
       </header>
@@ -870,45 +831,47 @@ export function App() {
         )}
       </main>
 
-      <footer className="site-foot faint small">
-        <span>
-          Alerts are for research, not financial advice. Memecoins can go to zero in minutes.{" "}
-          <a href="/legal.html">Legal disclaimer</a> · <a href="/privacy.html">Privacy</a>
-        </span>
-        {/* Links out, each opening in a new browser tab. */}
-        <span className="foot-links">
-          <a
-            className="foot-link"
-            href={ASYL_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open Asyl, the wallet-link explorer, in a new tab"
-          >
-            <BubblesIcon size={13} />
-            <span>Asyl</span>
-          </a>
-          <a
-            className="foot-link"
-            href="https://holdex.live"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open HolDEX in a new tab"
-          >
-            <BookIcon size={13} />
-            <span>HolDEX</span>
-          </a>
-          <a
-            className="foot-link"
-            href="https://alonisthe.dev"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Open alonisthe.dev in a new tab"
-          >
-            <FlameIcon size={13} />
-            <span>alonisthe.dev</span>
-          </a>
-        </span>
-      </footer>
+      {!shell && (
+        <footer className="site-foot faint small">
+          <span>
+            Alerts are for research, not financial advice. Memecoins can go to zero in minutes.{" "}
+            <a href="/legal.html">Legal disclaimer</a> · <a href="/privacy.html">Privacy</a>
+          </span>
+          {/* Links out, each opening in a new browser tab. */}
+          <span className="foot-links">
+            <a
+              className="foot-link"
+              href={ASYL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open Asyl, the wallet-link explorer, in a new tab"
+            >
+              <BubblesIcon size={13} />
+              <span>Asyl</span>
+            </a>
+            <a
+              className="foot-link"
+              href="https://holdex.live"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open HolDEX in a new tab"
+            >
+              <BookIcon size={13} />
+              <span>HolDEX</span>
+            </a>
+            <a
+              className="foot-link"
+              href="https://alonisthe.dev"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open alonisthe.dev in a new tab"
+            >
+              <FlameIcon size={13} />
+              <span>alonisthe.dev</span>
+            </a>
+          </span>
+        </footer>
+      )}
       <TokenModalHost />
       <TwoFactorPromptHost />
       {privyAppId && (
