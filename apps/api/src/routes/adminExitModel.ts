@@ -1,0 +1,79 @@
+import type { FastifyInstance } from "fastify";
+import { prisma } from "@trenchscanner/core";
+
+/**
+ * GET /admin/models/exit (and /stats/ops/models/exit): the exit model's saved runs (worker's
+ * fdsaExitLabJob.ts saveExitModel; user ask 2026-12-08, "Build a full stack of entry and exit
+ * models"), newest first: each run's tuned rule, the learned trader's cut and size, and the
+ * held-out figures of the plans that matter for comparing runs (the tuned rule, the learned trader
+ * on it, the bot's ladder and FDSA's default). The trader's trees stay in the database. Read-only.
+ */
+
+type Summary = Record<string, unknown> | null;
+
+interface ExamShape {
+  tuned?: { test?: Summary } | null;
+  baselines?: { name?: string; test?: Summary }[];
+  learned?: { trees?: number; rows?: number; sellShare?: number; test?: Summary } | null;
+  plansTried?: number;
+}
+
+/** The figures a run is compared on, from its stored exam. */
+export function exitRunView(row: {
+  id: string;
+  trainedAt: Date;
+  trainTrades: number;
+  testTrades: number;
+  testFrom: Date | null;
+  plan: unknown;
+  learnerCut: number | null;
+  exam: unknown;
+}) {
+  const exam = (row.exam ?? {}) as ExamShape;
+  const baseline = (name: string) => exam.baselines?.find((b) => b.name === name)?.test ?? null;
+  return {
+    id: row.id,
+    trainedAt: row.trainedAt,
+    trainTrades: row.trainTrades,
+    testTrades: row.testTrades,
+    testFrom: row.testFrom,
+    plansTried: exam.plansTried ?? null,
+    plan: row.plan,
+    learner: exam.learned
+      ? {
+          cut: row.learnerCut,
+          trees: exam.learned.trees ?? null,
+          rows: exam.learned.rows ?? null,
+          sellShare: exam.learned.sellShare ?? null,
+        }
+      : null,
+    test: {
+      tuned: exam.tuned?.test ?? null,
+      learned: exam.learned?.test ?? null,
+      ladder: baseline("ladder"),
+      fdsaDefault: baseline("fdsa-default"),
+    },
+  };
+}
+
+export async function buildExitModelReport() {
+  const rows = await prisma.exitModel.findMany({
+    orderBy: { trainedAt: "desc" },
+    take: 30,
+    select: {
+      id: true,
+      trainedAt: true,
+      trainTrades: true,
+      testTrades: true,
+      testFrom: true,
+      plan: true,
+      learnerCut: true,
+      exam: true,
+    },
+  });
+  return { runs: rows.map(exitRunView) };
+}
+
+export async function registerAdminExitModelRoutes(app: FastifyInstance) {
+  app.get("/models/exit", async () => buildExitModelReport());
+}

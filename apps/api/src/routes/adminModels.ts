@@ -6,6 +6,7 @@ import { explainCall, recentSeatCalls, type CallExplain } from "../modelExplain.
 import { registerAdminFeedSimRoutes } from "./adminFeedSim.js";
 import { registerAdminModelsDeskRoutes } from "./adminModelsDesk.js";
 import { registerAdminEntryTimerRoutes } from "./adminEntryTimer.js";
+import { registerAdminExitModelRoutes } from "./adminExitModel.js";
 import { ADMIN_STALE_ON_ERROR_MS, SharedCacheMap } from "../sharedCache.js";
 import { buildModelRanking, RANKING_KINDS, RANKING_MAX_DAYS } from "../modelRanking.js";
 import {
@@ -76,6 +77,8 @@ export async function registerAdminModelRoutes(
   await registerAdminModelsDeskRoutes(app, opts);
   // The entry timer's shadow record: its buys against every call bought at 16 s.
   await registerAdminEntryTimerRoutes(app);
+  // The exit model's saved runs: the tuned rule and the learned trader, run by run.
+  await registerAdminExitModelRoutes(app);
   // The feed simulator: hit rate and coverage for any models and switched-on filters together.
   await registerAdminFeedSimRoutes(app, opts);
 

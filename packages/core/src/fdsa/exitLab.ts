@@ -1,4 +1,4 @@
-import { scoreLearnedTrader, trainLearnedTrader } from "./learnedTrader.js";
+import { scoreLearnedTrader, trainLearnedTrader, type LearnedTraderModel } from "./learnedTrader.js";
 import { decideAdaptiveExit, type FdsaExitReason, type FdsaPositionState } from "./adaptiveExit.js";
 import {
   FDSA_DEFAULT_EXIT_PLAN,
@@ -406,6 +406,11 @@ export interface ExitLabReport {
     test: LabSummary;
     shortlistedTest: LabSummary;
   } | null;
+  /**
+   * The learned trader's trees, kept apart from `learned` so a report can be logged or shown
+   * without them; the worker saves them with the run (ExitModel). Absent with no trader.
+   */
+  learnedModel?: LearnedTraderModel;
 }
 
 export interface ExitLabOptions {
@@ -496,9 +501,11 @@ export async function runExitLab(
   }
 
   let learned: ExitLabReport["learned"] = null;
+  let learnedModel: LearnedTraderModel | undefined;
   if (tuned && opts.learned !== false) {
     const trader = await trainLearnedTrader(train, tuned.plan, fr);
     if (trader) {
+      learnedModel = trader.model;
       learned = {
         cut: Number.isFinite(trader.cut) ? trader.cut : null,
         trees: trader.model.trees.length,
@@ -526,6 +533,7 @@ export async function runExitLab(
     shortlisted,
     claudePlans,
     learned,
+    ...(learnedModel ? { learnedModel } : {}),
   };
 }
 

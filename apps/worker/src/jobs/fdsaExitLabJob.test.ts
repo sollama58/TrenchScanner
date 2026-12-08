@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FDSA_DEFAULT_EXIT_PLAN, prisma } from "@trenchscanner/core";
-import { exitLabMeta, loadLabTrades, runFdsaExitLabJob } from "./fdsaExitLabJob.js";
+import {
+  EXIT_MODEL_KEEP,
+  exitLabMeta,
+  loadLabTrades,
+  runFdsaExitLabJob,
+  saveExitModel,
+} from "./fdsaExitLabJob.js";
 import { packPath, type PathSecond } from "./pricePathRecorder.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
@@ -116,6 +122,27 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     expect(tuned.meanReturnPct!).toBeGreaterThan(preLab.meanReturnPct!);
     expect(meta.claudePlans).not.toBeNull();
     expect(meta.fdsaDefaultTestEverySecond).toBeTruthy();
+    // The run is saved as the exit model: the tuned rule and its exam, without the trader's trees.
+    const saved = await prisma.exitModel.findUniqueOrThrow({ where: { id: meta.exitModelId as string } });
+    expect(saved.plan).toEqual(JSON.parse(meta.tunedPlan as string));
+    expect(saved.trainTrades + saved.testTrades).toBeGreaterThan(0);
+    const exam = saved.exam as Record<string, unknown>;
+    expect(exam.tuned).toBeTruthy();
+    expect(exam.learnedModel).toBeUndefined();
+    expect(saved.learner === null).toBe(exam.learned === null);
+  });
+
+  it("keeps the newest exit models only", async () => {
+    const { trades } = await loadLabTrades(NOW);
+    const { runExitLab } = await import("@trenchscanner/core");
+    const { learnedModel, ...report } = await runExitLab(trades, { learned: false });
+    expect(learnedModel).toBeUndefined();
+    for (let i = 0; i < EXIT_MODEL_KEEP + 2; i++) expect(await saveExitModel(report, null)).toBeTruthy();
+    expect(await prisma.exitModel.count()).toBe(EXIT_MODEL_KEEP);
+    const newest = await prisma.exitModel.findFirstOrThrow({ orderBy: { trainedAt: "desc" } });
+    expect(newest.learner).toBeNull();
+    expect(newest.learnerCut).toBeNull();
+    expect(await saveExitModel({ ...report, tuned: null }, null)).toBeNull();
   });
 
   it("flattens to one level of nesting", async () => {

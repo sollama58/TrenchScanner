@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   buysByCheckpoint,
   describePlan,
+  describeSavedPlan,
   entryExamRows,
   entryExitTabFromHash,
   exitMixText,
+  exitRunFigures,
   hitText,
   labPlanLines,
   labRunInfo,
@@ -136,5 +138,31 @@ describe("entry + exit tabs", () => {
     expect(entryExitTabFromHash("#admin/entryexit/exit")).toBe("exit");
     expect(entryExitTabFromHash("#admin/entryexit")).toBe("entry");
     expect(entryExitTabFromHash("#admin/entryexit/nope")).toBe("entry");
+  });
+});
+
+describe("saved exit model runs", () => {
+  it("compares the tuned rule and the learned trader with the ladder", () => {
+    const run = {
+      id: "r",
+      trainedAt: "2026-12-08T00:00:00Z",
+      trainTrades: 400,
+      testTrades: 200,
+      testFrom: null,
+      plansTried: 972,
+      plan: { stopMultiple: 0.8, lockIns: [], trail: [], partials: [], maxHoldMinutes: 30, stall: null },
+      learner: null,
+      test: { tuned: summary(4), learned: null, ladder: summary(-9), fdsaDefault: summary(1) },
+    };
+    expect(exitRunFigures(run)).toEqual({
+      tuned: 4,
+      learned: null,
+      ladder: -9,
+      fdsaDefault: 1,
+      tunedOverLadder: 13,
+      learnedOverLadder: null,
+    });
+    expect(describeSavedPlan(run.plan)).toBe("stop 0.8x · out at 30 min");
+    expect(describeSavedPlan(null)).toBeNull();
   });
 });

@@ -3929,6 +3929,29 @@ model EntryTimerModel {
   @@index([trainedAt])
 }
 
+/// The exit model, one row per exit lab run (worker's fdsaExitLabJob.ts; user ask 2026-12-08): the
+/// tuned rule plan (the floor), the learned trader riding on it (core's fdsa/learnedTrader.ts: its
+/// boosted trees and sell cut; null when the run had too little to train it) and the run's exam on
+/// the later coins it never saw. Shadow: nothing the bot or FDSA runs reads it yet. The newest
+/// EXIT_MODEL_KEEP are kept.
+model ExitModel {
+  id          String    @id @default(cuid())
+  trainedAt   DateTime  @default(now())
+  trainTrades Int
+  testTrades  Int
+  testFrom    DateTime?
+  /// The tuned rule, as an FDSA exit plan (core's fdsa/exitPlan.ts).
+  plan        Json
+  /// The odds at or over which the learned trader sells everything; null = never, or no trader.
+  learnerCut  Float?
+  /// The learned trader's model (BoostedCuratorParams), or null.
+  learner     Json?
+  /// Every plan's train and test summary (exitLab.ts ExitLabReport, without the trader's trees).
+  exam        Json
+
+  @@index([trainedAt])
+}
+
 /// One called coin's entry timer, in shadow (entryTimerJob.ts): its first alert, the score at each
 /// checkpoint it reached, the decision and the grade. A coin is watched once, from its first alert.
 /// Nothing a user sees or a bot trades reads it; Admin and /stats/ops/entry-timer report it.
