@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { BotParade } from "./BotParade";
 import { type Card, type User } from "../api";
 import { cachedGet } from "../cache";
 import { GUEST_DELAY_MINUTES } from "../session";
@@ -195,6 +196,7 @@ function LandingIntro() {
           </p>
         </li>
       </ul>
+      <BotParade />
     </div>
   );
 }
