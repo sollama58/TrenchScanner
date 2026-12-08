@@ -168,9 +168,11 @@ export function LiveTab({
         <header className="section-head feed-head">
           <div className="feed-title-block">
             <div className="heading-row">
-              <h2 className="feed-title">
-                Live <span className="ember-grad">feed</span>
-              </h2>
+              <p className="feed-sub">
+                {bothOn
+                  ? "Alerts your filter and models both caught"
+                  : `Your alerts${modelsOn ? (highConviction ? " and high-conviction alerts" : " and model alerts") : ""}`}
+              </p>
               <button
                 type="button"
                 className="ghost icon-btn"
@@ -183,11 +185,6 @@ export function LiveTab({
                 <InfoIcon size={16} />
               </button>
             </div>
-            <p className="feed-sub">
-              {bothOn
-                ? "Alerts your filter and models both caught"
-                : `Your alerts${modelsOn ? (highConviction ? " and high-conviction alerts" : " and model alerts") : ""}`}
-            </p>
           </div>
           <div className="feed-controls">
             <div className="segmented small feed-view" role="radiogroup" aria-label="Feed view">
