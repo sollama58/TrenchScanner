@@ -1457,8 +1457,12 @@ const envSchema = z.object({
   // "screen" buys every shortlisted alert on the desk's default exit plan with no decide call.
   // Over 30 days the decide's trades won 26.4% and its passes 25.0%, the shortlist 26.2%: the
   // lift is the screen's, and the call sat 11 s in front of every entry. Exit revisions are a
-  // separate stage and run either way.
-  FDSA_ENTRY_SOURCE: z.enum(["decide", "screen"]).default("decide"),
+  // separate stage and run either way. "screen-plan" (owner decision 2026-12-08, model evaluation
+  // card 1): buys every shortlisted alert as "screen" does, but still asks Opus for each buy's exit
+  // plan; its trade or pass is not used (its odds over 1,004 graded decides ranked at AUC 0.53, its
+  // trades won 26.6% and its passes 26.0%). A failed or unusable answer, or a spent budget, buys on
+  // the default plan. The buy waits for the call, as under "decide".
+  FDSA_ENTRY_SOURCE: z.enum(["decide", "screen", "screen-plan"]).default("decide"),
   FDSA_DECIDE_MODEL: z.string().default("claude-opus-5-5"),
   FDSA_DECIDE_EFFORT: z.enum(["low", "medium", "high", "xhigh", "max"]).default("high"),
   FDSA_DECIDE_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
