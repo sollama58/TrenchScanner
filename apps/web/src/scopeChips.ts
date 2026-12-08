@@ -232,7 +232,7 @@ export const SCOPE_CHIP_DEFS: {
         : {
             value: pct(r.washPct, 1),
             title: r.washRebuyers
-              ? `Supply held by the ${r.washRebuyers} wallet${r.washRebuyers === 1 ? "" : "s"} that bought back a bundle sold in the same block in the launch's first ~5 seconds (a washed bundle)`
+              ? `Supply sold and bought back in the same block by ${r.washRebuyers} other wallet${r.washRebuyers === 1 ? "" : "s"} in the launch's first ~5 seconds (a washed bundle)${r.washHeldPct == null ? "" : `; they hold ${pct(r.washHeldPct, 1)} now`}`
               : "No bundle was sold and bought back in the same block in the launch's first ~5 seconds",
             tone: tileTone(r.washPct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
             risky: false,

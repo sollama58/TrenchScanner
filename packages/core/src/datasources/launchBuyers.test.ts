@@ -127,7 +127,7 @@ describe("washed bundles", () => {
     expect(reading.washRebuyers?.map((b) => b.wallet)).toEqual(["n"]);
   });
 
-  it("leaves out buys before the sale, other slots, small sales, mismatched sizes and late slots", () => {
+  it("counts buys ahead of the sale in the same block, and leaves out other slots, small sales, mismatched sizes and late slots", () => {
     const early = move(51, [
       [CURVE, "curveAta", 900, 850],
       ["b", "b-ata", null, 50],
@@ -145,7 +145,12 @@ describe("washed bundles", () => {
       [CURVE, "curveAta", 850, 800],
       ["q", "q-ata", null, 50],
     ]);
-    expect(parseLaunchBuyers(MINT, [createAt, early, before, sell, nextSlot], 25)!.washSold).toBe(0);
+    // The bundle's new wallet bought ahead of the sale in the same block: washed (user report 2026-12-08).
+    const ahead = parseLaunchBuyers(MINT, [createAt, early, before, sell, nextSlot], 25)!;
+    expect(ahead.washSold).toBe(50);
+    expect(ahead.washRebuyers?.map((b) => b.wallet)).toEqual(["p"]);
+    // A buy back only in the next block is not.
+    expect(parseLaunchBuyers(MINT, [createAt, early, sell, nextSlot], 25)!.washSold).toBe(0);
     // Bought back at twice the size: not the same amount.
     const twice = move(52, [
       [CURVE, "curveAta", 850, 750],

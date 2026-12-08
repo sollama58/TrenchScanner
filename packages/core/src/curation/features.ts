@@ -559,7 +559,9 @@ export const BUYER_MIX_FEATURES = [
  * users as a separate stat"), so none are in RETIRED_LEARNER_INPUTS. On the 2026-12-06..08 decision
  * rows (13,241 carrying it) it fired on about 1 coin in 4, and washed coins were more volatile
  * rather than plainly worse: on the event rows 17.1% reached 2x in 15 minutes against 14.6%
- * clean, and 56% hit the -50% stop first against 46%. It does not feed bundledSupplyPct, whose
+ * clean, and 56% hit the -50% stop first against 46%. From 2026-12-08 a buy back that lands ahead
+ * of the sale in the same block counts too (launchBuyers.ts findWashedBundle), so rows from then
+ * on can fire a little more often. It does not feed bundledSupplyPct, whose
  * meaning the models learned. The onset guard (featureOnset.ts) keeps each column out of a run
  * until it covers enough of the exam's span.
  */
