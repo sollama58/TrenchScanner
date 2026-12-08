@@ -122,7 +122,7 @@ export async function applyKolOverrides(now = new Date()): Promise<number> {
 
 /**
  * Sorts the roster entries of each KOL in KOL_MAINS (user ask 2026-10-14): the main wallet is put
- * on the roster if it isn't (and never goes stale), and every other entry that is the same KOL
+ * on the roster if it isn't (and never goes stale), so is each listed side (KolMain.sides), and every other entry that is the same KOL
  * (knownSideMain: its name, X handle, or a listed side) gets KolWallet.mainWallet set to it. An
  * entry that no longer matches is cleared. Returns the Known Sides, for the run's heartbeat.
  */
@@ -143,6 +143,26 @@ export async function applyKnownSides(now = new Date()): Promise<string[]> {
       }),
     ),
   );
+  // A hand-listed side the roster leaves out is written onto it under its KOL's name (user ask
+  // 2026-12-08: Cupsey's current wallet), and like the main never goes stale.
+  const listed = KOL_MAINS.flatMap((m) => (m.sides ?? []).map((wallet) => ({ wallet, m })));
+  if (listed.length > 0)
+    await prisma.$transaction(
+      listed.map(({ wallet, m }) =>
+        prisma.kolWallet.upsert({
+          where: { wallet },
+          create: {
+            wallet,
+            name: m.name,
+            twitter: m.twitter[0] ?? null,
+            source: "manual",
+            seenAt: now,
+            mainWallet: m.wallet,
+          },
+          update: { seenAt: now },
+        }),
+      ),
+    );
   const rows = await prisma.kolWallet.findMany({
     select: { wallet: true, name: true, twitter: true, mainWallet: true },
   });

@@ -59,7 +59,10 @@ export interface KolMain {
   names: readonly string[];
   /** X handles (without the "@") that are this KOL, any case. */
   twitter: readonly string[];
-  /** Wallets that are this KOL's sides whatever the roster names them. */
+  /**
+   * Wallets that are this KOL's sides whatever the roster names them. The worker puts each on the
+   * roster under the KOL's name if Solana Tracker doesn't list it (applyKnownSides).
+   */
   sides?: readonly string[];
 }
 
@@ -70,6 +73,9 @@ export const KOL_MAINS: readonly KolMain[] = [
     name: "Cupsey",
     names: ["Cupsey", "Cupseyy"],
     twitter: ["Cupseyy", "Cupsey"],
+    // User ask 2026-12-08: Cupsey's current primary wallet. 2fg5…rx6f stays the main, since its
+    // 17 side labels are keyed to it; this one's buys fold into Cupsey's row as a Known Side.
+    sides: ["6DQAGJT7VZPVBsuG4kn3AvpyHCEi7B2RFFvMZdbqQqqP"],
   },
 ];
 
