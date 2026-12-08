@@ -1,0 +1,305 @@
+import { useEffect, useState } from "react";
+import { usePolling } from "../hooks";
+import { Kpi, Load, Panel, Table, Tag, n, when } from "./adminShared";
+import {
+  ENTRY_EXIT_TABS,
+  buysByCheckpoint,
+  describePlan,
+  entryExamRows,
+  entryExitTabFromHash,
+  exitMixText,
+  hitText,
+  labPlanLines,
+  labRunInfo,
+  learnedTraderInfo,
+  readPlan,
+  returnText,
+  type EntryExitTab,
+  type EntrySide,
+  type EntryTimerReport,
+  type ExitLabResponse,
+} from "./adminEntryExitView";
+
+/**
+ * The Admin "Entry + Exit" section (user ask 2026-12-08, project thread "Build a full stack of
+ * entry and exit models"): the models that decide when to buy a called coin and when to sell it,
+ * apart from the seats that decide which coins to call. One tab per stage, each reading what its
+ * job already reports: Entry is the entry timer's shadow record (adminEntryTimer.ts), Exit the exit
+ * lab's latest run (fdsaExitLabJob.ts). Read-only: nothing here changes what the bot or FDSA runs.
+ */
+export function EntryExitAdmin() {
+  const [tab, setTab] = useState<EntryExitTab>(() => entryExitTabFromHash(window.location.hash));
+  useEffect(() => {
+    const sync = () => setTab(entryExitTabFromHash(window.location.hash));
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const open = (id: EntryExitTab) => {
+    setTab(id);
+    history.replaceState(null, "", `#admin/entryexit/${id}`);
+  };
+  return (
+    <div className="stack">
+      <div className="segmented" role="tablist" aria-label="Stage">
+        {ENTRY_EXIT_TABS.map((t) => (
+          <button
+            key={t.id}
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? "on" : ""}
+            onClick={() => open(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {tab === "entry" && <EntryTab />}
+      {tab === "exit" && <ExitTab />}
+    </div>
+  );
+}
+
+function WindowPicker({ days, setDays }: { days: number; setDays: (d: number) => void }) {
+  return (
+    <div className="segmented small" role="radiogroup" aria-label="Window">
+      {[1, 7, 14, 30].map((d) => (
+        <button
+          key={d}
+          role="radio"
+          aria-checked={days === d}
+          className={days === d ? "on" : ""}
+          onClick={() => setDays(d)}
+        >
+          {d}d
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function sideRow(label: string, s: EntrySide) {
+  return [
+    label,
+    <span className="num">{n(s.n)}</span>,
+    <span className="num">{hitText(s)}</span>,
+    <span className="num">{returnText(s.meanReturnPct, s.returnHalfWidthPct)}</span>,
+  ];
+}
+
+const pct1 = (v: number | null | undefined) =>
+  v === null || v === undefined ? "–" : `${(v * 100).toFixed(1)}%`;
+
+function EntryTab() {
+  const [days, setDays] = useState(7);
+  const q = usePolling<EntryTimerReport>(`/admin/models/entry-timer?days=${days}`, 60_000, String(days));
+  return (
+    <Load q={q}>
+      {(r) => {
+        const examRows = entryExamRows(r.model?.exam);
+        const live = buysByCheckpoint(r.buysBySec);
+        const exam = buysByCheckpoint(r.model?.exam?.buysBySec ?? {});
+        const buys = r.byStatus.buy ?? 0;
+        const decided = buys + (r.byStatus.skip ?? 0);
+        return (
+          <div className="stack">
+            <div className="kpis">
+              <Kpi label="Calls watched" value={n(r.calls)} sub={`last ${r.days} days`} />
+              <Kpi
+                label="Bought"
+                value={decided > 0 ? pct1(buys / decided) : "–"}
+                sub={`${n(buys)} of ${n(decided)} decided`}
+              />
+              <Kpi label="Graded" value={n(r.graded)} sub="30 min after the call" />
+              <Kpi
+                label="Model"
+                value={r.model ? when(r.model.trainedAt) : "none yet"}
+                sub={
+                  r.model ? `${n(r.model.coins)} coins, cutoff ${r.model.threshold.toFixed(3)}` : undefined
+                }
+              />
+            </div>
+
+            <Panel
+              title="Shadow record"
+              note="Live calls, graded on the fill target from each entry: 2x within 30 minutes before -30%, 1% paid on the fill. Shadow only: no bot trades on it. The hit rate's range is 95%, the return's ± is its 95% interval."
+              actions={<WindowPicker days={days} setDays={setDays} />}
+            >
+              <Table
+                head={["Group", "Trades", "Hit rate", "Net return a trade"]}
+                rows={[
+                  sideRow("Every call, bought at 16 s (baseline)", r.allAt16s),
+                  sideRow("The timer's buys, at its checkpoint", r.timerBuys),
+                  sideRow("The same calls, had they been bought at 16 s", r.timerBuysAt16s),
+                  sideRow("The calls it skipped, at 16 s", r.timerSkipsAt16s),
+                ]}
+                empty="No graded calls in this window yet."
+              />
+            </Panel>
+
+            <Panel
+              title="When it buys"
+              note="The checkpoint each buy landed on, live and in the newest model's exam. Most buys landing at 16 s means waiting adds trades, not quality (entry study, 2026-12-08)."
+            >
+              <Table
+                head={["Seconds after the call", "Live buys", "Exam buys"]}
+                rows={live.map((c, i) => [
+                  <span className="num">{c.sec} s</span>,
+                  <span className="num">
+                    {n(c.buys)} <span className="faint">({pct1(c.share)})</span>
+                  </span>,
+                  <span className="num">
+                    {n(exam[i]?.buys ?? 0)} <span className="faint">({pct1(exam[i]?.share ?? 0)})</span>
+                  </span>,
+                ])}
+              />
+            </Panel>
+
+            <Panel
+              title="Newest model's exam"
+              note="The newest quarter of the training coins, held out of the fit. Refit every 12 hours on the trainer from the last 21 days of called coins' price paths."
+            >
+              {r.model ? (
+                <Table
+                  head={["Group", "Trades", "Hit rate", "Net return a trade"]}
+                  rows={examRows.map((e) => [
+                    e.label,
+                    <span className="num">{n(e.trades)}</span>,
+                    <span className="num">{pct1(e.hitRate)}</span>,
+                    <span className="num">{returnText(e.returnPct)}</span>,
+                  ])}
+                  empty="This model's exam has no coins."
+                />
+              ) : (
+                <p className="muted small">
+                  No model fitted yet: it needs 300 called coins with a recorded path.
+                </p>
+              )}
+            </Panel>
+
+            <Panel title="Calls by state" note="A call is watched once, from its first alert.">
+              <Table
+                head={["State", "Calls"]}
+                rows={Object.entries(r.byStatus)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([s, c]) => [STATUS_LABEL[s] ?? s, <span className="num">{n(c)}</span>])}
+              />
+            </Panel>
+          </div>
+        );
+      }}
+    </Load>
+  );
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  watching: "Watching",
+  buy: "Bought",
+  skip: "Skipped",
+  no_tape: "No tape by 16 s",
+  lost: "Lost on a restart",
+};
+
+function ExitTab() {
+  const q = usePolling<ExitLabResponse>("/admin/fdsa/lab", 5 * 60_000);
+  return (
+    <Load q={q}>
+      {(d) => {
+        const run = labRunInfo(d.report);
+        const lines = labPlanLines(d.report);
+        const learned = learnedTraderInfo(d.report);
+        const tuned = describePlan(readPlan(d.report?.tunedPlan));
+        return (
+          <div className="stack">
+            <div className="kpis">
+              <Kpi
+                label="Last run"
+                value={d.ranAt ? when(d.ranAt) : "never"}
+                sub="every 12 hours on the trainer"
+                tone={d.lastError ? "warn" : undefined}
+              />
+              <Kpi
+                label="Coins replayed"
+                value={n((run?.trainTrades ?? 0) + (run?.testTrades ?? 0))}
+                sub={run ? `${n(run.trainTrades)} pick, ${n(run.testTrades)} grade` : undefined}
+              />
+              <Kpi label="Plans tried" value={n(run?.plansTried)} />
+              <Kpi
+                label="Graded from"
+                value={run?.testFrom ? when(run.testFrom) : "–"}
+                sub="the held-out later coins"
+              />
+            </div>
+            {d.lastError && <p className="error small">Last run failed: {d.lastError}</p>}
+            {run?.skipped && <p className="muted small">Last run skipped: {run.skipped}.</p>}
+
+            <Panel
+              title="Exits side by side"
+              note="Each plan replayed over the same called coins' recorded price paths, as the desk would run it: filled 16 s after the alert, 1% paid each way, priced every 10 s. The figures are on the later coins no plan was picked on. Paths reach about 30 minutes, so a runner held past that is marked where its path ends."
+            >
+              <Table
+                head={[
+                  "Plan",
+                  "Trades",
+                  "Net return a trade",
+                  "Median",
+                  "Profitable",
+                  "Kept of a 2x+ peak",
+                  "Median hold",
+                  "How they closed",
+                ]}
+                rows={lines.map((l) => [
+                  <span title={l.note}>
+                    {l.label}
+                    {l.key === "tuned" && <Tag tone="muted">picked</Tag>}
+                  </span>,
+                  <span className="num">{n(l.test?.trades)}</span>,
+                  <span className="num">{returnText(l.test?.meanReturnPct)}</span>,
+                  <span className="num">{returnText(l.test?.medianReturnPct)}</span>,
+                  <span className="num">{pct1(l.test?.profitable)}</span>,
+                  <span className="num">{pct1(l.test?.captureOfPeak)}</span>,
+                  <span className="num">
+                    {l.test?.medianHoldSec !== null && l.test?.medianHoldSec !== undefined
+                      ? `${Math.round(l.test.medianHoldSec / 60)} min`
+                      : "–"}
+                  </span>,
+                  <span className="small">{l.test ? exitMixText(l.test.exits) : "–"}</span>,
+                ])}
+                empty="The exit lab has not run yet."
+              />
+            </Panel>
+
+            <Panel
+              title="Tuned rule"
+              note="The rule plan with the best mean return on the earlier coins. It is the floor the learned trader rides on."
+            >
+              {tuned ? <p className="num">{tuned}</p> : <p className="muted small">No plan picked yet.</p>}
+            </Panel>
+
+            <Panel
+              title="Learned trader"
+              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It only ever sells earlier than the tuned rule. Shadow, and refit from scratch each run."
+            >
+              {learned ? (
+                <Table
+                  head={["Sell cut", "Trees", "Training ticks", "Ticks it sold on"]}
+                  rows={[
+                    [
+                      <span className="num">
+                        {learned.cut === null ? "never (the rule alone was best)" : learned.cut.toFixed(3)}
+                      </span>,
+                      <span className="num">{n(learned.trees)}</span>,
+                      <span className="num">{n(learned.rows)}</span>,
+                      <span className="num">{pct1(learned.sellShare)}</span>,
+                    ],
+                  ]}
+                />
+              ) : (
+                <p className="muted small">The last run had too little to train it on.</p>
+              )}
+            </Panel>
+          </div>
+        );
+      }}
+    </Load>
+  );
+}
