@@ -23,6 +23,8 @@ import {
   planFeedFolds,
   serializeCuratedAlert,
   cardSnapshot,
+  withoutHolderLists,
+  withCarriedHolderLists,
   resolveOutcome,
   CURATED_MATCH_LINK_WINDOW_MS,
   callPeakPct,
@@ -243,6 +245,11 @@ export function tokenTextWhere(text: string): Prisma.TokenWhereInput {
     ],
   };
 }
+
+/** GET /matches/holders: the scans (TokenSnapshot ids, cuid) whose lists a card left out; a card names two at most. */
+export const holdersQuerySchema = z.object({
+  ids: z.string().regex(/^[a-z0-9]{1,40}(,[a-z0-9]{1,40}){0,3}$/, "ids: up to 4 scan ids, comma-separated"),
+});
 
 export const listQuerySchema = z.object({
   // Capped: the merge below reads page * PAGE_SIZE rows of each source, so an unbounded page was
@@ -1073,6 +1080,27 @@ export async function registerMatchRoutes(
   }
 
   /** The live feed: this user's matches, newest first, 12 per page. */
+  /**
+   * The holder lists the feed's cards leave out (withoutHolderLists), for the token view to fill in
+   * when it opens: each named scan's list, or the coin's newest before it within the carry window
+   * where the scan kept none, as the feed would have sent it. Null for a scan with neither.
+   */
+  app.get("/holders", async (request, reply) => {
+    const parsed = holdersQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    const ids = [...new Set(parsed.data.ids.split(","))];
+    const rows = await prisma.tokenSnapshot.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, linkedHolders: true, linkedClusters: true, sameTimeClusters: true },
+    });
+    const filled = await withCarriedHolderLists(rows);
+    // A scan's list, or the one carried onto it from before it, doesn't change once written.
+    reply.header("Cache-Control", "private, max-age=600");
+    return { holders: Object.fromEntries(filled.map((s) => [s.id, s.linkedHolders ?? null])) };
+  });
+
   app.get("/", async (request, reply) => {
     const parsed = listQuerySchema.safeParse(request.query);
     if (!parsed.success) {
@@ -1522,7 +1550,10 @@ export async function registerMatchRoutes(
     return {
       // Still `matches`, and every entry still Match-shaped, so a bundle deployed before this
       // change renders curated cards as ordinary ones instead of breaking on an unknown key.
-      matches: await attachAiReviewsForAdmin(cards, request.access?.reason === "admin"),
+      matches: await attachAiReviewsForAdmin(
+        cards.map(withoutHolderLists),
+        request.access?.reason === "admin",
+      ),
       page,
       pageSize: PAGE_SIZE,
       totalCount,

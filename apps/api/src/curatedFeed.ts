@@ -1236,6 +1236,31 @@ export function cardSnapshot<S extends { flaggedTrades?: unknown }>(snapshot: S)
 }
 
 /**
+ * A signed-in feed card without its scans' holder lists (owner pick 2026-12-08): the lists were
+ * about two thirds of every feed page (~38 of ~57 KB gzipped) and went out again on each poll, while
+ * only the token view reads them. It fetches them on opening (GET /matches/holders). A reading that
+ * didn't keep its linked count keeps its list, since the card's Linked tile counts the list then
+ * (linkedCount.ts). The guest feed keeps its lists: a guest's token view can't read the coin's scans.
+ */
+export function withoutHolderLists<
+  C extends {
+    snapshot: { linkedHolders?: unknown; linkedWalletCount?: number | null };
+    latestSnapshot: { linkedHolders?: unknown; linkedWalletCount?: number | null } | null;
+  },
+>(card: C): C {
+  const omit = <S extends { linkedHolders?: unknown; linkedWalletCount?: number | null }>(s: S): S => {
+    if (s.linkedHolders == null || s.linkedWalletCount == null) return s;
+    const { linkedHolders: _list, ...rest } = s;
+    return { ...rest, linkedHoldersOmitted: true } as unknown as S;
+  };
+  return {
+    ...card,
+    snapshot: omit(card.snapshot),
+    latestSnapshot: card.latestSnapshot && omit(card.latestSnapshot),
+  };
+}
+
+/**
  * Age at the alert, from the newest scan, so the feed's Age tile still has a clock after the
  * alert snapshot is dropped. The tile ages `ageMinutes` forward from the snapshot's own time,
  * which for the stand-in is the alert.

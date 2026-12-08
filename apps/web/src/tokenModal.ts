@@ -1,4 +1,5 @@
 import type { Card } from "./api";
+import { loadHolderLists, missingHolderLists, withHolderLists } from "./feedHolders";
 
 /**
  * The open token modal, held above the feed rather than inside the card that opened it. A card
@@ -10,6 +11,8 @@ import type { Card } from "./api";
 export type OpenTokenModal = { card: Card; now: number };
 
 let current: OpenTokenModal | null = null;
+/** The card as it was handed in, before its left-out holder lists were put back (feedHolders.ts). */
+let given: Card | null = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -27,20 +30,37 @@ export function openTokenModalState(): OpenTokenModal | null {
 
 /** Opens the modal on this card, replacing any other. */
 export function openTokenModal(card: Card, now: number): void {
-  current = { card, now };
+  given = card;
+  current = { card: withHolderLists(card), now };
   emit();
+  fillHolderLists(card);
 }
 
 /** A newer copy of the card whose modal is open; a no-op for any other card. */
 export function refreshTokenModal(card: Card, now: number): void {
   if (!current || current.card.id !== card.id) return;
-  if (current.card === card && current.now === now) return;
-  current = { ...current, card, now };
+  if (given === card && current.now === now) return;
+  given = card;
+  current = { ...current, card: withHolderLists(card), now };
   emit();
+  fillHolderLists(card);
 }
 
 export function closeTokenModal(): void {
   if (!current) return;
   current = null;
+  given = null;
   emit();
+}
+
+/** Reads the open card's left-out holder lists, then shows the card again with them. */
+function fillHolderLists(card: Card): void {
+  if (missingHolderLists(card).length === 0) return;
+  void loadHolderLists(card).then(() => {
+    if (!current || given !== card) return;
+    const card2 = withHolderLists(card);
+    if (card2 === current.card) return;
+    current = { ...current, card: card2 };
+    emit();
+  });
 }
