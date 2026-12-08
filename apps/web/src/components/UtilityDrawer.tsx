@@ -14,7 +14,7 @@ import {
   type UtilitiesOverview,
 } from "../tabs/UtilitiesTab";
 import { useTrackedWallets } from "../trackedWallets";
-import { ArrowRightIcon, ChevronDownIcon, CloseIcon, FlameIcon, ToolsIcon } from "./Icons";
+import { ArrowRightIcon, CloseIcon, FlameIcon, ToolsIcon } from "./Icons";
 
 /** Wide enough for the panel's three columns; phones and narrow windows don't get it (user ask). */
 const DESKTOP_QUERY = "(min-width: 900px)";
@@ -32,7 +32,8 @@ function useMatches(query: string): boolean {
 }
 
 /**
- * The utility panel (user ask 2026-10-16): a "UTILS" handle on the right edge of every tab that
+ * The utility panel (user ask 2026-10-16): a wrench handle at the bottom right of every tab (just the
+ * icon since 2026-12-08) that
  * pulls out the Utilities tab's coin and wallet scanners, each with the lookups still free to
  * re-open, and the Burn Credits balance with its refill. The scanners, the result views and the
  * burn are the Utilities tab's own. Desktop only: below DESKTOP_QUERY nothing is drawn.
@@ -55,7 +56,7 @@ function Drawer({ walletAddress, onMore }: { walletAddress: string; onMore: () =
     setOpen((o) => !o);
   };
 
-  // The Trades handle steps aside while this panel is out, so it never sits over it (styles.css).
+  // The Quick Trade handle steps aside while this panel is out, so it never sits over it (styles.css).
   useEffect(() => {
     if (!open) return;
     document.body.classList.add("util-open");
@@ -99,12 +100,11 @@ function Drawer({ walletAddress, onMore }: { walletAddress: string; onMore: () =
         className="util-drawer-handle"
         aria-expanded={open}
         aria-controls="util-drawer-panel"
-        title={open ? "Close the utilities" : "Coin and wallet scanners, Burn Credits"}
+        aria-label={open ? "Close the utilities" : "Utilities"}
+        title={open ? "Close the utilities" : "Utilities: coin and wallet scanners, Burn Credits"}
         onClick={toggle}
       >
-        <ToolsIcon size={19} />
-        <span className="util-drawer-handle-text">Utility</span>
-        <ChevronDownIcon size={16} className="util-drawer-chev" />
+        <ToolsIcon size={20} />
       </button>
       <div id="util-drawer-panel" className="util-drawer-panel" ref={panelRef} inert={!open}>
         {opened && (

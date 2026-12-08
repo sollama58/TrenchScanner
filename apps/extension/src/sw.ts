@@ -839,7 +839,11 @@ async function handleContent(
       if (typeof request.mint !== "string" || !isMintAddress(request.mint)) return null;
       const { key, pro, wallet, refused } = await stored();
       if (!key || refused || pro !== true) return { ok: false };
-      await openTradeWindow(request.mint, typeof wallet === "string" ? wallet : null, windowId);
+      const fill = {
+        ...(typeof request.buy === "number" && Number.isFinite(request.buy) ? { buy: request.buy } : {}),
+        ...(typeof request.sell === "number" && Number.isFinite(request.sell) ? { sell: request.sell } : {}),
+      };
+      await openTradeWindow(request.mint, typeof wallet === "string" ? wallet : null, windowId, fill);
       return { ok: true };
     }
     case "openCoin": {
@@ -883,8 +887,13 @@ const TRADE_H = 760;
  * pointed at the new coin and brought forward. No permission is needed: windows.create, windows.get
  * and tabs.update on the extension's own pop-up work without `tabs`.
  */
-async function openTradeWindow(mint: string, account: string | null, besideWindow?: number): Promise<void> {
-  const url = tradeWindowUrl(mint, account);
+async function openTradeWindow(
+  mint: string,
+  account: string | null,
+  besideWindow?: number,
+  fill: { buy?: number; sell?: number } = {},
+): Promise<void> {
+  const url = tradeWindowUrl(mint, account, fill);
   const { tradeWindow } = (await chrome.storage.session.get("tradeWindow").catch(() => ({}))) as {
     tradeWindow?: { windowId: number; tabId: number };
   };
@@ -1005,6 +1014,16 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     if (request.type === "site") {
       tooltipPrefs()
         .then((prefs) => (prefs.mapTab.enabled ? site(request) : NO_SITE(403, "map_tab_off")))
+        .then(sendResponse, () => sendResponse(null));
+      return true;
+    }
+    // The ⚡ Trade button: whether the account has Pro Mode, and the trade window it opens.
+    const content = message as ContentRequest;
+    if (content.type === "pro" || content.type === "tradeWindow") {
+      tooltipPrefs()
+        .then((prefs) =>
+          prefs.mapTab.enabled ? handleContent(content, sender.tab?.id, sender.tab?.windowId) : null,
+        )
         .then(sendResponse, () => sendResponse(null));
       return true;
     }

@@ -403,3 +403,29 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the extension is connected to another account. The extension holds no wallet and signs
   nothing; trading in the trading site's own page would hand the trade to its scripts. No new
   permission: `windows.create` and `tabs.update` on its own pop-up need none.
+
+0.12.0 (user asks 2026-12-08):
+
+- **The ⚡ Trade button sits in the coin window's view bar**, beside Bubble map and Coin, for a
+  Pro account, and opens the trade window on the coin, where the TrenchScanner wallet signs as
+  before. A Trade view inside the window was tried and dropped the same day (user ask 2026-12-08):
+  no wallet injects into an extension page and the site can't be framed, so it could only set a
+  trade up. The trade window still takes an amount filled in (`&buy=<sol>` or `&sell=<pct>`).
+- **The coin window follows the page's coin** (user report 2026-12-08: it sometimes showed another
+  coin than the Terminal page). Axiom's and Terminal's coin pages are named by the coin's pool, so
+  the coin the page names whose Pump.fun curve or PumpSwap pool that is wins (`coinPools.ts`,
+  derived from the mint as core's `venueAccounts.ts` does); otherwise the address the page's links
+  name most, leaving out links inside other coins' links and rows. The holder tags use the same.
+- **The Coin tab is the coin's full card** (`src/map/coinCard.ts`): the coin with its market cap
+  and move since the first alert, safety, each model's call with its odds and peak, filter
+  matches, the AI verdict and its reasons, holder health against the reader's thresholds, the
+  bubble map's totals with Block 0 and Block 1, the creator's history and the top 25 tagged
+  holders (the old Holders view).
+- **Resizing reads plainly**: each edge and corner of the window lights up under the pointer, and
+  the window glows while it is moved or resized.
+- **Minimized, the window is a softly pulsing square in the bottom-right corner** (– or a
+  double-click on the title bar); a click on it, or on the Bubble map tab, opens it where it was.
+  Whether it is minimized is kept with its place and size (`coinWindow`), and the site's other
+  open tabs follow a change live (`storage.onChanged`).
+- **Holder tags sit above the name**, inside the row, so they no longer push the name aside
+  (`holderMarks.ts`).

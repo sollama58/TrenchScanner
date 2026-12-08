@@ -24,9 +24,19 @@ export function siteUrl(site: Site, mint: string): string {
  * TradeWindow.tsx), with the extension's account as its panel shows it, so the window can say when
  * the site is signed in to another wallet.
  */
-export function tradeWindowUrl(mint: string, account: string | null): string {
+export function tradeWindowUrl(
+  mint: string,
+  account: string | null,
+  fill: { buy?: number; sell?: number } = {},
+): string {
   const as = account ? `&as=${encodeURIComponent(account)}` : "";
-  return `https://trenchscanner.app/?tradeWindow=${encodeURIComponent(mint)}${as}`;
+  // The site fills only a buy of up to 100 SOL or a whole percent from 1 to 100 (its tradeLink.ts).
+  const buy = fill.buy !== undefined && fill.buy > 0 && fill.buy <= 100 ? `&buy=${fill.buy}` : "";
+  const sell =
+    !buy && fill.sell !== undefined && Number.isInteger(fill.sell) && fill.sell >= 1 && fill.sell <= 100
+      ? `&sell=${fill.sell}`
+      : "";
+  return `https://trenchscanner.app/?tradeWindow=${encodeURIComponent(mint)}${as}${buy}${sell}`;
 }
 
 /** The coin's token view on TrenchScanner, bubble map and all (the site's ?token= link). */

@@ -10,10 +10,9 @@ import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
  * on each coin's page (Settings → Open it on every coin); closing it keeps it closed for that coin,
  * and a "Bubble map" tab at the end of the site's own tab strip (Trades, Holders, Top Traders…), or
  * a small button in the corner without one, opens it again. Where it sits, its size and whether it
- * is folded to its title bar are kept per site in this browser.
- *
- * For a Pro Mode account its title bar has a Trade button (user ask 2026-12-08), which pops up
- * TrenchScanner's own trade window for the coin (sw.ts openTradeWindow), where the wallet signs.
+ * is minimized are kept per site in this browser and followed live by the site's other tabs.
+ * Minimized (user ask 2026-12-08), it is a softly pulsing square in the bottom-right corner, so
+ * it is plain where to click to open it again.
  *
  * Its content is a frame of the extension's own page, so none of its code or reads runs in the
  * site's page: it reads the coin through the key, and only while the window is on. The tab and the
@@ -26,7 +25,7 @@ const SYNC_MS = 600;
 const MIN_W = 320;
 const MIN_H = 220;
 const KEEP_VISIBLE = 96;
-/** The title bar's height: a folded window is this tall. */
+/** The title bar's height: this much of the window stays reachable however it is moved. */
 const BAR_H = 34;
 
 /** Where the window sits and how big it is, in CSS pixels of the viewport. */
@@ -78,11 +77,20 @@ export function dragged(start: WindowGeometry, grip: Grip | null, dx: number, dy
 
 const STORE_KEY = "coinWindow";
 
+/** The minimized window's square, in pixels. */
+const DOCK = 52;
+
+/** A stored geometry worth using: every number finite. */
+export function savedGeometry(g: Partial<WindowGeometry> | undefined): g is WindowGeometry {
+  return !!g && [g.x, g.y, g.w, g.h].every((n) => typeof n === "number" && Number.isFinite(n));
+}
+
 const TAB_CSS = `
 :host { all: initial; display: inline-flex; align-items: center; flex: none; }
 :host(.floating) { position: fixed; right: 16px; bottom: 16px; z-index: 2147482000; }
 button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; height: 28px;
   font: 500 13.5px system-ui, -apple-system, "Segoe UI", sans-serif; color: #9aa0b2; border-radius: 6px; white-space: nowrap; }
+:host(.floating.docked) { right: 84px; }
 :host(.floating) button { background: #111218; border: 1px solid #2a2d38; height: 32px; padding: 0 12px; box-shadow: 0 8px 24px -8px rgba(0,0,0,.7); }
 button:hover, button.on { color: #eef0f6; }
 button:focus-visible { outline: 2px solid var(--c-filter); outline-offset: 1px; }
@@ -105,16 +113,23 @@ a { color: var(--c-filter); text-decoration: none; font-size: 12px; padding: 2px
 a:hover { background: #1b1d25; }
 .btn { all: unset; cursor: pointer; color: #8a90a3; font-size: 15px; line-height: 1; padding: 3px 7px; border-radius: 5px; }
 .btn:hover { color: #eef0f6; background: #1b1d25; }
-.trade { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; padding: 3px 10px;
-  border-radius: 999px; font: 600 11.5px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .02em; color: #1a1205;
-  background: linear-gradient(135deg, #ffd166, #ff9b3d); box-shadow: 0 0 0 1px rgba(255,209,102,.35), 0 4px 14px -4px rgba(255,155,61,.6); }
-.trade:hover { filter: brightness(1.08); }
-.trade:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
-.trade[hidden] { display: none; }
 .btn:focus-visible, a:focus-visible { outline: 2px solid var(--c-filter); outline-offset: 1px; }
 iframe { border: 0; width: 100%; flex: 1; min-height: 0; display: block; background: transparent; }
-.folded iframe, :host(.folded) .grip { display: none; }
-.folded .top { border-bottom: 0; }
+.dock { display: none; }
+/* Minimized, the window is a glowing square in the bottom-right corner: one click opens it again. */
+:host(.folded) .shell, :host(.folded) .grip { display: none; }
+:host(.folded) .dock { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 100%; height: 100%; cursor: pointer;
+  border-radius: 14px; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c-filter) 22%, #0b0c10), #0b0c10 72%);
+  border: 1px solid color-mix(in srgb, var(--c-filter) 65%, transparent); animation: dock-pulse 2.4s ease-in-out infinite;
+  transition: transform .15s; }
+.dock:hover { transform: scale(1.06); animation-duration: 1.2s; }
+.dock:focus-visible { outline: 2px solid var(--c-filter); outline-offset: 3px; }
+.dock svg { width: 26px; height: 26px; filter: drop-shadow(0 0 4px var(--c-filter)); }
+@keyframes dock-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c-filter) 40%, transparent), 0 0 10px -2px color-mix(in srgb, var(--c-filter) 45%, transparent), 0 10px 24px -8px rgba(0,0,0,.8); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--c-filter) 0%, transparent), 0 0 22px 2px color-mix(in srgb, var(--c-filter) 60%, transparent), 0 10px 24px -8px rgba(0,0,0,.8); }
+}
+@media (prefers-reduced-motion: reduce) { :host(.folded) .dock { animation: none; box-shadow: 0 0 16px color-mix(in srgb, var(--c-filter) 50%, transparent); } }
 /* While moving or resizing, the frame mustn't take the pointer, or the drag stops at its edge. */
 .busy iframe { pointer-events: none; }
 /* The grips sit beside the shell, not in it, so its rounded corners don't clip where they're grabbed. */
@@ -125,8 +140,16 @@ iframe { border: 0; width: 100%; flex: 1; min-height: 0; display: block; backgro
 .grip.ne, .grip.nw, .grip.se, .grip.sw { width: 18px; height: 18px; }
 .grip.ne { top: -4px; right: -4px; cursor: nesw-resize; } .grip.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 .grip.nw { top: -4px; left: -4px; cursor: nwse-resize; } .grip.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
-.grip.se::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 7px; height: 7px;
-  border-right: 2px solid #3a3e4c; border-bottom: 2px solid #3a3e4c; border-bottom-right-radius: 3px; }
+.grip.se::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px;
+  border-right: 2px solid #4a4f60; border-bottom: 2px solid #4a4f60; border-bottom-right-radius: 3px; transition: border-color .15s; }
+.grip.se:hover::after { border-color: var(--c-filter); }
+/* A grip shows the edge it moves when the pointer is on it. */
+.grip.n::before, .grip.s::before, .grip.e::before, .grip.w::before { content: ""; position: absolute; border-radius: 2px;
+  background: var(--c-filter); opacity: 0; transition: opacity .15s; }
+.grip.n::before, .grip.s::before { left: 0; right: 0; height: 2px; top: 3px; }
+.grip.e::before, .grip.w::before { top: 0; bottom: 0; width: 2px; left: 3px; }
+.grip:hover::before, :host(.resizing) .grip::before { opacity: .7; }
+:host(.resizing) .shell, :host(.moving) .shell { box-shadow: 0 0 0 1px color-mix(in srgb, var(--c-filter) 55%, transparent), 0 24px 60px -16px rgba(0,0,0,.85); }
 `;
 
 export class MapTab {
@@ -139,7 +162,8 @@ export class MapTab {
   private readonly frameEl = document.createElement("iframe");
   private readonly siteLink = document.createElement("a");
   private readonly foldButton = document.createElement("button");
-  private readonly tradeButton = document.createElement("button");
+  /** The minimized window: a square in the corner that opens it again. */
+  private readonly dock = document.createElement("button");
   private observer: MutationObserver | null = null;
   private frame = 0;
   private timer: number | undefined;
@@ -159,12 +183,6 @@ export class MapTab {
   constructor(
     private readonly site: Site,
     private prefs: TooltipPrefs,
-    private readonly deps: {
-      /** Whether the connected account has Pro Mode. */
-      pro(): Promise<boolean>;
-      /** Pops up the trade window for the coin. */
-      trade(mint: string): void;
-    } = { pro: async () => false, trade: () => undefined },
   ) {
     this.geometry = defaultGeometry(window.innerWidth, window.innerHeight);
     const tabRoot = this.tabHost.attachShadow({ mode: "closed" });
@@ -182,7 +200,7 @@ export class MapTab {
     this.shell.className = "shell";
     const top = document.createElement("div");
     top.className = "top";
-    top.title = "Drag to move. Double-click to fold.";
+    top.title = "Drag to move. Double-click to minimize.";
     const title = document.createElement("span");
     title.className = "title";
     title.append(document.createElement("i"), "TrenchScanner");
@@ -206,23 +224,24 @@ export class MapTab {
       if (this.mint) this.dismissed.add(this.mint);
       this.setOpen(false);
     });
-    this.tradeButton.className = "trade";
-    this.tradeButton.type = "button";
-    this.tradeButton.textContent = "⚡ Trade";
-    this.tradeButton.title = "Buy or sell this coin with your Pro wallet, in TrenchScanner's trade window";
-    this.tradeButton.hidden = true;
-    this.tradeButton.addEventListener("click", () => {
-      if (this.mint) this.deps.trade(this.mint);
-    });
-    acts.append(this.tradeButton, this.siteLink, this.foldButton, close);
+    acts.append(this.siteLink, this.foldButton, close);
     top.append(title, acts);
     // The buttons and link in the bar are clicked, not dragged.
-    for (const control of [this.tradeButton, this.siteLink, this.foldButton, close])
+    for (const control of [this.siteLink, this.foldButton, close])
       control.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.dragFrom(top, null);
     top.addEventListener("dblclick", () => this.setFolded(!this.geometry.folded));
     this.shell.append(top, this.frameEl);
-    mapRoot.append(mapStyle, this.mapVars, this.shell);
+    this.dock.className = "dock";
+    this.dock.type = "button";
+    this.dock.title = "Open the TrenchScanner coin window";
+    this.dock.setAttribute("aria-label", "Open the TrenchScanner coin window");
+    // Three bubbles: the bubble map the window holds. Static markup, no page text in it.
+    this.dock.innerHTML =
+      '<svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="9" cy="15" r="6.5" fill="none" stroke="var(--c-filter)" stroke-width="2"/>' +
+      '<circle cx="18.5" cy="8.5" r="4.5" fill="var(--c-filter)" opacity=".85"/><circle cx="19.5" cy="19.5" r="3" fill="none" stroke="var(--c-filter)" stroke-width="1.8"/></svg>';
+    this.dock.addEventListener("click", () => this.setFolded(false));
+    mapRoot.append(mapStyle, this.mapVars, this.shell, this.dock);
     for (const grip of GRIPS) {
       const handle = document.createElement("div");
       handle.className = `grip ${grip}`;
@@ -239,6 +258,12 @@ export class MapTab {
     // coin's own page with the window on, so a board's re-renders cost nothing here.
     this.urlTimer = window.setInterval(() => this.watch(), 1_000);
     void this.readGeometry();
+    // Another tab of this site minimizes, opens, moves or resizes the window: this one follows.
+    try {
+      chrome.storage.onChanged.addListener(this.onStored);
+    } catch {
+      // No storage events (an extension reloaded under the page): this tab keeps its own.
+    }
     this.watch();
   }
 
@@ -263,6 +288,11 @@ export class MapTab {
     cancelAnimationFrame(this.frame);
     this.setOpen(false);
     this.tabHost.remove();
+    try {
+      chrome.storage.onChanged.removeListener(this.onStored);
+    } catch {
+      // Nothing was listening.
+    }
   }
 
   applyPrefs(prefs: TooltipPrefs): void {
@@ -339,6 +369,11 @@ export class MapTab {
   }
 
   private toggle(): void {
+    // The tab of a minimized window opens it again rather than closing it.
+    if (this.open && this.geometry.folded) {
+      this.setFolded(false);
+      return;
+    }
     if (this.open && this.mint) this.dismissed.add(this.mint);
     else if (this.mint) this.dismissed.delete(this.mint);
     this.setOpen(!this.open);
@@ -348,6 +383,7 @@ export class MapTab {
     if (open === this.open && (open ? this.mapHost.isConnected : !this.mapHost.isConnected)) return;
     this.open = open;
     this.tabButton.classList.toggle("on", open);
+    this.tabHost.classList.toggle("docked", open && this.geometry.folded);
     if (!open) {
       this.mapHost.remove();
       // The closed window stops reading: its frame is emptied.
@@ -360,12 +396,6 @@ export class MapTab {
     window.addEventListener("resize", this.onResize);
     this.place();
     this.load();
-    void this.checkPro();
-  }
-
-  /** Shows the Trade button for a Pro Mode account, asked each time the window opens. */
-  private async checkPro(): Promise<void> {
-    this.tradeButton.hidden = !(await this.deps.pro().catch(() => false));
   }
 
   private readonly onResize = () => this.place();
@@ -379,23 +409,24 @@ export class MapTab {
 
   private paintFold(): void {
     const folded = this.geometry.folded;
-    this.shell.classList.toggle("folded", folded);
     this.mapHost.classList.toggle("folded", folded);
-    this.foldButton.textContent = folded ? "▢" : "–";
-    this.foldButton.title = folded ? "Unfold" : "Fold to the title bar";
-    this.foldButton.setAttribute("aria-label", folded ? "Unfold the coin window" : "Fold the coin window");
+    this.tabHost.classList.toggle("docked", folded && this.open);
+    this.foldButton.textContent = "–";
+    this.foldButton.title = "Minimize to the corner";
+    this.foldButton.setAttribute("aria-label", "Minimize the coin window");
   }
 
   /** Draws the window at its geometry, kept on screen. */
   private place(): void {
     this.geometry = clampGeometry(this.geometry, window.innerWidth, window.innerHeight);
     const g = this.geometry;
-    Object.assign(this.mapHost.style, {
-      left: `${g.x}px`,
-      top: `${g.y}px`,
-      width: `${g.w}px`,
-      height: `${g.folded ? BAR_H : g.h}px`,
-    });
+    // Minimized, it sits in the corner whatever its saved place, which it opens back to.
+    Object.assign(
+      this.mapHost.style,
+      g.folded
+        ? { left: "", top: "", right: "16px", bottom: "16px", width: `${DOCK}px`, height: `${DOCK}px` }
+        : { left: `${g.x}px`, top: `${g.y}px`, right: "", bottom: "", width: `${g.w}px`, height: `${g.h}px` },
+    );
   }
 
   /** Moves the window from the title bar (`grip` null) or resizes it from a grip, with the pointer. */
@@ -406,6 +437,7 @@ export class MapTab {
       const start = this.geometry;
       handle.setPointerCapture?.(down.pointerId);
       this.shell.classList.add("busy");
+      this.mapHost.classList.add(grip ? "resizing" : "moving");
       const move = (e: PointerEvent) => {
         this.geometry = dragged(start, grip, e.clientX - down.clientX, e.clientY - down.clientY);
         this.place();
@@ -415,6 +447,7 @@ export class MapTab {
         handle.removeEventListener("pointerup", end);
         handle.removeEventListener("pointercancel", end);
         this.shell.classList.remove("busy");
+        this.mapHost.classList.remove("resizing", "moving");
         this.saveGeometry();
       };
       handle.addEventListener("pointermove", move);
@@ -423,6 +456,28 @@ export class MapTab {
     });
   }
 
+  private readonly onStored = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+    if (area !== "local" || !(STORE_KEY in changes)) return;
+    const saved = (changes[STORE_KEY]?.newValue as Partial<Record<Site, WindowGeometry>> | undefined)?.[
+      this.site
+    ];
+    if (!savedGeometry(saved)) return;
+    const next = clampGeometry(saved, window.innerWidth, window.innerHeight);
+    const now = this.geometry;
+    if (
+      next.x === now.x &&
+      next.y === now.y &&
+      next.w === now.w &&
+      next.h === now.h &&
+      next.folded === now.folded
+    )
+      return;
+    this.geometry = next;
+    this.geometryRead = true;
+    this.paintFold();
+    if (this.open) this.place();
+  };
+
   /** This site's saved geometry, if any: the window opens where the reader left it. */
   private async readGeometry(): Promise<void> {
     try {
@@ -430,10 +485,7 @@ export class MapTab {
         coinWindow?: Partial<Record<Site, WindowGeometry>>;
       };
       const saved = got.coinWindow?.[this.site];
-      if (
-        saved &&
-        [saved.x, saved.y, saved.w, saved.h].every((n) => typeof n === "number" && Number.isFinite(n))
-      ) {
+      if (savedGeometry(saved)) {
         this.geometry = clampGeometry(saved, window.innerWidth, window.innerHeight);
         this.paintFold();
         if (this.open) this.place();

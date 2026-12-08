@@ -24,11 +24,17 @@ const SCAN_MS = 600;
 const SHORT = /^([1-9A-HJ-NP-Za-km-z]{3,6})\s?(?:\.{2,3}|…)\s?([1-9A-HJ-NP-Za-km-z]{3,6})$/;
 const FULL = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
+/**
+ * The tags sit above the wallet's name, inside its row (user ask 2026-12-08: beside it they pushed
+ * the name aside). The host takes no room: a zero-size box at the start of the name, its tags
+ * drawn upward from there, so the site's layout doesn't move.
+ */
 const CHIP_CSS = `
-:host { all: initial; display: inline-flex; vertical-align: middle; margin-left: 4px; }
-button { all: unset; cursor: pointer; display: inline-flex; gap: 3px; align-items: center; }
-b { font: 600 9.5px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; padding: 0 4px; border-radius: 4px;
-  color: var(--t); background: color-mix(in srgb, var(--t) 16%, transparent); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
+:host { all: initial; display: inline-block; position: relative; width: 0; height: 0; vertical-align: top; }
+button { all: unset; cursor: pointer; position: absolute; left: 0; bottom: 1px; z-index: 2; display: inline-flex; gap: 2px;
+  align-items: center; white-space: nowrap; }
+b { font: 700 8.5px/1.3 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .02em; padding: 0 3px; border-radius: 3px;
+  color: var(--t); background: color-mix(in srgb, var(--t) 22%, #0c0d12); border: 1px solid color-mix(in srgb, var(--t) 50%, transparent); }
 button:focus-visible { outline: 2px solid var(--c-link); outline-offset: 1px; border-radius: 4px; }
 `;
 
@@ -52,6 +58,25 @@ function inMarkedLink(el: Element, found: ReadonlyMap<Element, string>): boolean
   for (let a = el.closest("a[href]"); a; a = a.parentElement?.closest("a[href]") ?? null)
     if (found.has(a)) return true;
   return false;
+}
+
+/**
+ * Where a wallet's tags go: as the first thing inside the element naming it, so they draw above
+ * the start of the name; or just before it, when the element clips what overflows it (a name cut
+ * with an ellipsis would cut the tags off too).
+ */
+function clips(el: Element): boolean {
+  const s = getComputedStyle(el);
+  return [s.overflow, s.overflowX, s.overflowY].some((v) => /hidden|clip|auto|scroll/.test(v));
+}
+
+function placed(host: HTMLElement, el: Element): boolean {
+  return clips(el) ? host.nextSibling === el : host.parentElement === el && el.firstChild === host;
+}
+
+function place(host: HTMLElement, el: Element): void {
+  if (clips(el)) el.before(host);
+  else el.prepend(host);
 }
 
 /** How far apart (in parent steps to a shared ancestor) two elements can be and still be one spot. */
@@ -82,7 +107,7 @@ function better(el: Element, than: Element, named: ReadonlySet<Element>): boolea
  * of its address). A row often names its wallet twice, an avatar or explorer link before the
  * address and the address itself, and each got a chip. Of the elements naming the same wallet in
  * one spot, a shown one keeps it over a hidden one, then the one showing the address (`named`, so
- * the chip sits right of the address), then the last in the page's order.
+ * the tags sit over the address), then the last in the page's order.
  */
 export function oneChipPerSpot(
   found: Map<Element, string>,
@@ -276,7 +301,7 @@ export class HolderMarks {
   private chip(el: Element, wallet: string, holder: OverlayBubbleHolder, tags: HolderTag[]): void {
     const key = `${wallet}|${tags.map((t) => `${t.text}${t.color}`).join(",")}|${holder.pct}`;
     let mark = this.marks.get(el);
-    if (mark && mark.key === key && mark.host.previousSibling === el) return;
+    if (mark && mark.key === key && placed(mark.host, el)) return;
     if (!mark) {
       const host = document.createElement("trench-overlay-holder");
       host.attachShadow({ mode: "closed" });
@@ -314,6 +339,6 @@ export class HolderMarks {
       mark.host.replaceWith(fresh);
       mark.host = fresh;
     }
-    if (mark.host.previousSibling !== el) el.after(mark.host);
+    if (!placed(mark.host, el)) place(mark.host, el);
   }
 }
