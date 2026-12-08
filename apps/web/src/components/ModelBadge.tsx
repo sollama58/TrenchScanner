@@ -13,8 +13,14 @@ export function ModelBadge({ kind, name, size = 48 }: { kind: StyleKind; name: s
     <span
       className="mbadge"
       aria-hidden
+      // --bs lets a stylesheet shrink the tile (the Models tab's phone layout) without a prop.
       style={
-        { "--h": hue, width: size, height: size, borderRadius: Math.round(size * 0.26) } as CSSProperties
+        {
+          "--h": hue,
+          width: `var(--bs, ${size}px)`,
+          height: `var(--bs, ${size}px)`,
+          borderRadius: `calc(var(--bs, ${size}px) * 0.26)`,
+        } as CSSProperties
       }
     >
       <svg viewBox="0 0 24 24">{GLYPHS[kind]}</svg>
