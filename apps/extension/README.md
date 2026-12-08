@@ -403,3 +403,26 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the extension is connected to another account. The extension holds no wallet and signs
   nothing; trading in the trading site's own page would hand the trade to its scripts. No new
   permission: `windows.create` and `tabs.update` on its own pop-up need none.
+
+0.12.0 (user asks 2026-12-08):
+
+- **Trade is a tab of the coin window**, beside Bubble map and Coin (`src/map/tradeTab.ts`), in
+  place of the title bar's ⚡ button. For a Pro account it shows the position (PnL, spent, entry
+  market cap), a Buy or Sell toggle, SOL and percent presets and a custom amount; its button opens
+  the trade pop-up with that amount filled in (`&buy=<sol>` or `&sell=<pct>`), where the
+  TrenchScanner wallet signs as before. Wallets inject only into ordinary web pages and the site
+  can't be framed, so the tab sets the trade up and the pop-up signs it. Without Pro it says what
+  Pro adds.
+- **The Coin tab is the coin's full card** (`src/map/coinCard.ts`): the coin with its market cap
+  and move since the first alert, safety, each model's call with its odds and peak, filter
+  matches, the AI verdict and its reasons, holder health against the reader's thresholds, the
+  bubble map's totals with Block 0 and Block 1, the creator's history and the top 25 tagged
+  holders (the old Holders view).
+- **Resizing reads plainly**: each edge and corner of the window lights up under the pointer, and
+  the window glows while it is moved or resized.
+- **Minimized, the window is a softly pulsing square in the bottom-right corner** (– or a
+  double-click on the title bar); a click on it, or on the Bubble map tab, opens it where it was.
+  Whether it is minimized is kept with its place and size (`coinWindow`), and the site's other
+  open tabs follow a change live (`storage.onChanged`).
+- **Holder tags sit above the name**, inside the row, so they no longer push the name aside
+  (`holderMarks.ts`).

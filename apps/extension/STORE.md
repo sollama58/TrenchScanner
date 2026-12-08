@@ -36,8 +36,8 @@ justify.
 
   ON AXIOM, TERMINAL AND GMGN
   • Your alerts ringed right on the boards, with their model or filter, odds and flags in a pill and a tooltip
-  • A coin window on every coin page: its live bubble map, its TrenchScanner card and its top holders, tagged (clusters, Block 0 and Block 1 snipers, fresh wallets, CEX funding, dev ties). Move it, resize it, fold it away
-  • The same tags beside each wallet the page names, in its holders and trades lists
+  • A coin window on every coin page: its live bubble map, its full TrenchScanner card (model odds, AI verdict, safety, creator, tagged top holders: clusters, Block 0 and Block 1 snipers, fresh wallets, CEX funding, dev ties) and, for Pro, a trade tab. Move it, resize it, minimize it to the corner
+  • The same tags above each wallet the page names, in its holders and trades lists
   • Optional: on-page alert cards, the safety screen's verdict on every board coin, and your own limits to dim or hide coins
 
   TRADE BUDDY AND LOOK UP

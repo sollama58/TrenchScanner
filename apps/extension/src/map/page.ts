@@ -1,38 +1,37 @@
 import { isMintAddress } from "../shared/mint";
-import { colorsOf, signalLook } from "../shared/tooltip";
-import { verdictFor } from "../shared/verdict";
-import { blockTotals } from "../shared/holders";
-import { holderList } from "../panel/coin";
-import { tokenCard } from "../panel/card";
-import type { CoinAnswer, WindowSetup } from "../shared/types";
+import { cleanTooltip } from "../shared/tooltip";
+import type { BuddyRead, CoinAnswer, WindowSetup } from "../shared/types";
+import { COIN_CARD_CSS, coinCard } from "./coinCard";
+import { DEFAULT_TRADE, TRADE_CSS, tradeTab, type TradeTabState } from "./tradeTab";
 import { siteRequest } from "./siteMap";
 import { mountTokenMap } from "@site/tokenMapEmbed";
 
 /**
  * The extension's coin window page (map.html), framed in the coin window on a coin's page
- * (content/mapTab.ts), with three views (user ask 2026-12-08):
+ * (content/mapTab.ts), with three views (user asks 2026-12-08):
  *
- * - Map: the site's own bubble map, live, as before.
- * - Coin: the coin's TrenchScanner card, the one the panel's Look up shows (models and filters
- *   that called it, the AI's verdict, market cap since the alert, safety screen, dev history and
- *   the reader's flags).
- * - Holders: its top holders with the holder markers' tags (clusters, Block 0 and Block 1 snipers,
- *   fresh, CEX, dev ties), and the launch blocks' totals among them.
+ * - Bubble map: the site's own bubble map, live.
+ * - Coin: one card with everything known of the coin, its top holders included (coinCard.ts).
+ * - Trade: the account's position, and a buy or sale to set up, which TrenchScanner's trade window
+ *   opens filled in for the wallet to sign (tradeTab.ts). Pro Mode accounts trade; others see why not.
  *
  * A page of the extension's own, so none of this code or its reads runs in the trading site's
  * page. Its reads go through the service worker, and only while the reader keeps the window on
- * (sw.ts). The card and holder views sit in a shadow root with the panel's stylesheet
- * (build.mjs panel-shadow.css), so the site map's styles and the panel's don't meet.
+ * (sw.ts). The Coin and Trade views sit in a shadow root of their own, so the site map's styles and
+ * theirs don't meet.
  */
 
-type View = "map" | "coin" | "holders";
+type View = "map" | "coin" | "trade";
 const VIEWS: { id: View; label: string }[] = [
   { id: "map", label: "Bubble map" },
   { id: "coin", label: "Coin" },
-  { id: "holders", label: "Holders" },
+  { id: "trade", label: "⚡ Trade" },
 ];
-/** The card and holders are read again this often while the window shows them. */
+/** The card is read again this often while the window shows the Coin or Trade view. */
 const COIN_MS = 30_000;
+
+const ask = <T>(message: unknown) =>
+  (chrome.runtime.sendMessage(message) as Promise<T | null>).catch(() => null);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
   const node = document.createElement(tag);
@@ -41,39 +40,34 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
-const BLOCK_LABEL = { 0: "Block 0", 1: "Block 1", null: "Block 0/1" } as const;
-
 function mountWindow(mint: string): void {
   const bar = document.getElementById("views")!;
   const mapBox = document.getElementById("map")!;
   const paneHost = document.getElementById("pane")!;
   const pane = paneHost.attachShadow({ mode: "open" });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(`${COIN_CARD_CSS}\n${TRADE_CSS}`);
+  pane.adoptedStyleSheets = [sheet];
   const paneBody = el("div", "pane-body");
   pane.append(paneBody);
-  void fetch(chrome.runtime.getURL("panel-shadow.css"))
-    .then((r) => r.text())
-    .then((css) => {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(
-        `${css}\n:host { display: block; min-width: 0; background: transparent; }\n.pane-body { padding: 8px 10px 12px; }`,
-      );
-      pane.adoptedStyleSheets = [sheet];
-    })
-    .catch(() => undefined);
 
   let view: View = "map";
   let setup: WindowSetup | null = null;
   let answer: CoinAnswer | null = null;
   let readAt = 0;
   let reading = false;
+  let pro: boolean | null = null;
+  let buddy: BuddyRead | null = null;
+  let trade: TradeTabState = DEFAULT_TRADE;
 
   const buttons = VIEWS.map(({ id, label }) => {
-    const b = el("button", "view", label);
+    const b = el("button", `view ${id}`, label);
     b.type = "button";
     b.addEventListener("click", () => {
       view = id;
       draw();
       void readCoin();
+      if (id === "trade") void readTrade();
     });
     bar.append(b);
     return { id, b };
@@ -83,21 +77,25 @@ function mountWindow(mint: string): void {
     if (view === "map" || reading || document.visibilityState !== "visible") return;
     if (answer && Date.now() - readAt < COIN_MS) return;
     reading = true;
-    try {
-      const [s, a] = await Promise.all([
-        setup
-          ? Promise.resolve(setup)
-          : (chrome.runtime.sendMessage({ type: "windowSetup" }) as Promise<WindowSetup | null>),
-        chrome.runtime.sendMessage({ type: "coin", mint }) as Promise<CoinAnswer | null>,
-      ]);
-      setup = s ?? setup;
-      answer = a ?? { token: null, map: null, problem: "offline" };
-      readAt = Date.now();
-    } catch {
-      answer = { token: null, map: null, problem: "offline" };
-    } finally {
-      reading = false;
-    }
+    const [s, a] = await Promise.all([
+      setup ? Promise.resolve(setup) : ask<WindowSetup>({ type: "windowSetup" }),
+      ask<CoinAnswer>({ type: "coin", mint }),
+    ]);
+    reading = false;
+    // Cleaned here too: a display choice missing from an older save falls back to its default.
+    if (s) setup = { settings: s.settings, tooltip: cleanTooltip(s.tooltip) };
+    answer = a ?? { token: null, map: null, problem: "offline" };
+    readAt = Date.now();
+    draw();
+  }
+
+  async function readTrade(): Promise<void> {
+    const [isPro, read] = await Promise.all([
+      ask<boolean>({ type: "pro" }),
+      ask<BuddyRead>({ type: "buddy" }),
+    ]);
+    pro = isPro === true;
+    buddy = read;
     draw();
   }
 
@@ -114,45 +112,27 @@ function mountWindow(mint: string): void {
     const parts: Node[] = [];
     if (answer.problem === "offline")
       parts.push(el("p", "status warn", "Can't reach TrenchScanner. Retrying…"));
-    if (!answer.token) {
-      parts.push(
-        el(
-          "p",
-          "note",
-          "No card for this coin: TrenchScanner hasn't stored it yet, or it isn't on the feed and opens only with a lookup on TrenchScanner.",
-        ),
-      );
-      return parts;
-    }
-    const verdict = verdictFor(answer.token, setup.settings);
-    const card = tokenCard(answer.token, verdict, setup.settings);
-    const { colors } = signalLook(setup.tooltip, verdict.modelId, verdict.filterId);
-    card.style.setProperty("--model", colors.model);
-    card.style.setProperty("--filter", colors.filter);
-    parts.push(card);
+    parts.push(coinCard(mint, answer.token, answer.map, setup.settings, setup.tooltip));
     return parts;
   }
 
-  function holdersPane(): Node[] {
-    if (!answer || !setup) return [el("p", "status", "Reading the holders…")];
+  function tradePane(): Node[] {
     const off = unconnected();
     if (off) return off;
-    const map = answer.map;
-    if (!map || map.holders.length === 0) return [el("p", "note", "No holder reading for this coin yet.")];
-    const parts: Node[] = [];
-    const blocks = blockTotals(map);
-    if (blocks.length > 0) {
-      const line = el("p", "note");
-      line.textContent = blocks
-        .map(
-          (b) =>
-            `${BLOCK_LABEL[`${b.block}` as "0" | "1" | "null"]}: ${b.count} wallet${b.count === 1 ? "" : "s"}, ${b.pct.toFixed(1)}%`,
-        )
-        .join(" · ");
-      parts.push(line);
-    }
-    parts.push(holderList(map, colorsOf(setup.tooltip)));
-    return parts;
+    const coin = buddy?.buddy?.coins.find((c) => c.mint === mint) ?? null;
+    return [
+      tradeTab({
+        pro,
+        token: answer?.token ?? null,
+        coin,
+        state: trade,
+        onState: (s) => {
+          trade = s;
+          draw();
+        },
+        go: (fill) => void ask({ type: "tradeWindow", mint, ...fill }),
+      }),
+    ];
   }
 
   function draw(): void {
@@ -164,7 +144,7 @@ function mountWindow(mint: string): void {
     mapBox.hidden = view !== "map";
     paneHost.hidden = view === "map";
     if (view === "coin") paneBody.replaceChildren(...coinPane());
-    else if (view === "holders") paneBody.replaceChildren(...holdersPane());
+    else if (view === "trade") paneBody.replaceChildren(...tradePane());
   }
 
   mountTokenMap(mapBox, mint, siteRequest);

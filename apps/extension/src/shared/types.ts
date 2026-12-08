@@ -313,8 +313,11 @@ export type ContentRequest =
   | { type: "openCoin"; mint: string }
   /** Whether the connected account has Pro Mode: the coin window's Trade button shows only then. */
   | { type: "pro" }
-  /** The coin window's Trade button: pops up TrenchScanner's trade window for the coin (Pro only). */
-  | { type: "tradeWindow"; mint: string };
+  /**
+   * The coin window's Trade tab: pops up TrenchScanner's trade window for the coin (Pro only), with
+   * the buy (SOL) or sale (percent) the tab set up filled in.
+   */
+  | { type: "tradeWindow"; mint: string; buy?: number; sell?: number };
 
 export interface StatsAnswer {
   /** Each coin asked about that TrenchScanner has numbers for, by mint; no calls, matches or AI. */

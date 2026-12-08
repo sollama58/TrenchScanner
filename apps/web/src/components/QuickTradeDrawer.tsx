@@ -12,6 +12,7 @@ import { useLiveMarketCaps, useMediaQuery, useNow, usePolling } from "../hooks";
 import { change, pct, shortAddress, signedPct, usd } from "../format";
 import { summarizePosition, useCanSignTrades, usePosition, useProState } from "../proTrade";
 import { openTokenModal } from "../tokenModal";
+import type { TradeFill } from "../tradeLink";
 import { TokenImage } from "./TokenImage";
 import { TradePanel } from "./TradePanel";
 import { sol, updatedText, type TradeCoin } from "./TradesDrawer";
@@ -332,7 +333,15 @@ function CaBox({ text, onText, loaded }: { text: string; onText: (t: string) => 
  * neither knows can still be bought: the trade is refused when built if it isn't a token. The
  * extension's trade window (TradeWindow.tsx) shows the same.
  */
-export function PastedCoin({ mint, now }: { mint: string; now: number }) {
+export function PastedCoin({
+  mint,
+  now,
+  fill = null,
+}: {
+  mint: string;
+  now: number;
+  fill?: TradeFill | null;
+}) {
   const [found, setFound] = useState<
     | { state: "loading" }
     | { state: "done"; hit: TokenSearchHit | null; card: Card | null; tracked: boolean }
@@ -412,7 +421,7 @@ export function PastedCoin({ mint, now }: { mint: string; now: number }) {
             : "DexScreener has no market for this address yet. A coin minutes old can still be bought; anything that isn't a token is refused when the trade is built."}
         </p>
       )}
-      <CoinTrade coin={subject} now={now} />
+      <CoinTrade coin={subject} now={now} fill={fill} />
     </>
   );
 }
@@ -571,7 +580,7 @@ function PnlChip({ coin }: { coin: TradeCoin }) {
 }
 
 /** The picked coin: its figures, then the Trade panel with the position, buy, sell and slippage. */
-function CoinTrade({ coin, now }: { coin: Subject; now: number }) {
+function CoinTrade({ coin, now, fill = null }: { coin: Subject; now: number; fill?: TradeFill | null }) {
   const pro = useProState();
   const owner = pro?.wallet ?? null;
   const canSign = useCanSignTrades(owner);
@@ -679,6 +688,8 @@ function CoinTrade({ coin, now }: { coin: Subject; now: number }) {
             onTraded={position.reload}
             closeOnly={closeOnly}
             graceEndsAt={pro?.pro ? pro.graceEndsAt : null}
+            fillBuy={fill?.side === "buy" ? { sol: fill.amount, at: fill.at } : null}
+            fillSell={fill?.side === "sell" ? { pct: fill.amount, at: fill.at } : null}
           />
         </div>
       ) : owner ? (

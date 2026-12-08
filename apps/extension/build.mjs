@@ -84,8 +84,6 @@ await Promise.all([
 // html, body) name the shadow host instead, and its fonts are left to map-fonts.css on the page.
 await writeFile(join(out, "map-shadow.css"), shadowCss(await readFile(join(out, "map.css"), "utf8")));
 await cp(join(root, "static"), out, { recursive: true });
-// The panel's stylesheet for the coin window's shadow roots (map/page.ts): its cards and holders.
-await writeFile(join(out, "panel-shadow.css"), shadowCss(await readFile(join(out, "panel.css"), "utf8")));
 
 const manifest = JSON.parse(await readFile(join(out, "manifest.json"), "utf8"));
 const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));

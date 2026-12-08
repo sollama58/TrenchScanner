@@ -101,7 +101,7 @@ export function TradeWindow({ link, wallet }: { link: TradeWindowLink; wallet: s
             )}
           </div>
           <div className="trade-window-body">
-            <PastedCoin mint={link.mint} now={now} />
+            <PastedCoin mint={link.mint} now={now} fill={link.fill} />
           </div>
         </>
       )}
