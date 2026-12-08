@@ -3321,7 +3321,7 @@ function StatsCard({ card, liquidity = false }: { card: Card; liquidity?: boolea
         ) : (
           <WashedTile
             pct={r.washPct}
-            soldPct={r.washSoldPct}
+            heldPct={r.washHeldPct}
             rebuyers={r.washRebuyers}
             atAlert={r.washAtAlert}
           />

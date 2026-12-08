@@ -331,10 +331,11 @@ export const WASH_MATCH_TOLERANCE = 0.3;
  * Read off the launch read's transactions (no new call), each slot in the first WASH_WINDOW_SLOTS
  * after the create on its own. A slot matches when the wallets that each sold WASH_MIN_SOLD_PCT of
  * the supply or more in it (across its transactions) were bought back by the other wallets (the
- * curve aside) that bought in the same slot, in the first such sale's transaction or after it, to
- * within WASH_MATCH_TOLERANCE of what they sold. Every matching slot adds to the total. Transactions
- * are taken in the order the provider listed them (getTransactionsForAddress, sortOrder asc), as
- * the order they ran in within a slot.
+ * curve aside) that bought in the same slot, to within WASH_MATCH_TOLERANCE of what they sold.
+ * Every matching slot adds to the total. Until 2026-12-08 only buys in or after the first sale's
+ * transaction counted, which missed a bundle that lands the new wallets' buys ahead of the sale
+ * in the same block (user report 2026-12-08: Washed read 0% on most coins); the block is the unit,
+ * as the pattern is described.
  *
  * What it can't tell: who owns the wallets. A busy slot whose ordinary buyers happen to absorb a
  * sniper's exit at about the same size matches too, which is why it is recorded before anything
@@ -361,28 +362,26 @@ export function findWashedBundle(
   const minSold = (supply * WASH_MIN_SOLD_PCT) / 100;
   const rebuyers = new Map<string, LaunchBuyer>();
   for (const [slot, list] of slots) {
-    // Each wallet's sales across the slot (a bundle can sell in pieces), and its first sale's place.
-    const sales = new Map<string, { sold: number; first: number }>();
-    list.forEach((owners, i) => {
+    // Each wallet's sales across the slot (a bundle can sell in pieces).
+    const sales = new Map<string, { sold: number }>();
+    for (const owners of list) {
       for (const [owner, change] of owners) {
         if (owner === curveOwner || change.delta >= 0) continue;
         const known = sales.get(owner);
         if (known) known.sold += -change.delta;
-        else sales.set(owner, { sold: -change.delta, first: i });
+        else sales.set(owner, { sold: -change.delta });
       }
-    });
+    }
     const sellers = new Set<string>();
     let sold = 0;
-    let firstSale = list.length;
     for (const [owner, sale] of sales) {
       if (sale.sold < minSold) continue;
       sellers.add(owner);
       sold += sale.sold;
-      firstSale = Math.min(firstSale, sale.first);
     }
     if (sold === 0) continue;
     const bought = new Map<string, LaunchBuyer>();
-    for (const owners of list.slice(firstSale)) {
+    for (const owners of list) {
       for (const [owner, change] of owners) {
         if (owner === curveOwner || sellers.has(owner) || change.delta <= 0 || !change.account) continue;
         const known = bought.get(owner);

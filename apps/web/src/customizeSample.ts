@@ -54,6 +54,8 @@ function withReadings(card: Card): Card {
     ...card.snapshot,
     blockZeroHeldPct: 3.4,
     blockZeroBuyers: 2,
+    washSoldPct: 4.2,
+    washRebuyers: 3,
     washHeldPct: 1.1,
     cohortRecentMaxSize: 3,
     cohortRecentBuyersPct: 6,

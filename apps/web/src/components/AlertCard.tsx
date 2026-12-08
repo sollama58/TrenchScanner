@@ -252,7 +252,7 @@ export function AlertCard({
     blockZeroBoughtPct,
     blockOne,
     washPct,
-    washSoldPct,
+    washHeldPct,
     washRebuyers,
     washAtAlert,
     cohort,
@@ -805,11 +805,11 @@ export function AlertCard({
           {show("washed") && (
             <WashedTile
               pct={washPct}
-              soldPct={washSoldPct}
+              heldPct={washHeldPct}
               rebuyers={washRebuyers}
               atAlert={washAtAlert}
               tiles={tiles}
-              later={laterWith(pctOr(a.washHeldPct), pctOr(washPct))}
+              later={laterWith(pctOr(a.washSoldPct), pctOr(washPct))}
             />
           )}
           {show("cohort") && (
@@ -1498,7 +1498,7 @@ export function cardReadings(card: Card, prefer: "alert" | "newest" = "alert") {
   // Block 0/1: the supply block zero's (and block one's) wallets hold, the same way.
   const blockZeroFrom = pick((x) => x.blockZeroHeldPct != null);
   // The washed bundle (2026-12-05): the supply its buy-back wallets hold, the same way.
-  const washFrom = pick((x) => x.washHeldPct != null);
+  const washFrom = pick((x) => x.washSoldPct != null);
   // The cohort and same-size group readings from the live tape (2026-11-01), the same way: a scan
   // that read the page keeps the cohort size (0 with none), so a row with it was read.
   const cohortFrom = pick((x) => x.cohortRecentMaxSize != null || x.sameSizeGroupWallets != null);
@@ -1551,8 +1551,8 @@ export function cardReadings(card: Card, prefer: "alert" | "newest" = "alert") {
             boughtPct: blockZeroFrom.blockOneBoughtPct ?? null,
           }
         : null,
-    washPct: washFrom?.washHeldPct ?? null,
-    washSoldPct: washFrom?.washSoldPct ?? null,
+    washPct: washFrom?.washSoldPct ?? null,
+    washHeldPct: washFrom?.washHeldPct ?? null,
     washRebuyers: washFrom?.washRebuyers ?? null,
     washAtAlert: washFrom === s,
     cohort: cohortFrom ? cohortReading(cohortFrom) : null,
@@ -1953,7 +1953,7 @@ export function BlockZeroTile({
 /** The Washed tile's tooltip. */
 export function washedTileTitle(
   pct: number | null,
-  soldPct: number | null,
+  heldPct: number | null,
   rebuyers: number | null,
   atAlert: boolean,
   later: string,
@@ -1963,25 +1963,32 @@ export function washedTileTitle(
   }
   const when = atAlert ? "at alert time" : later;
   if (!rebuyers) {
-    return `Washed: no bundle was sold and bought back in the same block in the launch's first ~5 seconds, ${when}.`;
+    return `Washed: no bundle was sold and bought back in the same block in the launch's first ~5 seconds (${when}).`;
   }
-  return `Washed: in the launch's first ~5 seconds, ${soldPct === null ? "?" : soldPct.toFixed(1)}% of the supply was sold and bought back in the same block by ${rebuyers} other wallet${rebuyers === 1 ? "" : "s"} (a bundle hidden by washing it). They hold ${pct.toFixed(1)}% of the supply, ${when}, and carry the "Washed" mark on the bubble map.`;
+  const held =
+    heldPct === null
+      ? "What they hold now is not read yet"
+      : `They hold ${heldPct.toFixed(1)}% of the supply now`;
+  return `Washed: in the launch's first ~5 seconds, ${pct.toFixed(1)}% of the supply was sold and bought back in the same block by ${rebuyers} other wallet${rebuyers === 1 ? "" : "s"} (a bundle hidden by washing it), ${when}. ${held}; they carry the "Washed" mark on the bubble map.`;
 }
 
 /**
- * The Washed tile (user ask 2026-12-05): the % of supply held by the wallets that bought back a
- * washed bundle in the launch's first seconds. Toned on the Block 0 scale; nothing screens on it.
+ * The Washed tile (user ask 2026-12-05): the % of the supply washed in the launch's first seconds,
+ * sold and bought back in the same block by other wallets. Until 2026-12-08 it showed what those
+ * wallets still hold, which reads 0% once they sell (about half the washed coins), so a washed
+ * launch looked clean; that share is in the tooltip now. Toned on the Block 0 scale; nothing
+ * screens on it.
  */
 export function WashedTile({
   pct,
-  soldPct,
+  heldPct,
   rebuyers,
   atAlert,
   tiles = "off",
   later = LATER_SCAN,
 }: {
   pct: number | null;
-  soldPct: number | null;
+  heldPct: number | null;
   rebuyers: number | null;
   atAlert: boolean;
   tiles?: TileMode;
@@ -1990,7 +1997,7 @@ export function WashedTile({
   return (
     <div
       {...tileLook(tiles, tileTone(pct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT), false)}
-      title={washedTileTitle(pct, soldPct, rebuyers, atAlert, later)}
+      title={washedTileTitle(pct, heldPct, rebuyers, atAlert, later)}
     >
       <dt>Washed</dt>
       <dd className={pct === null ? "muted" : "num"}>
