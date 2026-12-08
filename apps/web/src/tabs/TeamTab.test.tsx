@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LeaderboardEntry } from "../api";
-import { cardFigures, shelvesOf, topPicks } from "./TeamTab";
+import { cardFigures, castSize, meterScale, metersOf, shelvesOf, topPicks } from "./TeamTab";
 
 const entry = (
   id: string,
@@ -66,5 +66,26 @@ describe("cardFigures", () => {
       ret: -4,
       graded: 50,
     });
+  });
+});
+
+describe("castSize", () => {
+  it("shrinks the characters as the team grows, so a big team still fits the stage", () => {
+    expect([1, 5, 6, 8, 9, 20].map(castSize)).toEqual([64, 64, 52, 52, 42, 42]);
+  });
+});
+
+describe("metersOf", () => {
+  it("fills each meter against the board's best, and reads a missing rate as empty", () => {
+    const a = entry("a", "catch", "trees");
+    const scale = meterScale([a]);
+    expect(scale).toEqual({ r2: 22.5, r4: 7, r10: 1.5, catches: 40 });
+    const half = { ...cardFigures(a), r2: 11.25, r10: null };
+    expect(metersOf(half, scale).map((m) => [m.id, m.value, m.fill])).toEqual([
+      ["r2", "11.3%", 50],
+      ["r4", "7.0%", 100],
+      ["r10", "–", 0],
+      ["catch", "40%", 100],
+    ]);
   });
 });
