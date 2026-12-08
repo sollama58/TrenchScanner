@@ -114,6 +114,10 @@ import { recordAdminActions } from "./adminActionLog.js";
 import { chartReaderFor } from "./chartRpc.js";
 import { startChartAlerts } from "./chartHealth.js";
 import { adminTelegramNotifier } from "./adminTelegram.js";
+import { configureQuoteIcons } from "./quoteIcons.js";
+
+/** How long a feed read waits on Jupiter for quote icons before the Token rows' images stand in. */
+const QUOTE_ICON_DEADLINE_MS = 2_000;
 
 const logger = createLogger("api");
 
@@ -641,6 +645,18 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
     callsPerUserPerMinute: LIVE_REFRESH_CALLS_PER_USER_PER_MINUTE,
     peakWindowDays: env.SNAPSHOT_RETENTION_DAYS,
   });
+
+  // The pair badge's picture for a coin quoted in another coin: Jupiter's icon for that quote's
+  // mint, which some quote Token rows got wrong (quoteIcons.ts). One search call covers every
+  // quote in use, about once a day; without a key the badges keep the Token rows' images.
+  const quoteIconReader = env.JUPITER_API_KEY
+    ? new JupiterClient({ apiKey: env.JUPITER_API_KEY, requestsPerMinute: 2, burst: 1 })
+    : null;
+  configureQuoteIcons(
+    quoteIconReader
+      ? (mints, failed) => quoteIconReader.tokenIcons(mints, { deadlineMs: QUOTE_ICON_DEADLINE_MS, failed })
+      : null,
+  );
 
   // Reads the chain for the subscription gate: verifying burns, relaying signed transactions, and
   // feeding the reconciler. Separate from the enrichment path's Helius client because this one

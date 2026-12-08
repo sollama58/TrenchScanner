@@ -4,6 +4,7 @@ import {
   JupiterFirstLookup,
   jupiterPriorityReserve,
   jupiterRequestsPerMinute,
+  parseJupiterIcons,
   parseJupiterLaunches,
   parseJupiterMovingLaunches,
   parseJupiterQuotes,
@@ -675,5 +676,22 @@ describe("JupiterClient.recentLaunches", () => {
     const coins = await client.recentLaunches();
     expect(coins.map((c) => c.mintAddress)).toEqual(["pumpMint"]);
     expect(urls).toEqual(["https://api.jup.ag/tokens/v2/recent"]);
+  });
+});
+
+describe("parseJupiterIcons", () => {
+  it("keeps each requested mint's https icon under that mint, once", () => {
+    const body = [
+      { id: "tsla", icon: "https://static.datapi.jup.ag/token-icons/tesla.webp" },
+      { id: "tsla", icon: "https://x.test/second.png" },
+      { id: "net", icon: "http://x.test/plain.png" },
+      { id: "gld", icon: null },
+      { id: "other", icon: "https://x.test/other.png" },
+      { id: "long", icon: `https://x.test/${"a".repeat(600)}.png` },
+    ];
+    expect(parseJupiterIcons(body, new Set(["tsla", "net", "gld", "long"]))).toEqual([
+      { mintAddress: "tsla", icon: "https://static.datapi.jup.ag/token-icons/tesla.webp" },
+    ]);
+    expect(parseJupiterIcons({ error: "nope" }, new Set(["tsla"]))).toEqual([]);
   });
 });

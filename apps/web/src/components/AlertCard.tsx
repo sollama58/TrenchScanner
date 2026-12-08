@@ -1041,10 +1041,13 @@ export function QuoteBadge({
   token: Pick<Card["token"], "quoteMint" | "quoteSymbol" | "quoteImageUrl">;
   className?: string;
 }) {
-  // An index into the quote's image candidates; past its end, the mark.
-  const [attempt, setAttempt] = useState(0);
+  // An index into the quote's image candidates; past its end, the mark. Kept per image list, so a
+  // badge whose quote or image changes starts again from its first candidate.
+  const [tried, setTried] = useState({ key: "", attempt: 0 });
   const quote = quoteToken(token);
   if (!quote) return null;
+  const key = quote.images.join(" ");
+  const attempt = tried.key === key ? tried.attempt : 0;
   const src = quote.images[attempt] ?? null;
   return (
     <span
@@ -1061,7 +1064,7 @@ export function QuoteBadge({
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          onError={() => setAttempt((a) => a + 1)}
+          onError={() => setTried({ key, attempt: attempt + 1 })}
         />
       ) : (
         <span className="quote-badge-mark" aria-hidden="true">
