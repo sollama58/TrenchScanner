@@ -45,6 +45,7 @@ import {
 } from "../tileTone";
 import { FilterGlyph } from "./FilterBadge";
 import { openTokenModal, refreshTokenModal } from "../tokenModal";
+import { loadHolderLists } from "../feedHolders";
 import { modelColor } from "../modelColor";
 
 export { socialLinks };
@@ -341,6 +342,8 @@ export function AlertCard({
       className={`card tone-${badge.tone}${result ? ` result-${result}` : ""}${compact ? " compact" : ""}${detail ? " opens" : ""}`}
       style={filter?.color ? (filterCardStyle(filter.color) as React.CSSProperties) : undefined}
       onClick={openDetail}
+      // The token view's holder lists, which the feed leaves out, start loading on the way to a click.
+      onPointerEnter={detail ? () => void loadHolderLists(card) : undefined}
     >
       <header className="card-head">
         <div className={`avatar-wrap tone-${badge.tone}`}>

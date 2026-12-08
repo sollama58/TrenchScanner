@@ -307,6 +307,8 @@ export interface Token {
 }
 
 export interface Snapshot {
+  /** The scan's row id (TokenSnapshot). */
+  id?: string;
   takenAt: string;
   /**
    * On a card's latest snapshot whose holder list rode from an earlier row (the API's
@@ -450,6 +452,11 @@ export interface Snapshot {
         solLamports?: number;
       }[]
     | null;
+  /**
+   * On a signed-in feed card: the scan kept a holder list, which the feed left out (the API's
+   * withoutHolderLists). The token view fetches it on opening (feedHolders.ts).
+   */
+  linkedHoldersOmitted?: boolean;
   /**
    * % of supply held by top holders tied to the creator: the creator or its funder paid for them,
    * or the SOL or the coin reached them from a holder that was (since 2026-10-17). Null when not read.

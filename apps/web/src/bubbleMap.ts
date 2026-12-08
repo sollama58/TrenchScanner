@@ -2568,7 +2568,12 @@ export function pickReading<S extends Pick<Snapshot, "linkedWalletPct" | "linked
  * Whether a reading can draw the bubble map and the holder list: it kept the top holders the scan
  * read (every scan with a list since 2026-10-13), or found linked clusters.
  */
-export function hasHolderList(s: Pick<Snapshot, "linkedClusters" | "linkedHolders">): boolean {
+export function hasHolderList(
+  s: Pick<Snapshot, "linkedClusters" | "linkedHolders"> & Pick<Partial<Snapshot>, "linkedHoldersOmitted">,
+): boolean {
+  // A feed card whose list is still being fetched (feedHolders.ts): not one to draw from yet, or the
+  // map would draw the clusters alone and then jump when the list lands.
+  if (s.linkedHoldersOmitted) return false;
   return (s.linkedHolders?.length ?? 0) > 0 || (s.linkedClusters?.length ?? 0) > 0;
 }
 
