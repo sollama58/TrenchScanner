@@ -23,6 +23,22 @@ export interface HolderTag {
   why: string;
 }
 
+/**
+ * A launch-block buyer's tag (user ask 2026-12-08): "B0" for the create's own block, "B1" for the
+ * next one, where snipers that just miss block zero land; "B0/1" from an API that doesn't say which.
+ */
+function blockTag(block: 0 | 1 | null | undefined, color: string): HolderTag {
+  if (block === 0)
+    return { text: "B0", color, why: "Block 0 sniper: bought in the launch's own block, likely bundled" };
+  if (block === 1)
+    return {
+      text: "B1",
+      color,
+      why: "Block 1 sniper: bought in the block right after the launch, likely bundled",
+    };
+  return { text: "B0/1", color, why: "Bought in the launch block or the next one: likely bundled" };
+}
+
 /** What the map says of one holder, as chips; none for a plain one. */
 export function holderTags(
   holder: OverlayBubbleHolder,
@@ -48,12 +64,7 @@ export function holderTags(
       color: colors.risk,
       why: "Bought back a bundle sold in the same block at launch",
     });
-  if (holder.trait === "blockZero")
-    tags.push({
-      text: "B0/1",
-      color: colors.risk,
-      why: "Bought in the launch block or the next one: likely bundled",
-    });
+  if (holder.trait === "blockZero") tags.push(blockTag(holder.block, colors.risk));
   if (holder.trait === "sniper") tags.push({ text: "SNPR", color: colors.risk, why: "Sniper" });
   if (holder.trait === "fresh") tags.push({ text: "FRESH", color: colors.mid, why: "Fresh wallet" });
   if (holder.trait === "empty")
@@ -61,4 +72,21 @@ export function holderTags(
   if (holder.cex) tags.push({ text: "CEX", color: colors.link, why: "Funded from an exchange" });
   if (holder.creatorTied) tags.push({ text: "DEV", color: colors.risk, why: "Tied to the dev" });
   return tags;
+}
+
+/** The launch blocks' wallets among the map's top holders: how many, and their share of supply. */
+export function blockTotals(map: OverlayBubbleMap): { block: 0 | 1 | null; count: number; pct: number }[] {
+  const out = new Map<0 | 1 | null, { count: number; pct: number }>();
+  for (const h of map.holders) {
+    if (h.trait !== "blockZero") continue;
+    const block = h.block ?? null;
+    const t = out.get(block) ?? { count: 0, pct: 0 };
+    t.count += 1;
+    t.pct += h.pct;
+    out.set(block, t);
+  }
+  return ([0, 1, null] as const).flatMap((block) => {
+    const t = out.get(block);
+    return t ? [{ block, count: t.count, pct: Math.round(t.pct * 100) / 100 }] : [];
+  });
 }

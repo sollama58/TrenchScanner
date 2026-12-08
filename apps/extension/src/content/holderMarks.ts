@@ -54,6 +54,61 @@ function inMarkedLink(el: Element, found: ReadonlyMap<Element, string>): boolean
   return false;
 }
 
+/** How far apart (in parent steps to a shared ancestor) two elements can be and still be one spot. */
+const SPOT_LEVELS = 4;
+
+/** `a` and `b` meet in an ancestor at most SPOT_LEVELS steps above each: one row's wallet cell. */
+function sameSpot(a: Element, b: Element): boolean {
+  let up: Element | null = a;
+  for (let i = 0; up && i <= SPOT_LEVELS; i++, up = up.parentElement) {
+    if (!up.contains(b)) continue;
+    let steps = 0;
+    for (let n: Element | null = b; n && n !== up; n = n.parentElement) steps++;
+    return steps <= SPOT_LEVELS;
+  }
+  return false;
+}
+
+/** Whether `el`, later on the page, should carry the spot's chip in place of `than`. */
+function better(el: Element, than: Element, named: ReadonlySet<Element>): boolean {
+  // A copy of the address in a hidden tooltip names the wallet too: the shown one wins first.
+  const shown = el.getClientRects().length > 0;
+  if (shown !== than.getClientRects().length > 0) return shown;
+  return named.has(el) || !named.has(than);
+}
+
+/**
+ * One chip per wallet per spot (user report 2026-12-08: a holder's tags showed both left and right
+ * of its address). A row often names its wallet twice, an avatar or explorer link before the
+ * address and the address itself, and each got a chip. Of the elements naming the same wallet in
+ * one spot, a shown one keeps it over a hidden one, then the one showing the address (`named`, so
+ * the chip sits right of the address), then the last in the page's order.
+ */
+export function oneChipPerSpot(
+  found: Map<Element, string>,
+  named: ReadonlySet<Element>,
+): Map<Element, string> {
+  const byWallet = new Map<string, Element[]>();
+  for (const [el, wallet] of found) {
+    const list = byWallet.get(wallet);
+    if (list) list.push(el);
+    else byWallet.set(wallet, [el]);
+  }
+  const kept = new Map<Element, string>();
+  for (const [wallet, els] of byWallet) {
+    // Page order, so "the last" is the rightmost on a row.
+    els.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    const chosen: Element[] = [];
+    for (const el of els) {
+      const twin = chosen.findIndex((c) => sameSpot(c, el));
+      if (twin < 0) chosen.push(el);
+      else if (better(el, chosen[twin]!, named)) chosen[twin] = el;
+    }
+    for (const el of chosen) kept.set(el, wallet);
+  }
+  return kept;
+}
+
 export class HolderMarks {
   private observer: MutationObserver | null = null;
   private timer: number | undefined;
@@ -191,9 +246,13 @@ export class HolderMarks {
     }
   }
 
-  /** The page's elements that name a top holder: links naming one in full, then text naming one. */
+  /**
+   * The page's elements that name a top holder: links naming one in full, then text naming one,
+   * one per spot on the page (oneChipPerSpot).
+   */
   private findWallets(): Map<Element, string> {
     const found = new Map<Element, string>();
+    const named = new Set<Element>();
     for (const link of document.body.querySelectorAll("a[href]")) {
       if (link.closest("trench-overlay-holder")) continue;
       const wallet = mintsIn(link.getAttribute("href") ?? "").find((w) => this.holders.has(w));
@@ -209,8 +268,9 @@ export class HolderMarks {
       // Inside a link already marked, the link speaks for it.
       if (inMarkedLink(el, found)) continue;
       found.set(el, wallet);
+      named.add(el);
     }
-    return found;
+    return oneChipPerSpot(found, named);
   }
 
   private chip(el: Element, wallet: string, holder: OverlayBubbleHolder, tags: HolderTag[]): void {

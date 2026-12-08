@@ -56,6 +56,12 @@ export const FEES_BADGE_REV = 2;
  * changed it, and reads as off (user ask 2026-10-23).
  */
 export const SNIPER_TOP10_REV = 2;
+/**
+ * Which default card field list a look was saved against (apps/api/src/feedAppearance.ts has the same):
+ * a list saved before the Cohort tile went off by default gets it hidden once, and a list saved
+ * since keeps whatever it says (user ask 2026-12-08: Cohort is no longer a default reading).
+ */
+export const HIDDEN_REV = 2;
 
 export const DEFAULT_APPEARANCE: FeedAppearance = {
   // Dark until the user picks (user ask 2026-10-14); "auto" (Match device) stays a choice.
@@ -87,6 +93,7 @@ export const DEFAULT_APPEARANCE: FeedAppearance = {
   // Off by default, Block 0 in its place (user ask 2026-10-23); Customize switches it back on.
   sniperTop10: false,
   sniperTop10Rev: SNIPER_TOP10_REV,
+  hiddenRev: HIDDEN_REV,
   devTile: false,
   largest: false,
   kolBundled: false,
@@ -168,10 +175,10 @@ export const DEFAULT_APPEARANCE: FeedAppearance = {
   chartTrendExtend: false,
   // Off by default, switchable back on in Customize: the composite score tile, so the stat tiles
   // fill a clean 4 x 2 grid, the TokenSage button (the token view keeps its own) and the 1st Buyers
-  // Holding tile, which Snipers replaced (user asks 2026-10-14). The header's calibrated 2x pill
+  // Holding tile, which Snipers replaced (user asks 2026-10-14), and Cohort (user ask 2026-12-08). The header's calibrated 2x pill
   // shows unless an account saved it hidden. An account that saved its own field list keeps that list.
   // Same list as apps/api/src/feedAppearance.ts.
-  hidden: ["score", "sage", "snipers"],
+  hidden: ["score", "sage", "snipers", "cohort"],
 };
 
 /** Trading sites a card can open the token in, as Settings lists them. */
@@ -221,7 +228,6 @@ export const CARD_FIELD_GROUPS: { title: string; fields: { id: CardField; label:
       { id: "time", label: "Time since alert" },
       { id: "modelPill", label: "Model and confidence" },
       { id: "conviction", label: "High conviction" },
-      { id: "calibrated", label: "Of alerts like it 2x'd" },
       { id: "result", label: "Result mark (✓ / ✕)" },
     ],
   },
@@ -269,6 +275,8 @@ export const CARD_FIELD_GROUPS: { title: string; fields: { id: CardField; label:
 
 // "vol" is listed apart from the groups: it is opt-in (FeedAppearance.volume), not hide-able.
 // "sage" is a hideable card field on the API schema. A saved hidden list that names it is kept.
+// "calibrated" too: the card's 2x-rate line gave its place to the alert's age and result (user ask
+// 2026-12-08), so Customize no longer lists it.
 // "reasons", "sniperTop10", "largest", "kolBundled", "transferred" and "dev" are listed in the groups
 // but have their own switches too (FeedAppearance.reasons, .sniperTop10, .largest, .kolBundled,
 // .transferred, .devTile, and .feesBadge for "fees").
@@ -276,6 +284,7 @@ const CARD_FIELDS = new Set<string>([
   ...CARD_FIELD_GROUPS.flatMap((g) => g.fields.map((f) => f.id)),
   "vol",
   "sage",
+  "calibrated",
 ]);
 
 /** The card fields not to draw: the ones the user hid, plus the opt-in ones not switched on. */
@@ -320,7 +329,18 @@ export const PRESETS: { id: string; label: string; hint: string; look: Partial<F
     hint: "Price boxes and the key wallet checks",
     look: {
       density: "compact",
-      hidden: ["tokenName", "calibrated", "ath", "score", "holders", "age", "top10", "snipers", "mint"],
+      hidden: [
+        "tokenName",
+        "calibrated",
+        "ath",
+        "score",
+        "holders",
+        "age",
+        "top10",
+        "snipers",
+        "cohort",
+        "mint",
+      ],
       learningNote: false,
     },
   },
@@ -340,7 +360,7 @@ export const PRESETS: { id: string; label: string; hint: string; look: Partial<F
       phoneColumns: 2,
       textSize: 90,
       corners: "square",
-      hidden: ["tokenName", "calibrated", "score"],
+      hidden: ["tokenName", "calibrated", "score", "cohort"],
     },
   },
 ];
@@ -466,10 +486,18 @@ export function normalizeAppearance(raw: unknown): FeedAppearance {
     chartShowDrawings: typeof r.chartShowDrawings === "boolean" ? r.chartShowDrawings : d.chartShowDrawings,
     chartFibLevels: chartFibChoice(r.chartFibLevels),
     chartTrendExtend: typeof r.chartTrendExtend === "boolean" ? r.chartTrendExtend : d.chartTrendExtend,
-    hidden: Array.isArray(r.hidden)
-      ? [...new Set(r.hidden.filter((f): f is CardField => typeof f === "string" && CARD_FIELDS.has(f)))]
-      : d.hidden,
+    hidden: hiddenOf(r),
+    hiddenRev: HIDDEN_REV,
   };
+}
+
+/** A saved look's hidden card fields; a list from before HIDDEN_REV gets Cohort hidden once. */
+function hiddenOf(r: Record<string, unknown>): CardField[] {
+  if (!Array.isArray(r.hidden)) return [...DEFAULT_APPEARANCE.hidden];
+  const list = [
+    ...new Set(r.hidden.filter((f): f is CardField => typeof f === "string" && CARD_FIELDS.has(f))),
+  ];
+  return r.hiddenRev !== HIDDEN_REV && !list.includes("cohort") ? [...list, "cohort"] : list;
 }
 
 /** A saved look's low market cap hiding; see HIDE_BELOW_MCAP_REV. */

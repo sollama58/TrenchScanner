@@ -4,16 +4,76 @@ import type { Site } from "../shared/types";
 import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
 
 /**
- * The bubble map as a tab on a coin's page (user ask 2026-10-25): a "Bubble map" tab at the end of
- * the site's own tab strip (Trades, Holders, Top Traders…) opens the coin's latest map over the
- * tab area. Without a strip it is a small button in the corner. The map is the site's own
- * (map/page.ts), in a frame of the extension's map page, so none of its code or reads runs in the
- * site's page: it reads the coin through the key, and only while this tab is on. The tab and the
- * box sit in closed shadow roots and are written with DOM calls only.
+ * The coin window on a coin's page (user asks 2026-10-25 and 2026-12-08): a window over the page
+ * that the reader moves by its title bar and resizes from its edges and corners, with the coin's
+ * bubble map, its TrenchScanner card and its tagged top holders (map/page.ts). It opens by itself
+ * on each coin's page (Settings → Open it on every coin); closing it keeps it closed for that coin,
+ * and a "Bubble map" tab at the end of the site's own tab strip (Trades, Holders, Top Traders…), or
+ * a small button in the corner without one, opens it again. Where it sits, its size and whether it
+ * is folded to its title bar are kept per site in this browser.
+ *
+ * Its content is a frame of the extension's own page, so none of its code or reads runs in the
+ * site's page: it reads the coin through the key, and only while the window is on. The tab and the
+ * window sit in closed shadow roots and are written with DOM calls only.
  */
 
 /** The page is looked over at most this often for the tab's place (holderMarks.ts waits as long). */
 const SYNC_MS = 600;
+/** The window's smallest size, and how much of its title bar stays on screen however it is moved. */
+const MIN_W = 320;
+const MIN_H = 220;
+const KEEP_VISIBLE = 96;
+/** The title bar's height: a folded window is this tall. */
+const BAR_H = 34;
+
+/** Where the window sits and how big it is, in CSS pixels of the viewport. */
+export interface WindowGeometry {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Folded to its title bar. */
+  folded: boolean;
+}
+
+/** The window's place on a first visit: the right side, under the site's own header. */
+export function defaultGeometry(viewW: number, viewH: number): WindowGeometry {
+  const w = Math.min(460, Math.max(MIN_W, viewW - 32));
+  const h = Math.min(640, Math.max(MIN_H, viewH - 120));
+  return { x: Math.max(8, viewW - w - 16), y: Math.min(72, Math.max(8, viewH - h - 8)), w, h, folded: false };
+}
+
+/** `g` kept on screen: at least its minimum size, no bigger than the window, its title bar reachable. */
+export function clampGeometry(g: WindowGeometry, viewW: number, viewH: number): WindowGeometry {
+  const w = Math.round(Math.min(Math.max(g.w, MIN_W), Math.max(MIN_W, viewW - 16)));
+  const h = Math.round(Math.min(Math.max(g.h, MIN_H), Math.max(MIN_H, viewH - 16)));
+  const x = Math.round(Math.min(Math.max(g.x, KEEP_VISIBLE - w), viewW - KEEP_VISIBLE));
+  const y = Math.round(Math.min(Math.max(g.y, 0), viewH - BAR_H));
+  return { x, y, w, h, folded: g.folded === true };
+}
+
+/** A resize grip: which edges it moves. */
+type Grip = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+const GRIPS: Grip[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
+
+/** `start` dragged by (dx, dy) from the title bar (`grip` null) or a grip, before clamping. */
+export function dragged(start: WindowGeometry, grip: Grip | null, dx: number, dy: number): WindowGeometry {
+  if (!grip) return { ...start, x: start.x + dx, y: start.y + dy };
+  const g = { ...start };
+  if (grip.includes("e")) g.w = Math.max(MIN_W, start.w + dx);
+  if (grip.includes("s")) g.h = Math.max(MIN_H, start.h + dy);
+  if (grip.includes("w")) {
+    g.w = Math.max(MIN_W, start.w - dx);
+    g.x = start.x + start.w - g.w;
+  }
+  if (grip.includes("n")) {
+    g.h = Math.max(MIN_H, start.h - dy);
+    g.y = start.y + start.h - g.h;
+  }
+  return g;
+}
+
+const STORE_KEY = "coinWindow";
 
 const TAB_CSS = `
 :host { all: initial; display: inline-flex; align-items: center; flex: none; }
@@ -28,17 +88,36 @@ i { width: 7px; height: 7px; border-radius: 50%; background: var(--c-filter); bo
 
 const MAP_CSS = `
 :host { all: initial; position: fixed; z-index: 2147482000; display: block; color-scheme: dark; }
-.shell { background: #0b0c10; color: #eef0f6; border: 1px solid #2a2d38; border-radius: 12px; overflow: hidden;
+.shell { position: relative; background: #0b0c10; color: #eef0f6; border: 1px solid #2a2d38; border-radius: 12px; overflow: hidden;
   font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 24px 60px -16px rgba(0,0,0,.85);
   display: flex; flex-direction: column; box-sizing: border-box; height: 100%; }
-.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid #1d1f28; }
-.title { font: 500 10.5px/1.6 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a90a3; }
-.acts { display: flex; align-items: center; gap: 4px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: ${BAR_H - 1}px; box-sizing: border-box;
+  padding: 0 6px 0 12px; border-bottom: 1px solid #1d1f28; cursor: grab; user-select: none; touch-action: none; flex: none; }
+.busy .top { cursor: grabbing; }
+.title { font: 500 10.5px/1.6 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; color: #8a90a3;
+  display: inline-flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
+.title i { width: 7px; height: 7px; border-radius: 50%; background: var(--c-filter); box-shadow: 0 0 6px var(--c-filter); flex: none; }
+.acts { display: flex; align-items: center; gap: 2px; flex: none; }
 a { color: var(--c-filter); text-decoration: none; font-size: 12px; padding: 2px 6px; border-radius: 5px; }
 a:hover { background: #1b1d25; }
-.close { all: unset; cursor: pointer; color: #8a90a3; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 5px; }
-.close:hover { color: #eef0f6; background: #1b1d25; }
+.btn { all: unset; cursor: pointer; color: #8a90a3; font-size: 15px; line-height: 1; padding: 3px 7px; border-radius: 5px; }
+.btn:hover { color: #eef0f6; background: #1b1d25; }
+.btn:focus-visible, a:focus-visible { outline: 2px solid var(--c-filter); outline-offset: 1px; }
 iframe { border: 0; width: 100%; flex: 1; min-height: 0; display: block; background: transparent; }
+.folded iframe, :host(.folded) .grip { display: none; }
+.folded .top { border-bottom: 0; }
+/* While moving or resizing, the frame mustn't take the pointer, or the drag stops at its edge. */
+.busy iframe { pointer-events: none; }
+/* The grips sit beside the shell, not in it, so its rounded corners don't clip where they're grabbed. */
+.grip { position: absolute; z-index: 1; touch-action: none; }
+.grip.n, .grip.s { left: 12px; right: 12px; height: 8px; cursor: ns-resize; }
+.grip.e, .grip.w { top: 12px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.grip.n { top: -4px; } .grip.s { bottom: -4px; } .grip.e { right: -4px; } .grip.w { left: -4px; }
+.grip.ne, .grip.nw, .grip.se, .grip.sw { width: 18px; height: 18px; }
+.grip.ne { top: -4px; right: -4px; cursor: nesw-resize; } .grip.sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.grip.nw { top: -4px; left: -4px; cursor: nwse-resize; } .grip.se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+.grip.se::after { content: ""; position: absolute; right: 7px; bottom: 7px; width: 7px; height: 7px;
+  border-right: 2px solid #3a3e4c; border-bottom: 2px solid #3a3e4c; border-bottom-right-radius: 3px; }
 `;
 
 export class MapTab {
@@ -50,6 +129,7 @@ export class MapTab {
   private readonly shell = document.createElement("div");
   private readonly frameEl = document.createElement("iframe");
   private readonly siteLink = document.createElement("a");
+  private readonly foldButton = document.createElement("button");
   private observer: MutationObserver | null = null;
   private frame = 0;
   private timer: number | undefined;
@@ -60,17 +140,23 @@ export class MapTab {
   private framed: string | null = null;
   private strip: Element | null = null;
   private open = false;
+  /** Coins whose window the reader closed: it doesn't open by itself again for them. */
+  private readonly dismissed = new Set<string>();
+  private geometry: WindowGeometry;
+  /** The saved geometry has been read (or there was none): saving before then would overwrite it. */
+  private geometryRead = false;
 
   constructor(
     private readonly site: Site,
     private prefs: TooltipPrefs,
   ) {
+    this.geometry = defaultGeometry(window.innerWidth, window.innerHeight);
     const tabRoot = this.tabHost.attachShadow({ mode: "closed" });
     const tabStyle = document.createElement("style");
     tabStyle.textContent = TAB_CSS;
     this.tabButton.type = "button";
     this.tabButton.append(document.createElement("i"), "Bubble map");
-    this.tabButton.title = "TrenchScanner's bubble map of this coin's holders";
+    this.tabButton.title = "TrenchScanner's coin window: bubble map, card and tagged holders";
     this.tabButton.addEventListener("click", () => this.toggle());
     tabRoot.append(tabStyle, this.tabVars, this.tabButton);
 
@@ -80,33 +166,55 @@ export class MapTab {
     this.shell.className = "shell";
     const top = document.createElement("div");
     top.className = "top";
+    top.title = "Drag to move. Double-click to fold.";
     const title = document.createElement("span");
     title.className = "title";
-    title.textContent = "TrenchScanner · bubble map";
+    title.append(document.createElement("i"), "TrenchScanner");
     this.siteLink.target = "_blank";
     this.siteLink.rel = "noopener noreferrer";
-    this.siteLink.textContent = "Open on TrenchScanner ↗";
-    this.frameEl.title = "TrenchScanner bubble map";
+    this.siteLink.textContent = "Open ↗";
+    this.siteLink.title = "Open this coin on TrenchScanner";
+    this.frameEl.title = "TrenchScanner coin window";
     const acts = document.createElement("span");
     acts.className = "acts";
+    this.foldButton.className = "btn";
+    this.foldButton.type = "button";
+    this.foldButton.addEventListener("click", () => this.setFolded(!this.geometry.folded));
     const close = document.createElement("button");
-    close.className = "close";
+    close.className = "btn";
     close.type = "button";
     close.textContent = "×";
-    close.setAttribute("aria-label", "Close the bubble map");
-    close.addEventListener("click", () => this.setOpen(false));
-    acts.append(this.siteLink, close);
+    close.title = "Close (stays closed for this coin)";
+    close.setAttribute("aria-label", "Close the coin window");
+    close.addEventListener("click", () => {
+      if (this.mint) this.dismissed.add(this.mint);
+      this.setOpen(false);
+    });
+    acts.append(this.siteLink, this.foldButton, close);
     top.append(title, acts);
+    // The buttons and link in the bar are clicked, not dragged.
+    for (const control of [this.siteLink, this.foldButton, close])
+      control.addEventListener("pointerdown", (e) => e.stopPropagation());
+    this.dragFrom(top, null);
+    top.addEventListener("dblclick", () => this.setFolded(!this.geometry.folded));
     this.shell.append(top, this.frameEl);
     mapRoot.append(mapStyle, this.mapVars, this.shell);
+    for (const grip of GRIPS) {
+      const handle = document.createElement("div");
+      handle.className = `grip ${grip}`;
+      this.dragFrom(handle, grip);
+      mapRoot.append(handle);
+    }
     this.applyColors();
+    this.paintFold();
   }
 
   start(): void {
     this.observer = new MutationObserver(() => this.schedule());
     // Single-page sites change coin without a reload: the page is watched only while it is a
-    // coin's own page with the tab on, so a board's re-renders cost nothing here.
+    // coin's own page with the window on, so a board's re-renders cost nothing here.
     this.urlTimer = window.setInterval(() => this.watch(), 1_000);
+    void this.readGeometry();
     this.watch();
   }
 
@@ -166,17 +274,19 @@ export class MapTab {
     });
   }
 
-  /** Puts the tab where it belongs, or takes it away off a coin's page. */
+  /** Puts the tab where it belongs, opens the window on a new coin, or takes both away off a coin's page. */
   private sync(): void {
     const onPage = this.prefs.mapTab.enabled && isTokenPage(this.site, location.pathname);
     // Axiom and Terminal name the coin only in the page's links, which are gone for a moment while
     // the site draws the next coin's page. On a coin's page the last coin stands until another is
-    // found, and only leaving the coin pages closes the map (chart audit 2026-10-29: one empty look
-    // mid-navigation closed it).
+    // found, and only leaving the coin pages closes the window (chart audit 2026-10-29: one empty
+    // look mid-navigation closed it).
     const mint = onPage ? (pageMint(document, this.site, location.pathname) ?? this.mint) : null;
     if (mint !== this.mint) {
       this.mint = mint;
       if (this.open) this.load();
+      // A new coin opens the window by itself, unless the reader closed it on this coin.
+      else if (mint && this.prefs.mapTab.autoOpen && !this.dismissed.has(mint)) this.setOpen(true);
     }
     if (!mint) {
       this.setOpen(false);
@@ -194,61 +304,132 @@ export class MapTab {
       if (this.tabHost.parentElement !== document.documentElement)
         document.documentElement.append(this.tabHost);
     }
-    if (this.open) this.place();
   }
 
-  /** Opens the map, if this page has the tab (a holder marker's click). */
+  /** Opens the window, if this page has the tab (a holder marker's click), unfolded. */
   show(): void {
-    if (this.mint && !this.open) this.setOpen(true);
+    if (!this.mint) return;
+    this.dismissed.delete(this.mint);
+    if (!this.open) this.setOpen(true);
+    if (this.geometry.folded) this.setFolded(false);
   }
 
   private toggle(): void {
+    if (this.open && this.mint) this.dismissed.add(this.mint);
+    else if (this.mint) this.dismissed.delete(this.mint);
     this.setOpen(!this.open);
   }
 
   private setOpen(open: boolean): void {
+    if (open === this.open && (open ? this.mapHost.isConnected : !this.mapHost.isConnected)) return;
     this.open = open;
     this.tabButton.classList.toggle("on", open);
     if (!open) {
       this.mapHost.remove();
-      // The closed map stops reading: its frame is emptied.
+      // The closed window stops reading: its frame is emptied.
       this.frameEl.removeAttribute("src");
       this.framed = null;
-      document.removeEventListener("keydown", this.onKey);
-      window.removeEventListener("resize", this.onMove);
-      window.removeEventListener("scroll", this.onMove, { capture: true });
+      window.removeEventListener("resize", this.onResize);
       return;
     }
     document.documentElement.append(this.mapHost);
-    document.addEventListener("keydown", this.onKey);
-    window.addEventListener("resize", this.onMove);
-    window.addEventListener("scroll", this.onMove, { capture: true, passive: true });
+    window.addEventListener("resize", this.onResize);
     this.place();
     this.load();
   }
 
-  private readonly onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") this.setOpen(false);
-  };
-  private readonly onMove = () => this.place();
+  private readonly onResize = () => this.place();
 
-  /** Over the tab area: under the strip, as wide as its row, down to the window's edge. */
+  private setFolded(folded: boolean): void {
+    this.geometry = { ...this.geometry, folded };
+    this.paintFold();
+    this.place();
+    this.saveGeometry();
+  }
+
+  private paintFold(): void {
+    const folded = this.geometry.folded;
+    this.shell.classList.toggle("folded", folded);
+    this.mapHost.classList.toggle("folded", folded);
+    this.foldButton.textContent = folded ? "▢" : "–";
+    this.foldButton.title = folded ? "Unfold" : "Fold to the title bar";
+    this.foldButton.setAttribute("aria-label", folded ? "Unfold the coin window" : "Fold the coin window");
+  }
+
+  /** Draws the window at its geometry, kept on screen. */
   private place(): void {
-    const anchor = (this.strip?.parentElement ?? this.tabHost).getBoundingClientRect();
-    const width = Math.min(Math.max(anchor.width, 420), 760, window.innerWidth - 16);
-    const left = Math.min(Math.max(8, anchor.left), window.innerWidth - width - 8);
-    const below = this.strip ? anchor.bottom + 4 : Math.max(8, anchor.top - 8 - 520);
-    const top = Math.max(8, Math.min(below, window.innerHeight - 260));
-    const height = Math.min(560, window.innerHeight - top - 8);
+    this.geometry = clampGeometry(this.geometry, window.innerWidth, window.innerHeight);
+    const g = this.geometry;
     Object.assign(this.mapHost.style, {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${width}px`,
-      height: `${height}px`,
+      left: `${g.x}px`,
+      top: `${g.y}px`,
+      width: `${g.w}px`,
+      height: `${g.folded ? BAR_H : g.h}px`,
     });
   }
 
-  /** Points the frame at the open coin's map, unless it shows it already. */
+  /** Moves the window from the title bar (`grip` null) or resizes it from a grip, with the pointer. */
+  private dragFrom(handle: HTMLElement, grip: Grip | null): void {
+    handle.addEventListener("pointerdown", (down) => {
+      if (down.button !== 0 || (grip && this.geometry.folded)) return;
+      down.preventDefault();
+      const start = this.geometry;
+      handle.setPointerCapture?.(down.pointerId);
+      this.shell.classList.add("busy");
+      const move = (e: PointerEvent) => {
+        this.geometry = dragged(start, grip, e.clientX - down.clientX, e.clientY - down.clientY);
+        this.place();
+      };
+      const end = () => {
+        handle.removeEventListener("pointermove", move);
+        handle.removeEventListener("pointerup", end);
+        handle.removeEventListener("pointercancel", end);
+        this.shell.classList.remove("busy");
+        this.saveGeometry();
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+    });
+  }
+
+  /** This site's saved geometry, if any: the window opens where the reader left it. */
+  private async readGeometry(): Promise<void> {
+    try {
+      const got = (await chrome.storage.local.get(STORE_KEY)) as {
+        coinWindow?: Partial<Record<Site, WindowGeometry>>;
+      };
+      const saved = got.coinWindow?.[this.site];
+      if (
+        saved &&
+        [saved.x, saved.y, saved.w, saved.h].every((n) => typeof n === "number" && Number.isFinite(n))
+      ) {
+        this.geometry = clampGeometry(saved, window.innerWidth, window.innerHeight);
+        this.paintFold();
+        if (this.open) this.place();
+      }
+    } catch {
+      // No storage (an extension reloaded under the page): the default place stands.
+    }
+    this.geometryRead = true;
+  }
+
+  private saveGeometry(): void {
+    if (!this.geometryRead) return;
+    const geometry = this.geometry;
+    void (async () => {
+      try {
+        const got = (await chrome.storage.local.get(STORE_KEY)) as {
+          coinWindow?: Partial<Record<Site, WindowGeometry>>;
+        };
+        await chrome.storage.local.set({ [STORE_KEY]: { ...got.coinWindow, [this.site]: geometry } });
+      } catch {
+        // Not kept this time; the window still sits where it was put.
+      }
+    })();
+  }
+
+  /** Points the frame at the open coin, unless it shows it already. */
   private load(): void {
     const mint = this.mint;
     if (!mint || mint === this.framed) return;

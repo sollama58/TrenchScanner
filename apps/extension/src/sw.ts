@@ -29,6 +29,7 @@ import type {
   SafetyAnswer,
   StatsAnswer,
   Status,
+  WindowSetup,
 } from "./shared/types";
 
 /**
@@ -37,9 +38,9 @@ import type {
  *
  * No host permissions at all (the API allows its calls by CORS), no tabs, scripting or cookies.
  * Since 0.4.0 a content script rings alerts on Axiom, Terminal and GMGN (README "Rings"); it holds
- * no key and is answered from the panel's feed (handleContent). The store build (`__STORE__`) has
- * no content script and no in-page frame, and answers neither. The panel lists the reader's alerts
- * and opens a token on a site as an ordinary link.
+ * no key and is answered from the panel's feed (handleContent). Since 0.10.0 there is one build,
+ * the store's included (user ask 2026-12-08), so both are always answered. The panel lists the
+ * reader's alerts and opens a token on a site as an ordinary link.
  *
  * TrenchScanner's own site (and only it: manifest externally_connectable, checked again here) may
  * ask whether the extension is installed and hand it a new key, so connecting needs no copy-paste.
@@ -720,12 +721,12 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return site(request);
     case "siteCancel":
       return cancelSite(request.id);
-    // The store build has no Trade Buddy and no Look up (user ask 2026-10-28): nothing reads a
-    // wallet's trades or an address the reader pasted.
     case "buddy":
-      return __STORE__ ? null : buddy(request.cached === true);
+      return buddy(request.cached === true);
     case "coin":
-      return __STORE__ ? null : coin(request.mint);
+      return coin(request.mint);
+    case "windowSetup":
+      return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
     case "alertsSeen":
       await noteAlerts(
         lastTokens,
@@ -750,6 +751,7 @@ async function handle(request: PanelRequest): Promise<unknown> {
         "tooltip",
         "tooltipSavedAt",
         "runsNotified",
+        "coinWindow",
       ]);
       const defaults = cleanTooltip(undefined);
       setAlertsAlarm(defaults);
@@ -778,7 +780,6 @@ async function handle(request: PanelRequest): Promise<unknown> {
       await snooze(request.mint, request.minutes);
       return { ok: true };
     case "pendingCoin": {
-      if (__STORE__) return null;
       const { pendingCoin } = (await chrome.storage.session.get("pendingCoin").catch(() => ({}))) as {
         pendingCoin?: { mint: string; at: number };
       };
@@ -880,7 +881,7 @@ function fromPanel(sender: chrome.runtime.MessageSender): boolean {
 chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id) return false;
   if (typeof message !== "object" || message === null) return false;
-  if (!__STORE__ && fromRingPage(sender)) {
+  if (fromRingPage(sender)) {
     // Opened here, before anything is awaited, while the click that asked still counts as one.
     if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined)
       void chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => undefined);
@@ -888,18 +889,23 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     return true;
   }
   if (!fromPanel(sender)) return false;
-  // The bubble map tab's frame on a coin's page (content/mapTab.ts): its map's reads only, and
-  // only while the reader keeps the tab on.
+  // The coin window's frame on a coin's page (content/mapTab.ts): its map's reads, the coin's card
+  // and the display choices it draws them with, and only while the reader keeps the window on.
   if (inPageFrame(sender)) {
-    if (__STORE__) return false;
     const request = message as PanelRequest;
     if (request.type === "siteCancel") {
       sendResponse(cancelSite(request.id));
       return false;
     }
-    if (request.type !== "site") return false;
+    if (request.type === "site") {
+      tooltipPrefs()
+        .then((prefs) => (prefs.mapTab.enabled ? site(request) : NO_SITE(403, "map_tab_off")))
+        .then(sendResponse, () => sendResponse(null));
+      return true;
+    }
+    if (request.type !== "coin" && request.type !== "windowSetup") return false;
     tooltipPrefs()
-      .then((prefs) => (prefs.mapTab.enabled ? site(request) : NO_SITE(403, "map_tab_off")))
+      .then((prefs) => (prefs.mapTab.enabled ? handle(request) : null))
       .then(sendResponse, () => sendResponse(null));
     return true;
   }

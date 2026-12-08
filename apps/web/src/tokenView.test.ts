@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_APPEARANCE, defaultLook, normalizeAppearance, withPreset } from "./appearance";
+import { DEFAULT_APPEARANCE, HIDDEN_REV, defaultLook, normalizeAppearance, withPreset } from "./appearance";
 
 describe("the token window's desktop layout", () => {
   it("opens in Pro unless Classic is picked (user ask 2026-10-19)", () => {
@@ -10,20 +10,23 @@ describe("the token window's desktop layout", () => {
   });
 
   it("shows the calibrated 2x pill for a new look, and keeps a saved hidden list", () => {
-    expect(DEFAULT_APPEARANCE.hidden).toEqual(["score", "sage", "snipers"]);
-    expect(normalizeAppearance({}).hidden).toEqual(["score", "sage", "snipers"]);
-    expect(normalizeAppearance({ hidden: ["score", "calibrated", "snipers"] }).hidden).toEqual([
-      "score",
-      "calibrated",
-      "snipers",
-    ]);
+    const fresh = ["score", "sage", "snipers", "cohort"];
+    expect(DEFAULT_APPEARANCE.hidden).toEqual(fresh);
+    expect(normalizeAppearance({}).hidden).toEqual(fresh);
+    // Saved since Cohort went off by default (HIDDEN_REV): kept as saved.
+    expect(
+      normalizeAppearance({ hidden: ["score", "calibrated", "snipers"], hiddenRev: HIDDEN_REV }).hidden,
+    ).toEqual(["score", "calibrated", "snipers"]);
+    // Saved before: Cohort hidden once, the rest as saved.
     expect(normalizeAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
+      "cohort",
     ]);
-    expect(defaultLook(normalizeAppearance({})).hidden).toEqual(["score", "sage", "snipers"]);
+    expect(normalizeAppearance({ hidden: ["cohort", "score"] }).hidden).toEqual(["cohort", "score"]);
+    expect(defaultLook(normalizeAppearance({})).hidden).toEqual(fresh);
   });
 
   it("keeps the reader's pick through a preset and the default look", () => {

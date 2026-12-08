@@ -46,7 +46,7 @@ describe("parseFeedAppearance", () => {
         textSize: 110,
         hidden: ["reasons", "sparkles", "reasons", 4],
       }),
-    ).toEqual({ ...DEFAULT_FEED_APPEARANCE, win: "#00ff88", textSize: 110, hidden: ["reasons"] });
+    ).toEqual({ ...DEFAULT_FEED_APPEARANCE, win: "#00ff88", textSize: 110, hidden: ["reasons", "cohort"] });
   });
 
   it("hides model reasons and links only Terminal for accounts saved before those options", () => {
@@ -274,20 +274,24 @@ describe("parseFeedAppearance", () => {
     expect(parseFeedAppearance({ feesBadge: false, feesBadgeRev: 2 }).feesBadge).toBe(false);
     for (const bad of [2_000, 21_000, 4_500, "8000"])
       expect(parseFeedAppearance({ hideBelowMcapUsd: bad }).hideBelowMcapUsd).toBe(6_000);
-    // The score tile and TokenSage button are hidden by default. The calibrated 2x pill is not.
-    // A saved field list, including one that hid it, is kept as is.
-    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers"]);
-    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers"]);
+    // The score tile, TokenSage button and Cohort tile are hidden by default. The calibrated 2x pill
+    // is not. A saved field list, including one that hid it, is kept, with Cohort hidden once when it
+    // was saved before Cohort went off by default (HIDDEN_REV).
+    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers", "cohort"]);
+    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers", "cohort"]);
     expect(parseFeedAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
+      "cohort",
     ]);
+    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score"]);
     // Dark until the user picks a theme; a saved "auto" keeps following the device.
     expect(parseFeedAppearance({}).theme).toBe("dark");
     expect(parseFeedAppearance({ theme: "auto" }).theme).toBe("auto");
-    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual([]);
+    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual(["cohort"]);
+    expect(parseFeedAppearance({ hidden: [], hiddenRev: 2 }).hidden).toEqual([]);
   });
 
   it("lets an older dashboard build save without the options added since", () => {

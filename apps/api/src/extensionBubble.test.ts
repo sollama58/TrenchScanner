@@ -104,6 +104,25 @@ describe("the extension's bubble map", () => {
     ]);
   });
 
+  it("tells a block-one holder from a block-zero one (user ask 2026-12-08)", () => {
+    const blocks: BubbleScan = {
+      ...scan,
+      linkedHolders: [
+        { wallet: "z", pct: 3, blockZero: true },
+        { wallet: "o", pct: 2, blockZero: true, blockOne: true },
+        { wallet: "s", pct: 1, sniper: true },
+      ],
+      linkedClusters: [],
+      sameTimeClusters: [],
+    };
+    const map = overlayBubbleMap("m", "SYM", blocks, { takenAt: blocks.takenAt }, null);
+    expect(map.holders.map((h) => [h.wallet, h.trait, h.block])).toEqual([
+      ["z", "blockZero", 0],
+      ["o", "blockZero", 1],
+      ["s", "sniper", null],
+    ]);
+  });
+
   it("draws the top 50 while it is current, with the scan's types, and keeps the scan's totals", () => {
     const wide = {
       readAt: new Date(scan.takenAt.getTime() - 60_000),

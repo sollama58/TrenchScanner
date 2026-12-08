@@ -1,4 +1,8 @@
-> **Upload only `npm run package` output** (README "Release to the Chrome Web Store"): it has no content script or in-page frame, so the answers below, which say the extension never runs on a website, hold. The dev build (`npm run build`) carries the rings and must never be uploaded.
+> **Upload only `npm run package` output** (README "Release to the Chrome Web Store"). Since 0.10.0
+> there is one version (user ask 2026-12-08): the store package is the same extension as the
+> unpacked build, rings, coin window and Trade Buddy included, without the dev key. The answers
+> below describe it, and differ from 0.9.x's, which said it never runs on a website: re-enter the
+> privacy answers and site access justification on the next upload.
 
 # Chrome Web Store listing
 
@@ -10,8 +14,8 @@ justify.
 ## Store listing
 
 - **Name:** Trench Overlay
-- **Summary** (the manifest description, 132 characters at most): Your TrenchScanner alerts, with
-  their flags, in a panel beside Axiom, Terminal and GMGN.
+- **Summary** (the manifest description, 132 characters at most): Your TrenchScanner alerts in a
+  side panel, ringed on Axiom, Terminal and GMGN, with a bubble map window on each coin's page.
 - **Category:** Tools
 - **Language:** English
 - **Description** (plain text; the store shows it as written):
@@ -30,6 +34,16 @@ justify.
   • TrenchScanner's safety screen on every alert, with why a coin fails, and an option to hide the ones that do
   • Your own colour for each model and filter you follow
 
+  ON AXIOM, TERMINAL AND GMGN
+  • Your alerts ringed right on the boards, with their model or filter, odds and flags in a pill and a tooltip
+  • A coin window on every coin page: its live bubble map, its TrenchScanner card and its top holders, tagged (clusters, Block 0 and Block 1 snipers, fresh wallets, CEX funding, dev ties). Move it, resize it, fold it away
+  • The same tags beside each wallet the page names, in its holders and trades lists
+  • Optional: on-page alert cards, the safety screen's verdict on every board coin, and your own limits to dim or hide coins
+
+  TRADE BUDDY AND LOOK UP
+  • The coins your linked wallets hold, with each one's card, bubble map and PnL
+  • Any coin's card, bubble map and tagged holders, by its address
+
   NEVER MISS AN ALERT
   • Optional Chrome notifications for new alerts, even with the panel closed
   • An unread count on the toolbar icon
@@ -40,14 +54,15 @@ justify.
   • Updates every 5 seconds while the panel is open
 
   BUILT TO STAY OUT OF YOUR TRADING
-  The extension never runs on any website. It can't see your exchange pages, logins or wallet apps, and it can't trade or move funds. It only talks to TrenchScanner, using a key you can revoke anytime from Settings.
+  On Axiom, Terminal and GMGN it reads only the token and wallet addresses the page shows, never your logins, cookies or wallet. It can't trade or move funds. It only talks to TrenchScanner, using a key you can revoke anytime from Settings.
 
   GETTING STARTED
   Requires a paid TrenchScanner account. Install, open the panel, press Connect with TrenchScanner, and you're set. No keys to copy.
   ```
 
 - **Icon:** `static/icons/icon-128.png`
-- **Screenshots** (1280×800): `store/screenshot-1.png` (alerts), `store/screenshot-2.png` (settings)
+- **Screenshots** (1280×800): `store/screenshot-1.png` (alerts), `store/screenshot-2.png` (settings).
+  Add one of the coin window on a coin's page before the 0.10.0 upload.
 - **Small promo tile** (440×280): `store/promo-small.png`
 - **Marquee promo tile** (1400×560): `store/promo-marquee.png`
 - The images show what a paid, non-admin account sees: the AI reviewer's verdicts are admin-only.
@@ -56,10 +71,10 @@ justify.
 
 ## Privacy practices
 
-- **Single purpose:** Shows the user's own TrenchScanner token alerts (filter matches and model
-  calls), with holder stats, bubble maps and flags, in Chrome's side panel, and links to open each
-  token on the trading site the user picks. The store build has no Trade Buddy and no Look up (user
-  decision 2026-10-28; `__STORE__` in the code): they stay in the dev build only.
+- **Single purpose:** Shows TrenchScanner's reading of Solana tokens (the user's own alerts, holder
+  stats, bubble maps and flags) where the user trades them: in Chrome's side panel, and on Axiom,
+  Terminal and GMGN, whose boards and coin pages it marks. One version since 0.10.0 (user ask
+  2026-12-08): Trade Buddy and Look up, held back from the store before, are in it.
 - **Permission justifications:**
   - `storage`: keeps the user's TrenchScanner extension key, display settings and which alerts were
     already notified or read on this device.
@@ -69,15 +84,22 @@ justify.
     they turn it on in Settings.
   - `alarms`: checks the user's alerts once a minute for those notifications (new alerts and run
     alerts) and the toolbar icon's unread count, only while one of them is on.
-  - No host permissions: the extension calls only the TrenchScanner API, which allows it by CORS,
-    so it asks for no access to any site.
+  - No host permissions: the extension calls only the TrenchScanner API, which allows it by CORS.
+  - **Site access** (the content script's matches): `https://axiom.trade/*`, `https://*.axiom.trade/*`,
+    `https://*.padre.gg/*` (Terminal), `https://gmgn.ai/*` and `https://*.gmgn.ai/*`. It reads the
+    token addresses on their boards to ring the user's alerts, and on a coin's page the coin's
+    address and the wallet addresses shown, to tag the top holders and open the coin window. It
+    reads nothing else on those pages and runs on no other site.
 - **Remote code:** No. All code ships in the package.
-- **Data usage**, the boxes to tick (re-checked for 0.9.2 and for 0.9.10, audits EX-2 and EX-23: nothing new is stored or sent):
+- **Data usage**, the boxes to tick (0.10.0, one version):
   - **Authentication information**: the extension key.
-  - Not ticked: personally identifiable information, health, financial and payment information,
-    personal communications, location, web history, user activity, website content. The store build
-    reads no wallet's trades (no Trade Buddy), sends no typed address (no Look up), and never runs
-    on a website.
+  - **Website content**: the token and wallet addresses read on Axiom, Terminal and GMGN. A coin
+    page's address is sent to TrenchScanner for its map, card and holders; a board's addresses
+    only while the safety screen or the pill on every coin is on.
+  - **Financial and payment information**: Trade Buddy reads the trades of the wallets the user
+    linked on TrenchScanner, to show their coins and PnL.
+  - Not ticked: personally identifiable information, health, personal communications, location,
+    web history, user activity.
     The privacy policy also names what is kept with the account (display choices, snoozed coins) and
     the bubble map's site reads made with the key. Certify all three: not sold to third parties; not used or transferred for purposes unrelated to
     the single purpose; not used for creditworthiness or lending.
