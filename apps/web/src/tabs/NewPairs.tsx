@@ -3,7 +3,7 @@ import { api, ApiError } from "../api";
 import { usePolling } from "../hooks";
 import { ago, pct, shortAddress, signedPct, usd } from "../format";
 import { TokenImage } from "../components/TokenImage";
-import { ChartIcon } from "../components/Icons";
+import { ChartIcon, CheckIcon, CopyIcon } from "../components/Icons";
 import { openWallet } from "../walletModal";
 import {
   ageText,
@@ -168,25 +168,58 @@ function NewPairDetailView({ row }: { row: NewPairRow }) {
     };
   }, [row.mint]);
 
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(row.mint).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    });
+  };
+  const top = detail?.topHolders.holders.slice(0, 20) ?? [];
+  const topPct = Math.max(0, ...top.map((h) => h.pct ?? 0));
+  const priceTone =
+    row.priceChange24h == null || row.priceChange24h === 0 ? "" : row.priceChange24h > 0 ? "up" : "down";
+  const stats: { label: string; value: string; tone?: string }[] = [
+    { label: "Volume 24h", value: usd(row.volume24h) },
+    { label: "Price 24h", value: signedPct(row.priceChange24h, 0), tone: priceTone },
+    { label: "Off peak", value: pct(row.drawdown != null ? row.drawdown * 100 : null) },
+    { label: "Top 50", value: pct(row.top50Pct, 1) },
+    { label: "Dev", value: pct(row.devPct, 1) },
+    { label: "Kept 12h", value: pct(row.retention12h != null ? row.retention12h * 100 : null) },
+  ];
+
   return (
     <div className="new-pair-more">
-      <p className="small">
-        <span className="mono">{row.mint}</span>{" "}
-        <button
-          type="button"
-          className="link small"
-          onClick={() => void navigator.clipboard?.writeText(row.mint)}
-        >
-          Copy
-        </button>
-      </p>
-      <p className="small">
-        Volume 24h {usd(row.volume24h)} · Price 24h {signedPct(row.priceChange24h, 0)} · Off peak{" "}
-        {pct(row.drawdown != null ? row.drawdown * 100 : null)}
-        {" · "}Top 50 {pct(row.top50Pct, 1)} · Dev {pct(row.devPct, 1)} · Kept 12h{" "}
-        {pct(row.retention12h != null ? row.retention12h * 100 : null)}
-      </p>
-      {row.flags.length > 0 && <p className="small warn">{row.flags.map(flagText).join(" · ")}</p>}
+      {/* The whole CA is the copy button (user ask 2026-12-08): one click from the open row. */}
+      <button
+        type="button"
+        className={`new-pair-ca${copied ? " copied" : ""}`}
+        onClick={copy}
+        title="Copy contract address"
+        aria-label={`Copy contract address ${row.mint}`}
+      >
+        <span className="new-pair-ca-label">CA</span>
+        <span className="new-pair-ca-mint mono">{row.mint}</span>
+        <span className="new-pair-ca-act">
+          {copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+          {copied ? "Copied" : "Copy"}
+        </span>
+      </button>
+      <dl className="new-pair-stats">
+        {stats.map((s) => (
+          <div key={s.label} className="new-pair-stat">
+            <dt>{s.label}</dt>
+            <dd className={s.tone}>{s.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {row.flags.length > 0 && (
+        <ul className="new-pair-flags">
+          {row.flags.map((f) => (
+            <li key={f}>{flagText(f)}</li>
+          ))}
+        </ul>
+      )}
       {error ? (
         <p className="muted small">{error}</p>
       ) : !detail ? (
@@ -195,23 +228,35 @@ function NewPairDetailView({ row }: { row: NewPairRow }) {
         <p className="muted small">The top-holder check has not run on this token yet.</p>
       ) : (
         <>
-          <p className="faint small">
+          <p className="new-pair-holders-head faint small">
             Top holders, checked {ago(detail.topHolders.sampledAt)}
             {detail.topHolders.exited.length > 0 &&
               ` · ${detail.topHolders.exited.length} of the last top 10 left`}
           </p>
-          <ol className="new-pair-holders small">
-            {detail.topHolders.holders.slice(0, 20).map((h) => (
+          <ol
+            className="new-pair-holders small"
+            style={{ "--rows": Math.ceil(top.length / 2) } as React.CSSProperties}
+          >
+            {top.map((h, i) => (
               <li key={h.wallet}>
+                <span className="new-pair-holder-rank faint">{i + 1}</span>
                 <button type="button" className="link mono" onClick={() => openWallet(h.wallet)}>
                   {shortAddress(h.wallet)}
-                </button>{" "}
-                {pct(h.pct, 2)}
-                {h.isNew ? (
-                  <span className="faint"> new</span>
-                ) : h.changePct != null && h.changePct !== 0 ? (
-                  <span className="faint"> {signedPct(h.changePct, 0)}</span>
-                ) : null}
+                </button>
+                <span className="new-pair-holder-bar" aria-hidden="true">
+                  {/* Against the biggest holder shown, so the spread reads at a glance. */}
+                  <span
+                    style={{ width: `${topPct > 0 ? Math.max(0, ((h.pct ?? 0) / topPct) * 100) : 0}%` }}
+                  />
+                </span>
+                <span className="new-pair-holder-pct">{pct(h.pct, 2)}</span>
+                <span className="new-pair-holder-change">
+                  {h.isNew ? (
+                    <span className="new-pair-tag">new</span>
+                  ) : h.changePct != null && h.changePct !== 0 ? (
+                    <span className={h.changePct > 0 ? "up" : "down"}>{signedPct(h.changePct, 0)}</span>
+                  ) : null}
+                </span>
               </li>
             ))}
           </ol>
