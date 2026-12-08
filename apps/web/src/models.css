@@ -115,7 +115,7 @@
   margin-top: 6%;
 }
 
-/* The arcade pixel bots (components/pixelBot.ts): stepped, game-like motion for each moving part. */
+/* The arcade pixel bots (components/botSprites.ts): stepped, game-like motion for each moving part. */
 .pbot {
   display: block;
   overflow: visible;
