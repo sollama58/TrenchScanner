@@ -1,32 +1,13 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+/*
+ * The trade cards and figures the Portfolio tab shows. They were also the Trades pullout's until
+ * that pullout came off the page (user ask 2026-12-08): Portfolio has the same trades.
+ */
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Card } from "../api";
-import { usePolling } from "../hooks";
 import { ago, change, pct, shortAddress, signedPct, solUsdAgeText, usd } from "../format";
 import { openTokenModal } from "../tokenModal";
 import { TokenImage } from "./TokenImage";
-import { BrainIcon, ChartIcon, ChevronDownIcon, CloseIcon } from "./Icons";
-
-/** Wide enough for the panel's card grid; phones and narrow windows don't get it, as with Utility. */
-const DESKTOP_QUERY = "(min-width: 900px)";
-/** The closed handle's pictures, and the open panel's cards and figures (the API reuses an answer 8 s). */
-const HANDLE_POLL_MS = 60_000;
-const PANEL_POLL_MS = 15_000;
-
-function useMatches(query: string): boolean {
-  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const sync = () => setMatches(list.matches);
-    sync();
-    list.addEventListener("change", sync);
-    return () => list.removeEventListener("change", sync);
-  }, [query]);
-  return matches;
-}
-
-interface HandleView {
-  coins: { mint: string; symbol: string | null; imageUrl: string | null; closed: boolean; entryAt: string }[];
-}
+import { BrainIcon } from "./Icons";
 
 export interface TradeCoin {
   mint: string;
@@ -77,16 +58,6 @@ export interface TradeStats {
   entries: number;
 }
 
-interface PanelView {
-  coins: TradeCoin[];
-  stats: TradeStats;
-  solUsd: number | null;
-  /** When solUsd was read (ISO). Absent from older API builds. */
-  solUsdAt?: string | null;
-  /** When the API worked this answer out (ISO). Absent from older API builds. */
-  readAt?: string;
-}
-
 /** An open coin's price this old (or a stored one) is named on its card. */
 export const TRADE_PRICE_STALE_MS = 2 * 60_000;
 
@@ -111,177 +82,6 @@ export function tradeCardNote(coin: TradeCoin, now: number): string | null {
 export function updatedText(readAt: string | undefined, failed: boolean, now: number): string | null {
   if (!readAt) return null;
   return failed ? `Couldn't refresh · as of ${ago(readAt, now)}` : `Updated ${ago(readAt, now)}`;
-}
-
-/**
- * The TRADES panel (user ask 2026-10-18): for a Pro Mode wallet, a "TRADES" handle on the right
- * edge above the Utility one, showing the last three coins it bought, that pulls out its last ten
- * trades as small cards - each coin already scanned, so its token modal opens with the bubble map
- * ready - and its last 24 hours' trade figures. Its trades are read from the chain wherever they were made
- * (routes/proTrades.ts in the API). Desktop only, as the Utility panel is.
- */
-export function TradesDrawer() {
-  const desktop = useMatches(DESKTOP_QUERY);
-  if (!desktop) return null;
-  return <Drawer />;
-}
-
-function Drawer() {
-  const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(false);
-  const ref = useRef<HTMLElement>(null);
-  const handle = usePolling<HandleView>("/pro/trades?brief=1", HANDLE_POLL_MS);
-  const coins = handle.data?.coins ?? [];
-
-  // The Quick Trade handle sits just above this one, whose height moves with the coins on it.
-  useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>(".trades-drawer-handle");
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const root = document.documentElement;
-    const sync = () => root.style.setProperty("--trades-handle-h", `${el.offsetHeight}px`);
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    return () => {
-      ro.disconnect();
-      root.style.removeProperty("--trades-handle-h");
-    };
-  }, []);
-
-  // The Utility handle steps aside while this panel is out, so it never sits over it (styles.css).
-  useEffect(() => {
-    if (!open) return;
-    document.body.classList.add("trades-open");
-    return () => document.body.classList.remove("trades-open");
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const aside = ref.current;
-    // A popup over the panel (a coin's token modal) takes Escape and clicks for itself.
-    const inPopup = () => document.querySelector("dialog[open]") !== null;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !inPopup()) {
-        setOpen(false);
-        aside?.querySelector<HTMLButtonElement>(".trades-drawer-handle")?.focus();
-      }
-    };
-    const onDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (!target || inPopup() || aside?.contains(target)) return;
-      if (target instanceof Element && target.closest("dialog")) return;
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  }, [open]);
-
-  return (
-    <aside ref={ref} className={`trades-drawer${open ? " open" : ""}`} aria-label="Trades panel">
-      <button
-        type="button"
-        className="trades-drawer-handle"
-        aria-expanded={open}
-        aria-controls="trades-drawer-panel"
-        title={open ? "Close your trades" : "Your last trades, each coin scanned"}
-        onClick={() => {
-          setOpened(true);
-          setOpen((o) => !o);
-        }}
-      >
-        <ChartIcon size={18} />
-        <span className="trades-drawer-handle-text">Trades</span>
-        {coins.length > 0 && (
-          <span className="trades-handle-coins" aria-hidden="true">
-            {coins.map((c) => (
-              <TokenImage
-                key={c.mint}
-                url={c.imageUrl}
-                mint={c.mint}
-                size={48}
-                width={24}
-                height={24}
-                className={`trades-handle-coin${c.closed ? " closed" : ""}`}
-                fallback={
-                  <span className="trades-handle-coin placeholder">{(c.symbol ?? "?").slice(0, 2)}</span>
-                }
-              />
-            ))}
-          </span>
-        )}
-        <ChevronDownIcon size={16} className="trades-drawer-chev" />
-      </button>
-      <div id="trades-drawer-panel" className="trades-drawer-panel" inert={!open}>
-        {opened && <PanelBody open={open} onClose={() => setOpen(false)} />}
-      </div>
-    </aside>
-  );
-}
-
-function PanelBody({ open, onClose }: { open: boolean; onClose: () => void }) {
-  // `open=1` keeps the open coins on the scan while the panel is out, so their Now moves.
-  const { data, error } = usePolling<PanelView>(
-    `/pro/trades${open ? "?open=1" : ""}`,
-    open ? PANEL_POLL_MS : HANDLE_POLL_MS * 5,
-  );
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(id);
-  }, []);
-
-  return (
-    <>
-      <header className="util-drawer-head trades-drawer-head">
-        <div>
-          <span className="eyebrow">
-            <ChartIcon size={13} /> Trades
-          </span>
-          <h2>Your last trades</h2>
-        </div>
-        <div className="drawer-actions">
-          <span
-            className="faint small trades-live"
-            title={data?.readAt ? new Date(data.readAt).toLocaleString() : undefined}
-          >
-            <span className={`trades-live-dot${error && data ? " off" : ""}`} />{" "}
-            {updatedText(data?.readAt, !!(error && data), now) ?? "Following this wallet"}
-          </span>
-          <button type="button" className="ghost icon-btn" onClick={onClose} aria-label="Close your trades">
-            <CloseIcon size={16} />
-          </button>
-        </div>
-      </header>
-      {error && !data && (
-        <p className="error small util-drawer-error" role="alert">
-          Couldn&apos;t load your trades: {error.message}
-        </p>
-      )}
-      {data && <StatsStrip stats={data.stats} solUsd={data.solUsd} solUsdAt={data.solUsdAt} />}
-      <div className="trades-grid-wrap">
-        {!data ? (
-          !error && <p className="faint small trades-empty">Loading…</p>
-        ) : data.coins.length === 0 ? (
-          <p className="faint small trades-empty">
-            No trades yet. Buy a coin with this wallet, here or anywhere else, and it shows up here within
-            seconds, already scanned.
-          </p>
-        ) : (
-          <ul className="trades-grid">
-            {data.coins.map((c) => (
-              <li key={c.mint}>
-                <TradeCard coin={c} now={now} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </>
-  );
 }
 
 export function sol(n: number | null | undefined, signed = false): string {
