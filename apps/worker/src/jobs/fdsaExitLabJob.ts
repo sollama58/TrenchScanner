@@ -3,12 +3,14 @@ import {
   createLogger,
   labPointsFromPath,
   loadDataOutages,
+  Prisma,
   prisma,
   readFdsaExitPlan,
   runExitLab,
   type ExitLabReport,
   type LabSummary,
   type LabTrade,
+  type LearnedTraderModel,
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 import { unpackPath } from "./pricePathRecorder.js";
@@ -32,6 +34,8 @@ export const LAB_DAYS = 14;
  * each on the trainer's CPU (about a minute and a half at this size, the loop handed back between plans).
  */
 export const LAB_MAX_TRADES = 6_000;
+/** Exit model runs kept (ExitModel): two a day, so about two weeks of picks to compare. */
+export const EXIT_MODEL_KEEP = 30;
 const MINT_BATCH = 500;
 /** Points kept per coin: the first half hour after the alert, as far as the tape follows anyway. */
 const MAX_SEC_AFTER_ALERT = 30 * 60;
@@ -176,7 +180,40 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
-  const report = await runExitLab(trades, { pause: () => yieldLoop() });
+  const { learnedModel, ...report } = await runExitLab(trades, { pause: () => yieldLoop() });
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
-  return { ...exitLabMeta(report, alerts), outageAlerts };
+  const exitModelId = await saveExitModel(report, learnedModel ?? null);
+  return { ...exitLabMeta(report, alerts), outageAlerts, exitModelId };
+}
+
+/**
+ * Saves the run as the exit model (user ask 2026-12-08, "Build a full stack of entry and exit
+ * models"): the tuned rule, the learned trader riding on it and the exam, so a pick's history
+ * outlives the next run's heartbeat. Keeps the newest EXIT_MODEL_KEEP. Null when no plan was
+ * tuned (nothing to save).
+ */
+export async function saveExitModel(
+  report: Omit<ExitLabReport, "learnedModel">,
+  learner: LearnedTraderModel | null,
+): Promise<string | null> {
+  if (!report.tuned) return null;
+  const row = await prisma.exitModel.create({
+    data: {
+      trainTrades: report.trades.train,
+      testTrades: report.trades.test,
+      testFrom: report.testFrom ? new Date(report.testFrom) : null,
+      plan: report.tuned.plan as never,
+      learnerCut: report.learned?.cut ?? null,
+      learner: learner && report.learned ? (learner as never) : Prisma.DbNull,
+      exam: report as never,
+    },
+    select: { id: true },
+  });
+  const stale = await prisma.exitModel.findMany({
+    orderBy: { trainedAt: "desc" },
+    skip: EXIT_MODEL_KEEP,
+    select: { id: true },
+  });
+  if (stale.length > 0) await prisma.exitModel.deleteMany({ where: { id: { in: stale.map((r) => r.id) } } });
+  return row.id;
 }

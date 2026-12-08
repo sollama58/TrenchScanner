@@ -5,9 +5,11 @@ import {
   ENTRY_EXIT_TABS,
   buysByCheckpoint,
   describePlan,
+  describeSavedPlan,
   entryExamRows,
   entryExitTabFromHash,
   exitMixText,
+  exitRunFigures,
   hitText,
   labPlanLines,
   labRunInfo,
@@ -18,6 +20,7 @@ import {
   type EntrySide,
   type EntryTimerReport,
   type ExitLabResponse,
+  type ExitModelRun,
 } from "./adminEntryExitView";
 
 /**
@@ -277,7 +280,7 @@ function ExitTab() {
 
             <Panel
               title="Learned trader"
-              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It only ever sells earlier than the tuned rule. Shadow, and refit from scratch each run."
+              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
             >
               {learned ? (
                 <Table
@@ -297,9 +300,61 @@ function ExitTab() {
                 <p className="muted small">The last run had too little to train it on.</p>
               )}
             </Panel>
+
+            <ExitRuns />
           </div>
         );
       }}
     </Load>
+  );
+}
+
+const pp = (v: number | null) => (v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
+
+/** The exit model's saved runs: what each run picked and how it did on its held-out coins. */
+function ExitRuns() {
+  const q = usePolling<{ runs: ExitModelRun[] }>("/admin/models/exit", 5 * 60_000);
+  return (
+    <Panel
+      title="Past runs"
+      note="Each exit lab run, saved: the rule it picked, the learned trader's cut, and net return a trade on that run's held-out coins. Against the ladder is the gap to the bot's ladder on the same coins, in percentage points. The newest 30 are kept."
+    >
+      <Load q={q}>
+        {(d) => (
+          <Table
+            head={[
+              "Run",
+              "Coins (pick / grade)",
+              "Tuned rule",
+              "vs ladder",
+              "Learned trader",
+              "vs ladder",
+              "Ladder",
+              "Sell cut",
+              "Picked rule",
+            ]}
+            rows={d.runs.map((r) => {
+              const f = exitRunFigures(r);
+              return [
+                when(r.trainedAt),
+                <span className="num">
+                  {n(r.trainTrades)} / {n(r.testTrades)}
+                </span>,
+                <span className="num">{returnText(f.tuned)}</span>,
+                <span className="num">{pp(f.tunedOverLadder)}</span>,
+                <span className="num">{returnText(f.learned)}</span>,
+                <span className="num">{pp(f.learnedOverLadder)}</span>,
+                <span className="num">{returnText(f.ladder)}</span>,
+                <span className="num">
+                  {r.learner ? (r.learner.cut === null ? "never" : r.learner.cut.toFixed(2)) : "–"}
+                </span>,
+                <span className="small">{describeSavedPlan(r.plan) ?? "–"}</span>,
+              ];
+            })}
+            empty="No runs saved yet: the first lands with the next exit lab run (every 12 hours)."
+          />
+        )}
+      </Load>
+    </Panel>
   );
 }

@@ -181,7 +181,7 @@ const LAB_PLANS: { key: string; label: string; note: string }[] = [
   {
     key: "learned",
     label: "Learned trader (shadow)",
-    note: "A per-tick sell-everything model riding on the tuned rule. Refit every run, not saved yet.",
+    note: "A per-tick sell-everything model riding on the tuned rule. Shadow: nothing runs it yet.",
   },
   { key: "preLabDefault", label: "FDSA default before the lab", note: "FDSA's plan before 2026-11-07." },
   { key: "auditTrail", label: "Audit: 20% trail from 1.2x", note: "From the 2026-11-07 model audit." },
@@ -321,4 +321,49 @@ export function entryExitTabFromHash(hash: string): EntryExitTab {
   const m = /^#?admin\/entryexit\/([a-z]+)/.exec(hash);
   const id = m?.[1];
   return ENTRY_EXIT_TABS.some((t) => t.id === id) ? (id as EntryExitTab) : "entry";
+}
+
+/** One saved exit model run (GET /admin/models/exit, api's routes/adminExitModel.ts). */
+export interface ExitModelRun {
+  id: string;
+  trainedAt: string;
+  trainTrades: number;
+  testTrades: number;
+  testFrom: string | null;
+  plansTried: number | null;
+  plan: unknown;
+  learner: { cut: number | null; trees: number | null; rows: number | null; sellShare: number | null } | null;
+  test: { tuned: unknown; learned: unknown; ladder: unknown; fdsaDefault: unknown };
+}
+
+/**
+ * A run's held-out mean returns, and how far the tuned rule and the learned trader on it each
+ * beat the bot's ladder on the same coins (percentage points; null without both figures).
+ */
+export function exitRunFigures(run: ExitModelRun): {
+  tuned: number | null;
+  learned: number | null;
+  ladder: number | null;
+  fdsaDefault: number | null;
+  tunedOverLadder: number | null;
+  learnedOverLadder: number | null;
+} {
+  const mean = (v: unknown) => readLabSummary(v)?.meanReturnPct ?? null;
+  const tuned = mean(run.test.tuned);
+  const learned = mean(run.test.learned);
+  const ladder = mean(run.test.ladder);
+  const over = (a: number | null) => (a !== null && ladder !== null ? a - ladder : null);
+  return {
+    tuned,
+    learned,
+    ladder,
+    fdsaDefault: mean(run.test.fdsaDefault),
+    tunedOverLadder: over(tuned),
+    learnedOverLadder: over(learned),
+  };
+}
+
+/** A saved plan (an object, unlike the heartbeat's JSON text) in one line. */
+export function describeSavedPlan(plan: unknown): string | null {
+  return describePlan(readPlan(plan && typeof plan === "object" ? JSON.stringify(plan) : plan));
 }
