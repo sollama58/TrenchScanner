@@ -52,39 +52,52 @@ export { socialLinks };
 /** Clicks on these inside a card do their own thing rather than open the token modal. */
 const OWN_CLICK = "a, button, input, select, textarea, label, summary, [role='button']";
 
-/** The goal's two ends as multiples of the alert's market cap: the -50% stop and 2x. */
+/**
+ * The track's marks as multiples of the alert's market cap: the -50% stop at its left end, the 2x
+ * goal marked on it and 10x at its right end (user ask 2026-12-08: run it to 10x, not just 2x).
+ */
 const TRACK_STOP = 0.5;
 const TRACK_GOAL = 2;
+const TRACK_TOP = 10;
 
-/**
- * Where "Now" sits between the stop (-50%) and the goal (2x), from 0 to 1, with the alert (1x) at
- * a third; null without both market caps.
- */
-export function goalTrackAt(alertMcap: number, nowMcap: number | null): number | null {
-  if (!(alertMcap > 0) || nowMcap === null || !Number.isFinite(nowMcap)) return null;
-  const x = nowMcap / alertMcap;
-  return Math.min(1, Math.max(0, (x - TRACK_STOP) / (TRACK_GOAL - TRACK_STOP)));
+/** Where a multiple of the alert sits on the track, from 0 to 1, on a log scale. */
+function trackPos(x: number): number {
+  return Math.log(x / TRACK_STOP) / Math.log(TRACK_TOP / TRACK_STOP);
 }
 
 /**
- * The run from the alert toward 2x, or down toward the stop (card redesign, user ask 2026-12-08:
- * show the data "more efficiently and stylistically"): one thin bar under the figures, the goal
- * the project is judged on (curation/labels.ts).
+ * Where "Now" sits between the stop (-50%) and 10x, from 0 to 1, clamped; null without both
+ * market caps. Log-scaled, so the stop to the alert is as long as the alert to 2x: the alert
+ * lands about a quarter of the way along and 2x just under halfway.
+ */
+export function goalTrackAt(alertMcap: number, nowMcap: number | null): number | null {
+  if (!(alertMcap > 0) || nowMcap === null || !Number.isFinite(nowMcap) || nowMcap <= 0)
+    return nowMcap === 0 && alertMcap > 0 ? 0 : null;
+  return Math.min(1, Math.max(0, trackPos(nowMcap / alertMcap)));
+}
+
+/**
+ * The run from the alert toward 2x and on to 10x, or down toward the stop (card redesign, user ask
+ * 2026-12-08): one thin bar under the figures, the 2x goal the project is judged on
+ * (curation/labels.ts) marked on it.
  */
 function GoalTrack({ alertMcap, nowMcap }: { alertMcap: number; nowMcap: number | null }) {
   const at = goalTrackAt(alertMcap, nowMcap);
   if (at === null || nowMcap === null) return null;
-  const alertAt = (1 - TRACK_STOP) / (TRACK_GOAL - TRACK_STOP);
+  const alertAt = trackPos(1);
+  const goalAt = trackPos(TRACK_GOAL);
   const up = at >= alertAt;
   const x = nowMcap / alertMcap;
   const label = `${x >= 10 ? x.toFixed(0) : x.toFixed(2)}x of the alert: ${
-    x >= TRACK_GOAL
-      ? "past the 2x goal"
-      : x <= TRACK_STOP
-        ? "at the -50% stop"
-        : up
-          ? "on the way to 2x"
-          : "down toward the -50% stop"
+    x >= TRACK_TOP
+      ? "past 10x"
+      : x >= TRACK_GOAL
+        ? "past the 2x goal"
+        : x <= TRACK_STOP
+          ? "at the -50% stop"
+          : up
+            ? "on the way to 2x"
+            : "down toward the -50% stop"
   }`;
   return (
     <div
@@ -99,12 +112,14 @@ function GoalTrack({ alertMcap, nowMcap }: { alertMcap: number; nowMcap: number 
           style={{ left: `${Math.min(at, alertAt) * 100}%`, width: `${Math.abs(at - alertAt) * 100}%` }}
         />
         <span className="goal-track-alert" style={{ left: `${alertAt * 100}%` }} />
+        <span className="goal-track-goal" style={{ left: `${goalAt * 100}%` }} />
         <span className="goal-track-now" style={{ left: `${at * 100}%` }} />
       </div>
       <div className="goal-track-ends" aria-hidden>
         <span>Stop</span>
         <span style={{ left: `${alertAt * 100}%` }}>Alert</span>
-        <span>2x</span>
+        <span style={{ left: `${goalAt * 100}%` }}>2x</span>
+        <span>10x</span>
       </div>
     </div>
   );
@@ -466,7 +481,10 @@ export function AlertCard({
               {/* Each model a chip in its own colour with its score (Ember redesign, user ask 2026-12-08),
                   the two highest-scored first; past two, a "+N" chip opens the rest (user ask
                   2026-12-08: a coin many models called stacked a column of chips). */}
-              {(modelsOpen ? callChips : callChips.slice(0, CHIPS_SHOWN)).map(({ name, score }, i) => (
+              {(modelsOpen || callChips.length <= CHIPS_WHOLE
+                ? callChips
+                : callChips.slice(0, CHIPS_SHOWN)
+              ).map(({ name, score }, i) => (
                 <span
                   key={`${name}-${i}`}
                   className="model-chip"
@@ -477,7 +495,7 @@ export function AlertCard({
                   <span className="model-chip-score num">{score.toFixed(0)}</span>
                 </span>
               ))}
-              {callChips.length > CHIPS_SHOWN && (
+              {callChips.length > CHIPS_WHOLE && (
                 <button
                   type="button"
                   className="model-chip model-chip-more"
@@ -2255,8 +2273,12 @@ function TokenAvatar({ url, mint, symbol }: { url: string | null; mint: string; 
   );
 }
 
-/** Model chips a card shows before the "+N more" chip. */
+/**
+ * Model chips a card shows before the "+N more" chip; a coin three models called shows all three,
+ * since "+1 more" would take a chip's room anyway.
+ */
 const CHIPS_SHOWN = 2;
+const CHIPS_WHOLE = 3;
 
 /** The model pill's tooltip: the number beside a model's name is a rank, not odds. */
 const SCORE_HINT = "Rank score 0-100, not a probability";
