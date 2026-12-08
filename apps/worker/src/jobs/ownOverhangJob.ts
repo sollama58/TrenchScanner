@@ -31,7 +31,7 @@ const logger = createLogger("own-overhang");
  * quiet coin is two calls. What was read is kept in memory for the coin's window; a restart reads
  * the coin again from the start.
  *
- * Spend is the job's own: OWN_OVERHANG_DAILY_CREDITS (0, the default, is off) caps a UTC day's
+ * Spend is the job's own: OWN_OVERHANG_DAILY_CREDITS (0 is off) caps a UTC day's
  * Helius credits, counted here one per call asked and kept on each row, so the day's total
  * survives a restart. The job stops for the day at the cap; a reading under way finishes.
  *
