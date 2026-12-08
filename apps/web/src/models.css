@@ -710,3 +710,443 @@
     padding: 4px 10px;
   }
 }
+
+/* ---------- A model's window as a player card (user decision 2026-12-08, design H) ---------- */
+@media (min-width: 641px) {
+  .model-modal {
+    width: min(940px, calc(100vw - 32px));
+  }
+}
+.model-modal .about-body.model-detail {
+  padding: 0 0 20px;
+}
+.model-detail > :not(.pc):not(.pc-hood) {
+  margin-left: 24px;
+  margin-right: 24px;
+}
+
+/* The animated character (components/ModelCharacter.tsx). */
+.mchar {
+  --h: 24;
+  display: inline-block;
+  flex: none;
+}
+.mchar svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mchar-glow {
+  fill: hsl(var(--h) 85% 55% / 0.1);
+}
+.mchar-ring {
+  fill: none;
+  stroke: hsl(var(--h) 90% 72%);
+  stroke-width: 1.5;
+  opacity: 0;
+  transform-origin: 100px 100px;
+  animation: mchar-ring 3s ease-out infinite;
+}
+.mchar-ring.late {
+  animation-delay: 1.5s;
+}
+.mchar-orbit {
+  fill: hsl(var(--h) 90% 72%);
+  transform-origin: 100px 100px;
+  animation: mchar-spin 14s linear infinite;
+}
+.mchar-float {
+  animation: mchar-float 4s ease-in-out infinite;
+}
+.mchar-tile {
+  fill: hsl(var(--h) 50% 13%);
+  stroke: hsl(var(--h) 80% 62% / 0.5);
+  stroke-width: 1.5;
+}
+.mchar-glyph {
+  fill: none;
+  stroke: hsl(var(--h) 90% 72%);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mchar-glyph .fill,
+.mbadge .fill {
+  fill: hsl(var(--h) 90% 72%);
+}
+@keyframes mchar-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+@keyframes mchar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes mchar-float {
+  0%,
+  100% {
+    transform: translateY(3px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mchar-ring,
+  .mchar-orbit,
+  .mchar-float {
+    animation: none;
+  }
+}
+
+.pc-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.pc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pc-rank {
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #ffc08a;
+  color: #0b0b0c;
+  font-weight: 800;
+  font-size: 13px;
+}
+.pc-main {
+  display: flex;
+  flex-wrap: wrap;
+}
+.pc-who {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 22px 24px;
+  text-align: center;
+  border-right: 1px solid var(--border);
+  background: radial-gradient(
+    80% 50% at 50% 20%,
+    color-mix(in srgb, var(--brand-a) 10%, transparent),
+    transparent 70%
+  );
+}
+.pc-who h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.05;
+  font-weight: 800;
+}
+.pc-who p {
+  margin: 0;
+}
+.pc-style {
+  padding: 3px 14px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-weight: 700;
+  font-size: 14px;
+}
+.pc-how {
+  width: 100%;
+  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.pc-how div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.pc-how dt {
+  color: var(--muted);
+  flex: none;
+}
+.pc-how dd {
+  margin: 0;
+  text-align: right;
+}
+.pc-team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ember-grad);
+  color: #0b0b0c;
+  font-weight: 700;
+}
+.pc-team.on {
+  background: var(--brand-a);
+}
+.pc-stats {
+  flex: 2 1 400px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 24px 24px;
+}
+.pc-kicker {
+  color: var(--brand-ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.model-detail .pc-verdict {
+  margin: 4px 0 0;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 700;
+  text-wrap: balance;
+}
+.pc-dials {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.pc-dial {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.pc-dial strong {
+  font-size: 13.5px;
+}
+.pc-dial .small {
+  font-size: 12px;
+  line-height: 1.3;
+}
+.pc-ring {
+  position: relative;
+  width: 100%;
+  max-width: 112px;
+  aspect-ratio: 1;
+}
+.pc-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.pc-ring-track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 9;
+}
+.pc-ring-fill {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke: var(--brand-b);
+}
+.t-catch .pc-ring-fill {
+  stroke: #ffc08a;
+}
+.t-gain .pc-ring-fill {
+  stroke: var(--good-ink);
+}
+.t-loss .pc-ring-fill {
+  stroke: var(--bad-ink);
+}
+.pc-ring-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: clamp(15px, 2.2vw, 19px);
+  font-weight: 600;
+}
+.t-gain .pc-ring-value {
+  color: var(--good-ink);
+}
+.t-loss .pc-ring-value {
+  color: var(--bad-ink);
+}
+.pc-runs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--surface-2);
+}
+.pc-run {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 56px 64px;
+  gap: 10px;
+  align-items: center;
+}
+.pc-run .num {
+  font-family: var(--mono);
+  text-align: right;
+}
+.pc-goal {
+  text-align: right;
+}
+.pc-r4 {
+  background: #ffb070;
+}
+.pc-r10 {
+  background: #ffd2a8;
+}
+.pc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pc-chips span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.pc-chips b {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-weight: 500;
+}
+.pc-chips b.tone-loss {
+  color: var(--bad-ink);
+}
+.pc-chips b.tone-gain {
+  color: var(--good-ink);
+}
+
+/* Under the hood: everything the window showed before, folded away. */
+.pc-hood {
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.pc-hood > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 52px;
+  padding: 14px 24px;
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+.pc-hood > summary::-webkit-details-marker {
+  display: none;
+}
+.pc-hood > summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+}
+.pc-hood[open] > summary::after {
+  content: "−";
+}
+.pc-hood > summary .small {
+  font-weight: 400;
+}
+.pc-hood-body {
+  padding: 4px 24px 20px;
+  background: var(--surface-solid);
+}
+
+@media (max-width: 640px) {
+  .pc-who {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    column-gap: 14px;
+    row-gap: 8px;
+    align-items: center;
+    text-align: left;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 16px 16px 18px;
+  }
+  .pc-who .mchar {
+    grid-row: 1 / span 2;
+    width: 104px !important;
+    height: 104px !important;
+  }
+  .pc-who h2 {
+    font-size: 26px;
+    align-self: end;
+  }
+  .pc-who .pc-style {
+    justify-self: start;
+    align-self: start;
+  }
+  .pc-who > p,
+  .pc-who > .pc-how,
+  .pc-who > .pc-team,
+  .pc-who > .error {
+    grid-column: 1 / -1;
+  }
+  .pc-stats {
+    padding: 18px 16px 20px;
+    gap: 16px;
+  }
+  .pc-verdict {
+    font-size: 18px;
+  }
+  .pc-dials {
+    gap: 8px;
+  }
+  .pc-ring {
+    max-width: 76px;
+  }
+  .pc-ring-value {
+    font-size: 13px;
+  }
+  .pc-dial strong {
+    font-size: 12px;
+  }
+  .pc-dial .small {
+    display: none;
+  }
+  .pc-run {
+    grid-template-columns: 96px minmax(0, 1fr) 50px;
+  }
+  .pc-goal {
+    display: none;
+  }
+  .pc-hood > summary {
+    padding: 14px 16px;
+  }
+  .pc-hood-body {
+    padding: 4px 16px 18px;
+  }
+  .model-detail > :not(.pc):not(.pc-hood) {
+    margin-left: 16px;
+    margin-right: 16px;
+  }
+}
