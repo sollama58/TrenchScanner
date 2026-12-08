@@ -23,6 +23,7 @@ import { feeWalletNames } from "./walletNames.js";
 import { stonkCardFee, stonkLaunchFees, type StonkLaunchFee } from "./stonkLaunch.js";
 import { enrichCreatorFeeDeskRewards } from "./deskRewardMeta.js";
 import { SharedBatchCache } from "./sharedCache.js";
+import { quoteIconsFor } from "./quoteIcons.js";
 import { keptOtcDeskFeeForMint, otcDeskFeeForMint, otcDeskRoster, otcDeskRosterFor } from "./otcDesk.js";
 import {
   creatorFeeWalletAddresses,
@@ -138,9 +139,10 @@ function presentKeys(keys: readonly (string | null | undefined)[]): string[] {
 const WRAPPED_SOL_MINT = "So11111111111111111111111111111111111111112";
 
 /**
- * The image of each non-SOL quote coin, from its own Token row (most quotes are launches the scan
- * tracks). One indexed read for the page's distinct quotes, and none when every pair is in SOL,
- * which is nearly every page. A failed read leaves the badges without images, never the page.
+ * The image of each non-SOL quote coin: Jupiter's icon for that mint (quoteIcons.ts), else the
+ * coin's own Token row image (most quotes are launches the scan tracks). One indexed read for the
+ * page's distinct quotes, and none when every pair is in SOL, which is nearly every page. A failed
+ * read leaves the badges without images, never the page.
  */
 export async function quoteImagesByMint(
   mints: readonly (string | null | undefined)[],
@@ -149,16 +151,19 @@ export async function quoteImagesByMint(
     ...new Set(mints.filter((m): m is string => typeof m === "string" && m !== "" && m !== WRAPPED_SOL_MINT)),
   ];
   if (unique.length === 0) return new Map();
-  let rows: { mintAddress: string; imageUrl: string | null }[];
-  try {
-    rows = await prisma.token.findMany({
-      where: { mintAddress: { in: unique }, imageUrl: { startsWith: "https://" } },
-      select: { mintAddress: true, imageUrl: true },
-    });
-  } catch {
-    return new Map();
-  }
-  return new Map(rows.flatMap((r) => (r.imageUrl ? [[r.mintAddress, r.imageUrl] as const] : [])));
+  const [rows, icons] = await Promise.all([
+    prisma.token
+      .findMany({
+        where: { mintAddress: { in: unique }, imageUrl: { startsWith: "https://" } },
+        select: { mintAddress: true, imageUrl: true },
+      })
+      .catch(() => [] as { mintAddress: string; imageUrl: string | null }[]),
+    quoteIconsFor(unique),
+  ]);
+  const out = new Map(rows.flatMap((r) => (r.imageUrl ? [[r.mintAddress, r.imageUrl] as const] : [])));
+  // Jupiter's icon wins: some quote rows carry a paired launch's artwork (quoteIcons.ts).
+  for (const [mint, icon] of icons) out.set(mint, icon);
+  return out;
 }
 
 /**

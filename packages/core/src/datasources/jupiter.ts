@@ -334,6 +334,26 @@ export class JupiterClient {
     );
   }
 
+  /**
+   * Each mint's icon as Jupiter indexed it, for the pair badge on a card whose coin trades
+   * against another coin (apps/api curatedFeed.ts). Keyed by the mint Jupiter answered for, so a
+   * coin's artwork never lands on another (user report 2026-12-08: tokenized Tesla, Cloudflare and
+   * Gold showed launches paired with them). Mints it didn't answer, or answered without an https
+   * icon, are left out.
+   */
+  async tokenIcons(
+    mintAddresses: string[],
+    options: { deadlineMs?: number; failed?: Set<string> } = {},
+  ): Promise<Map<string, string>> {
+    const found = await this.search(
+      mintAddresses,
+      1,
+      { deadlineMs: options.deadlineMs, timeoutMs: options.deadlineMs, retries: 0, failed: options.failed },
+      parseJupiterIcons,
+    );
+    return new Map(found.map(({ token }) => [token.mintAddress, token.icon]));
+  }
+
   private async search<T>(
     mintAddresses: string[],
     concurrency: number,
@@ -438,6 +458,24 @@ export function parseJupiterMovingLaunches(body: unknown): DiscoveredCoin[] {
 }
 
 /** Exported for tests. Only the requested mints, each once. */
+/** Longest icon URL taken, as for a launch's (parseJupiterMovingLaunches). */
+const MAX_ICON_URL_CHARS = 500;
+
+/** Exported for tests. The requested mints' https icons, each once. */
+export function parseJupiterIcons(
+  body: unknown,
+  requested: Set<string>,
+): { mintAddress: string; icon: string }[] {
+  if (!Array.isArray(body)) return [];
+  const out = new Map<string, string>();
+  for (const t of body as JupiterToken[]) {
+    if (!t || typeof t.id !== "string" || !requested.has(t.id) || out.has(t.id)) continue;
+    const icon = typeof t.icon === "string" ? t.icon.trim() : "";
+    if (/^https:\/\/\S+$/.test(icon) && icon.length <= MAX_ICON_URL_CHARS) out.set(t.id, icon);
+  }
+  return [...out].map(([mintAddress, icon]) => ({ mintAddress, icon }));
+}
+
 export function parseJupiterTokens(body: unknown, requested: Set<string>): CandidateToken[] {
   if (!Array.isArray(body)) return [];
   const out = new Map<string, CandidateToken>();
