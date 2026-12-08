@@ -45,6 +45,14 @@ export const SIDE_LIKELY_BOT_MIN_SHARED = 50;
 export const SIDE_LOYAL_SHARE = 0.7;
 
 /**
+ * A wallet holding Probable Side labels for at least this many KOLs at once is a likely bot (user
+ * decision 2026-12-08): it loses them all. The 7-day likely-bot read compares one week only, so
+ * labels earned in different weeks piled up (one wallet held them for Cupsey, Decu, Jijo and
+ * Cented). One person rarely runs a side wallet for three KOLs. A transfer tie counts like any label.
+ */
+export const SIDE_MULTI_KOL_LABELS = 3;
+
+/**
  * Wallets marked as bots by hand (user ask 2026-10-15): treated as likely bots whatever their
  * numbers, so they are off every KOL's list (counted in its "likely bots hidden") and never carry
  * a Possible Side, Known Side or KOL Funded Wallet label.
@@ -66,7 +74,21 @@ export const POSSIBLE_SIDE_TIERS = [
   // User ask 2026-10-17: over 7 days, 70% on 100+ coins or 65% on 200+.
   { hours: 168, minPct: 70, minShared: 100 },
   { hours: 168, minPct: 65, minShared: 200 },
-] as const;
+  // User decision 2026-12-08: over 30 days, 70% of the KOL's coins on 25+, and at least
+  // minLoyalPct % of the wallet's own coins bought alongside the KOL (a side wallet buys what its
+  // owner buys; a busy wallet that also buys with everyone else does not). The 7-day tiers missed
+  // wallets that buy almost only with their KOL (82-100% of their own coins) once a KOL's pace
+  // fell under their coin counts. Only the KOLs' hourly run reads this span.
+  { hours: 720, minPct: 70, minShared: 25, minLoyalPct: 50 },
+] as const satisfies readonly PossibleSideTier[];
+
+/** One Probable Side tier; minLoyalPct also asks this share of the wallet's own coins in the span. */
+export interface PossibleSideTier {
+  hours: number;
+  minPct: number;
+  minShared: number;
+  minLoyalPct?: number;
+}
 export type SideTierHours = (typeof POSSIBLE_SIDE_TIERS)[number]["hours"];
 
 /**
@@ -106,8 +128,16 @@ export interface SideWalletRules {
   minShared: Record<SideWindow, number>;
   minPct: number;
   bot: { minCoins: number; minPct: number; days: number };
-  likelyBot: { minKols: number; minPct: number; minShared: number; window: SideWindow; loyalPct: number };
-  tiers: { hours: number; minPct: number; minShared: number }[];
+  likelyBot: {
+    minKols: number;
+    minPct: number;
+    minShared: number;
+    window: SideWindow;
+    loyalPct: number;
+    /** Labels for this many KOLs at once make a wallet a likely bot. */
+    labeledKols: number;
+  };
+  tiers: PossibleSideTier[];
   holdDays: number;
   /** A label with this many shared coins, or a transfer tie, is high confidence and never expires. */
   highConfidenceMinShared: number;
@@ -125,6 +155,7 @@ export function sideWalletRules(): SideWalletRules {
       minShared: SIDE_LIKELY_BOT_MIN_SHARED,
       window: "7d",
       loyalPct: SIDE_LOYAL_SHARE * 100,
+      labeledKols: SIDE_MULTI_KOL_LABELS,
     },
     tiers: POSSIBLE_SIDE_TIERS.map((t) => ({ ...t })),
     holdDays: POSSIBLE_SIDE_HOLD_DAYS,

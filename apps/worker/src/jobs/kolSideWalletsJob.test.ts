@@ -5,6 +5,7 @@ import { MARKED_BOT_WALLETS, POSSIBLE_SIDE_RULES_VERSION, prisma } from "@trench
 import {
   isBot,
   likelyBots,
+  multiKolWallets,
   possibleSides,
   rankSideWallets,
   POSSIBLE_SIDE_HOLD_MS,
@@ -118,6 +119,43 @@ describe("rankSideWallets", () => {
       { wallet: "big", shared: 200, pct: 66.7, kolCoins: 300, hours: 168 },
     ]);
     expect(possibleSides({ 168: span([{ side: "low", shared: 250 }], 400) })).toEqual([]);
+  });
+
+  it("labels 70% on 25 or more coins over 30 days when half the wallet's own coins were with the KOL", () => {
+    const span30 = (
+      pairs: { side: string; shared: number }[],
+      kolCoins: number,
+      own: Record<string, number>,
+    ) => ({
+      pairs: pairs.map((p) => ({ ...p, gapSec: 0 })),
+      kolCoins,
+      sideCoins: new Map(Object.entries(own)),
+    });
+    // 2026-12-08: 65 of a KOL's 69 coins, 65 of its own 67: a side wallet the 7-day tiers missed.
+    expect(possibleSides({ 720: span30([{ side: "loyal", shared: 65 }], 69, { loyal: 67 }) })).toEqual([
+      { wallet: "loyal", shared: 65, pct: 94.2, kolCoins: 69, hours: 720 },
+    ]);
+    // 126 of the KOL's 156 coins, but 891 of its own: a busy wallet, 14% loyal.
+    expect(possibleSides({ 720: span30([{ side: "busy", shared: 126 }], 156, { busy: 891 }) })).toEqual([]);
+    // Under 25 coins, or under 70%.
+    expect(possibleSides({ 720: span30([{ side: "few", shared: 24 }], 24, { few: 24 }) })).toEqual([]);
+    expect(possibleSides({ 720: span30([{ side: "low", shared: 30 }], 50, { low: 30 }) })).toEqual([]);
+    // A reader that has no own-coin counts (a wallet's bundle) never applies it.
+    expect(possibleSides({ 720: span([{ side: "loyal", shared: 65 }], 69) })).toEqual([]);
+  });
+
+  it("reads a wallet labeled for three or more KOLs as a likely bot", () => {
+    const label = (wallet: string, kolWallet: string) => ({ wallet, kolWallet });
+    const out = multiKolWallets([
+      label("copy", "Cupsey"),
+      label("copy", "Decu"),
+      label("copy", "Jijo"),
+      label("copy", "Decu"),
+      label("side", "Cupsey"),
+      label("side", "Decu"),
+    ]);
+    expect([...out.keys()]).toEqual(["copy"]);
+    expect([...out.get("copy")!].sort()).toEqual(["Cupsey", "Decu", "Jijo"]);
   });
 
   it("keeps the first tier a wallet meets", () => {
@@ -314,6 +352,35 @@ describe.skipIf(!dbAvailable)("kol side wallets job", () => {
       coins30d: 0,
       sides: { "30d": [] },
     });
+  });
+
+  it("takes every label from a wallet labeled for three or more KOLs, as a likely bot", async () => {
+    const now = Date.now();
+    const copy = `${TAG}-multicopy`;
+    const kols = [1, 2, 3].map((i) => `${TAG}-multikol${i}`);
+    await prisma.kolWallet.createMany({ data: kols.map((wallet) => ({ wallet, seenAt: new Date() })) });
+    await prisma.kolPossibleSide.createMany({
+      data: kols.map((kolWallet) => ({
+        wallet: copy,
+        kolWallet,
+        pct: 100,
+        shared: 30,
+        kolCoins: 30,
+        hours: 48,
+        computedAt: new Date(now - 86_400_000),
+        rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
+        highConfidence: true,
+      })),
+    });
+
+    await runKolSideWalletsJob({ now: () => now });
+    expect(await prisma.kolPossibleSide.count({ where: { wallet: copy } })).toBe(0);
+    expect(await prisma.sideWalletBot.findUnique({ where: { wallet: copy } })).toMatchObject({
+      reason: "likelyBot",
+      kols: [...kols].sort(),
+    });
+    expect(await prisma.kolSideLabelRemoval.count({ where: { wallet: copy, held: true } })).toBe(3);
+    await prisma.sideWalletBot.deleteMany({ where: { wallet: copy } });
   });
 
   it("drops a held label earned under older rules, even inside the hold", async () => {
