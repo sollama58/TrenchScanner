@@ -540,7 +540,7 @@ export async function fdsaHeartbeat(env: Env): Promise<Record<string, string | n
     maxSignalAgeSeconds: desk?.maxSignalAgeSeconds ?? null,
     // What the screen is, the score it needs to shortlist now, and whether that is ranked on the last day.
     screenSource: env.FDSA_SCREEN_SOURCE,
-    // What buys: the Opus decide, or the screen alone (FDSA_ENTRY_SOURCE).
+    // What buys: the Opus decide, the screen alone, or the screen with Opus's exit plans (FDSA_ENTRY_SOURCE).
     entrySource: env.FDSA_ENTRY_SOURCE,
     screenLine: line?.line ?? null,
     screenLineRanked: line?.ranked ?? null,
@@ -900,7 +900,10 @@ export async function reviewFdsaAlert(alert: FdsaAlert, env: Env): Promise<FdsaR
   return { screen: screen.verdict, ...decided };
 }
 
-/** What a shortlisted alert goes to: the decide stage, or straight to a buy (FDSA_ENTRY_SOURCE). */
+/**
+ * What a shortlisted alert goes to (FDSA_ENTRY_SOURCE): the decide stage, straight to a buy, or a
+ * buy whose exit plan the decide call writes ("screen-plan").
+ */
 function enterFdsaAlert(
   alert: FdsaAlert,
   env: Env,
@@ -909,9 +912,8 @@ function enterFdsaAlert(
   screen: FdsaScreenVerdict,
   models: FdsaModelContext | null,
 ): Promise<Omit<FdsaReviewOutcome, "screen">> {
-  return env.FDSA_ENTRY_SOURCE === "screen"
-    ? buyFromScreen(alert, base, screen)
-    : decideFdsaAlert(alert, env, base, desk, screen, models);
+  if (env.FDSA_ENTRY_SOURCE === "screen") return buyFromScreen(alert, base, screen);
+  return decideFdsaAlert(alert, env, base, desk, screen, models, env.FDSA_ENTRY_SOURCE === "screen-plan");
 }
 
 /**
@@ -961,7 +963,12 @@ async function buyFromScreen(
   return { decide: v, decideReviewId: id, stoppedAt: null };
 }
 
-/** The decide stage on a shortlisted alert. */
+/**
+ * The decide stage on a shortlisted alert. With `buyEvery` ("screen-plan"), the screen has already
+ * bought it: the call only writes the exit plan, every answer is read as a trade (the ranked
+ * reading at a line of 0, which falls back to the default plan when the answer's plan is unusable),
+ * and a failed call or a spent budget still buys, on the default plan.
+ */
 async function decideFdsaAlert(
   alert: FdsaAlert,
   env: Env,
@@ -969,6 +976,7 @@ async function decideFdsaAlert(
   desk: DeskState,
   screen: FdsaScreenVerdict,
   models: FdsaModelContext | null,
+  buyEvery = false,
 ): Promise<Omit<FdsaReviewOutcome, "screen">> {
   // The 20 nearest graded past calls, as the reviewer's shadow reviews see them: only rows whose
   // outcome was knowable at the alert, since this runs detached after it. Beside them, a
@@ -1002,13 +1010,19 @@ async function decideFdsaAlert(
   );
   if (!call) {
     stats.skippedBudget += 1;
+    if (buyEvery) return buyFromScreen(alert, base, screen);
     return { decide: null, decideReviewId: null, stoppedAt: "budget" };
   }
-  const bar = await tradeLine(env);
+  const bar = buyEvery ? { line: 0 } : await tradeLine(env);
   const read: FdsaRead<FdsaDecideVerdict> = readFdsaDecideAnswer(call.raw, call.meta, bar.line, {
-    ranked: env.FDSA_TRADE_TOP_PCT > 0,
+    ranked: buyEvery || env.FDSA_TRADE_TOP_PCT > 0,
   });
-  const v = read.verdict;
+  // Under "screen-plan" a failed or unusable answer still buys, on the default plan; its odds are
+  // not kept, since the call gave none.
+  const unanswered = buyEvery && read.verdict.decision !== "trade";
+  const v: FdsaDecideVerdict = unanswered
+    ? { ...read.verdict, decision: "trade", exitPlan: FDSA_DEFAULT_EXIT_PLAN }
+    : read.verdict;
   stats.decided += 1;
   sample(stats.decideMs, call.latencyMs);
   if (call.error) noteError(call.error);
@@ -1036,17 +1050,19 @@ async function decideFdsaAlert(
     env.FDSA_DECIDE_EFFORT,
     brief,
     call,
-    call.error
-      ? {}
-      : {
-          decision: v.decision,
-          probability2x: v.probability2x,
-          probability4x: v.probability4x,
-          conviction: v.conviction,
-          exitPlan: v.exitPlan ? (v.exitPlan as unknown as Prisma.InputJsonObject) : Prisma.DbNull,
-          reasoning: v.reasoning,
-          risks: v.risks,
-        },
+    unanswered
+      ? { decision: v.decision, exitPlan: v.exitPlan as unknown as Prisma.InputJsonObject }
+      : call.error
+        ? {}
+        : {
+            decision: v.decision,
+            probability2x: v.probability2x,
+            probability4x: v.probability4x,
+            conviction: v.conviction,
+            exitPlan: v.exitPlan ? (v.exitPlan as unknown as Prisma.InputJsonObject) : Prisma.DbNull,
+            reasoning: v.reasoning,
+            risks: v.risks,
+          },
     errorOf(call, read),
     read.refused,
   );

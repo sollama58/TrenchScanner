@@ -564,6 +564,68 @@ describe.skipIf(!dbAvailable)("FDSA review pipeline", () => {
     }
   });
 
+  it("buys every shortlisted alert on Opus's exit plan under screen-plan, whatever it answers (owner decision 2026-12-08)", async () => {
+    vi.setSystemTime(new Date("2001-03-27T12:00:00Z"));
+    const planEnv: Env = { ...env, FDSA_SCREEN_SOURCE: "model", FDSA_ENTRY_SOURCE: "screen-plan" };
+    const seedToken = await prisma.token.create({ data: { mintAddress: `${TAG}-plan-seed`, symbol: "S" } });
+    const pcts = [...Array<number>(54).fill(12), 30, 30, 30, 34, 34, 41];
+    await prisma.curatedAlert.createMany({
+      data: pcts.map((calibratedPct, i) => ({
+        tokenId: seedToken.id,
+        source: "catcher",
+        model: "catcher",
+        confidence: 50 + i,
+        calibratedPct,
+        anchorPriceUsd: 0.0001,
+        anchorMcapUsd: 10_000,
+        createdAt: new Date(),
+      })),
+    });
+    const withOdds = (calibratedPct: number) =>
+      ({ ...decision, source: "catcher", calibratedPct }) as CurationDecision;
+    // Tighter than the default, which is also the floor (withFdsaExitFloor), so it survives as written.
+    const opusPlan = { ...FDSA_DEFAULT_EXIT_PLAN, stopMultiple: 0.9 };
+    try {
+      // Opus answers "pass" at low odds: still bought, on Opus's own plan, with its odds kept.
+      const passed = { ...(await alertFor()), decision: withOdds(34) };
+      replies.push(
+        decideReply({ ...tradeAnswer, decision: "pass", probability2x: 0.05, exitPlan: opusPlan }),
+      );
+      const bought = await reviewFdsaAlert(passed, planEnv);
+      expect(replies).toHaveLength(0);
+      expect(bought.decide).toMatchObject({ decision: "trade", probability2x: 0.05 });
+      const row = await prisma.fdsaReview.findUniqueOrThrow({ where: { id: bought.decideReviewId! } });
+      expect(row).toMatchObject({
+        stage: "decide",
+        decision: "trade",
+        model: env.FDSA_DECIDE_MODEL,
+        error: null,
+      });
+      expect(row.probability2x).toBeCloseTo(0.05);
+      expect(readFdsaExitPlan(row.exitPlan)?.stopMultiple).toBeCloseTo(0.9);
+
+      // A failed call still buys, on the default plan, with no odds and the error kept.
+      const failed = { ...(await alertFor()), decision: withOdds(34) };
+      replies.push(new Anthropic.APIConnectionError({ message: "down" }));
+      const fallback = await reviewFdsaAlert(failed, planEnv);
+      expect(fallback.decide?.decision).toBe("trade");
+      const failedRow = await prisma.fdsaReview.findUniqueOrThrow({
+        where: { id: fallback.decideReviewId! },
+      });
+      expect(failedRow).toMatchObject({ decision: "trade", probability2x: null });
+      expect(failedRow.error).not.toBeNull();
+      expect(readFdsaExitPlan(failedRow.exitPlan)).toEqual(readFdsaExitPlan(FDSA_DEFAULT_EXIT_PLAN));
+
+      // Under the line the screen still drops it, with no call.
+      const low = { ...(await alertFor()), decision: withOdds(12) };
+      expect(await reviewFdsaAlert(low, planEnv)).toMatchObject({ stoppedAt: "dropped", decide: null });
+      expect(await fdsaHeartbeat(planEnv)).toMatchObject({ entrySource: "screen-plan" });
+    } finally {
+      await prisma.curatedAlert.deleteMany({ where: { tokenId: seedToken.id } });
+      await prisma.token.delete({ where: { id: seedToken.id } });
+    }
+  });
+
   it("screens on the scanner model's own odds against the last day's alerts, with no call (owner decision 2026-11-02)", async () => {
     vi.setSystemTime(new Date("2001-03-22T12:00:00Z"));
     const modelEnv: Env = { ...env, FDSA_SCREEN_SOURCE: "model" };
