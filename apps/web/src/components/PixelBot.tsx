@@ -1,9 +1,9 @@
 import { modelHue } from "../modelColor";
 import type { StyleKind } from "../modelStyle";
-import { botLayers, GRID_H, GRID_W } from "./pixelBot";
+import { botLayers, GRID_H, GRID_W } from "./botSprites";
 
 /**
- * A model's arcade pixel bot (pixelBot.ts) as an SVG that fills its box. `scanlines` lays CRT lines
+ * A model's arcade pixel bot (botSprites.ts) as an SVG that fills its box. `scanlines` lays CRT lines
  * over it, for the big places (the squad stage, the model window), not the small badges.
  * Decorative: the model's name is always written beside it.
  */
