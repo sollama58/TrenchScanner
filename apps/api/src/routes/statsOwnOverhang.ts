@@ -55,6 +55,7 @@ interface SeriesRow {
   inherited: number | null;
   unknown: number | null;
   overhang0: number | null;
+  market0: string | null;
 }
 
 export async function buildOwnOverhangReport(days: number, now = Date.now()) {
@@ -69,7 +70,8 @@ export async function buildOwnOverhangReport(days: number, now = Date.now()) {
            MIN(r."costedTokens") FILTER (WHERE r."minute" = 0) AS costed,
            MIN(r."inheritedTokens") FILTER (WHERE r."minute" = 0) AS inherited,
            MIN(r."unknownTokens") FILTER (WHERE r."minute" = 0) AS unknown,
-           MIN(r."overhang") FILTER (WHERE r."minute" = 0) AS "overhang0"
+           MIN(r."overhang") FILTER (WHERE r."minute" = 0) AS "overhang0",
+           MIN(r."market") FILTER (WHERE r."minute" = 0) AS "market0"
     FROM "OwnOverhangReading" r
     WHERE r."alertAt" >= ${since}
     GROUP BY r."mintAddress", r."alertAt"
@@ -91,6 +93,9 @@ export async function buildOwnOverhangReport(days: number, now = Date.now()) {
       ? [(Number(s.credits) - s.firstCredits) / (Number(s.readings) - 1)]
       : [],
   );
+
+  const markets: Record<string, number> = {};
+  for (const s of series) markets[s.market0 ?? "unrecorded"] = (markets[s.market0 ?? "unrecorded"] ?? 0) + 1;
 
   // Against CoinGecko's reading at the call, coin by coin.
   const pairs = await prisma.$queryRaw<{ own: number; cg: number }[]>(Prisma.sql`
@@ -132,6 +137,8 @@ export async function buildOwnOverhangReport(days: number, now = Date.now()) {
       medianInheritedShare: round(median(share((s) => s.inherited))),
       medianUnknownShare: round(median(share((s) => s.unknown))),
       withRatio: series.filter((s) => s.overhang0 !== null).length,
+      /** Series by what priced the first reading, or why nothing did (the job's `market`). */
+      markets,
       medianOverhang: round(median(series.flatMap((s) => (s.overhang0 === null ? [] : [s.overhang0])))),
     },
     againstCoinGecko: {
