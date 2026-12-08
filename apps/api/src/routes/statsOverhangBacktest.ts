@@ -46,6 +46,8 @@ export function curveAt(sold: number): { priceSol: number; liquiditySol: number 
 
 export interface BacktestCoin {
   overhang: number | null;
+  /** Tokens out of the curve at the call: how far the coin had already run. */
+  sold?: number;
   won: boolean;
   /** Fell to the stop without reaching 2x first. */
   stopped: boolean;
@@ -90,6 +92,44 @@ export function bandBacktest(coins: readonly BacktestCoin[]): {
       quarters.push(band(slice[0]!.overhang, q === 3 ? null : slice[slice.length - 1]!.overhang, slice));
     }
   return { fixed, quarters };
+}
+
+export interface BacktestCurveThird {
+  /** The third's span of tokens out of the curve. */
+  soldFrom: number;
+  soldTo: number;
+  /** The third's calls, the half with the lighter overhang and the half with the heavier. */
+  lighter: BacktestBand;
+  heavier: BacktestBand;
+}
+
+/**
+ * The same question with the run held still: the calls in thirds by how far up the curve the coin
+ * was, each third split at its own median overhang. Overhang grows as a coin climbs, and so does
+ * its momentum (first run 2026-12-08: more overhang went with more wins), so only a difference
+ * inside a third is overhang's own.
+ */
+export function bandByCurve(coins: readonly BacktestCoin[]): BacktestCurveThird[] {
+  const read = coins
+    .filter(
+      (c): c is BacktestCoin & { overhang: number; sold: number } =>
+        c.overhang !== null && c.sold !== undefined,
+    )
+    .sort((a, b) => a.sold - b.sold);
+  if (read.length < 6) return [];
+  return [0, 1, 2].map((t) => {
+    const third = read.slice(Math.floor((t * read.length) / 3), Math.floor(((t + 1) * read.length) / 3));
+    const byOverhang = [...third].sort((a, b) => a.overhang - b.overhang);
+    const mid = Math.floor(byOverhang.length / 2);
+    const lighter = byOverhang.slice(0, mid);
+    const heavier = byOverhang.slice(mid);
+    return {
+      soldFrom: third[0]!.sold,
+      soldTo: third[third.length - 1]!.sold,
+      lighter: band(lighter[0]!.overhang, lighter[lighter.length - 1]!.overhang, lighter),
+      heavier: band(heavier[0]!.overhang, null, heavier),
+    };
+  });
 }
 
 function median(values: number[]): number | null {
@@ -160,7 +200,7 @@ export async function buildOverhangBacktest(days: number, now = Date.now()) {
   for (const row of rows) {
     const curve = curveAt(row.sold);
     if (!curve || curve.liquiditySol <= 0) continue;
-    const outcome = { won: row.won, stopped: row.stopped };
+    const outcome = { won: row.won, stopped: row.stopped, sold: row.sold };
     transferredShare.push((row.heldTransferred ?? 0) / row.sold);
     const costed = row.heldCosted ?? 0;
     // Scaled to every holder: wallets without a cost are taken to sit like the ones with.
@@ -195,7 +235,15 @@ export async function buildOverhangBacktest(days: number, now = Date.now()) {
     /** The median share of the holders' supply that arrived by transfer (no cost on the tape). */
     medianTransferredShare: median(transferredShare),
     medianStrictCover: median(strictCover),
-    strict: { read: strict.filter((c) => c.overhang !== null).length, ...bandBacktest(strict) },
-    loose: { read: loose.filter((c) => c.overhang !== null).length, ...bandBacktest(loose) },
+    strict: {
+      read: strict.filter((c) => c.overhang !== null).length,
+      ...bandBacktest(strict),
+      byCurve: bandByCurve(strict),
+    },
+    loose: {
+      read: loose.filter((c) => c.overhang !== null).length,
+      ...bandBacktest(loose),
+      byCurve: bandByCurve(loose),
+    },
   };
 }
