@@ -29,6 +29,7 @@ import {
 import type { RouteTimings } from "../routeTimings.js";
 import { cacheReport, SharedCache } from "../sharedCache.js";
 import { buildOverhangBacktest } from "./statsOverhangBacktest.js";
+import { buildOwnOverhangReport } from "./statsOwnOverhang.js";
 import { marketCounts } from "../marketRows.js";
 import type { OnDemandLiveRefresher } from "../liveRefresh.js";
 import { exportQuerySchema, exportWindow, startExport } from "./statsExport.js";
@@ -424,6 +425,22 @@ export async function registerStatsRoutes(
       let cache = overhangBacktestCache.get(days);
       if (!cache) overhangBacktestCache.set(days, (cache = new SharedCache(10 * 60_000)));
       return cache.get(() => buildOverhangBacktest(days));
+    },
+  );
+
+  /**
+   * The on-chain Overhang readings' cost in Helius credits, their cover, and how they sit against
+   * CoinGecko's (statsOwnOverhang.ts).
+   */
+  const ownOverhangQuery = z.object({ days: z.coerce.number().int().min(1).max(30).default(7) });
+  app.get(
+    "/own-overhang",
+    { config: { rateLimit: { max: 6, timeWindow: "1 minute" } }, preHandler: guard },
+    async (request, reply) => {
+      const q = ownOverhangQuery.safeParse(request.query);
+      if (!q.success) return reply.code(400).send({ error: "days must be 1 to 30" });
+      reply.header("cache-control", "no-store");
+      return buildOwnOverhangReport(q.data.days);
     },
   );
 
