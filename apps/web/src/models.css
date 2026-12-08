@@ -109,17 +109,173 @@
     linear-gradient(150deg, hsl(var(--h) 55% 17%), hsl(var(--h) 45% 7%));
   border: 1px solid hsl(var(--h) 80% 60% / 0.38);
 }
-.mbadge svg {
-  width: 58%;
-  height: 58%;
-  fill: none;
-  stroke: hsl(var(--h) 90% 72%);
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.mbadge .pbot {
+  width: 84%;
+  height: 76%;
+  margin-top: 6%;
 }
-.mbadge .fill {
-  fill: hsl(var(--h) 90% 72%);
+
+/* The arcade pixel bots (components/pixelBot.ts): stepped, game-like motion for each moving part. */
+.pbot {
+  display: block;
+  overflow: visible;
+}
+.pbot g {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.pb-blink {
+  animation: pb-blink 3.6s steps(1) infinite;
+}
+.pb-antenna,
+.pb-glint,
+.pb-wave,
+.pb-tick,
+.pb-pulse {
+  animation: pb-glow 1.2s steps(2) infinite;
+}
+.pb-wave {
+  animation-duration: 0.6s;
+}
+.pb-tick {
+  animation-duration: 1.6s;
+}
+.pb-sway {
+  animation: pb-sway 2s steps(4) infinite;
+}
+.pb-swing {
+  transform-origin: 0% 100%;
+  animation: pb-swing 1.4s steps(4) infinite;
+}
+.pb-scan {
+  animation: pb-scan 2s steps(6) infinite;
+}
+.pb-flame {
+  animation: pb-flame 0.3s steps(2) infinite;
+}
+.pb-shake {
+  animation: pb-shake 0.3s steps(2) infinite;
+}
+.pb-hop,
+.pb-mate {
+  animation: pb-hop 1.2s steps(3) infinite;
+}
+.pb-late {
+  animation-delay: 0.2s;
+}
+.pb-later {
+  animation-delay: 0.4s;
+}
+.pb-mate + .pb-mate {
+  animation-delay: 0.5s;
+}
+.pb-rise {
+  animation: pb-rise 1.2s steps(4) infinite;
+}
+.pb-flip {
+  animation: pb-flip 2.4s steps(1) infinite;
+}
+.pb-crt {
+  fill: rgba(0, 0, 0, 0.28);
+}
+@keyframes pb-blink {
+  0% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 0;
+  }
+  97% {
+    opacity: 1;
+  }
+}
+@keyframes pb-glow {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes pb-sway {
+  0%,
+  100% {
+    transform: rotate(-3deg);
+  }
+  50% {
+    transform: rotate(3deg);
+  }
+}
+@keyframes pb-swing {
+  0%,
+  100% {
+    transform: rotate(-16deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+@keyframes pb-scan {
+  0%,
+  100% {
+    transform: translateX(-1px);
+  }
+  50% {
+    transform: translateX(2px);
+  }
+}
+@keyframes pb-flame {
+  0% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(0.5px);
+    opacity: 0.6;
+  }
+}
+@keyframes pb-shake {
+  0% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(0.2px, -0.2px);
+  }
+}
+@keyframes pb-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  33% {
+    transform: translateY(-1.3px);
+  }
+}
+@keyframes pb-rise {
+  0% {
+    transform: translateY(1px);
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-1px);
+    opacity: 0;
+  }
+}
+@keyframes pb-flip {
+  0% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pbot g {
+    animation: none;
+  }
 }
 
 /* The team on its stage, and its gauge (user pick 2026-12-08, "Squad stage"). */
@@ -873,17 +1029,6 @@
   fill: hsl(var(--h) 50% 13%);
   stroke: hsl(var(--h) 80% 62% / 0.5);
   stroke-width: 1.5;
-}
-.mchar-glyph {
-  fill: none;
-  stroke: hsl(var(--h) 90% 72%);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.mchar-glyph .fill,
-.mbadge .fill {
-  fill: hsl(var(--h) 90% 72%);
 }
 @keyframes mchar-ring {
   from {
