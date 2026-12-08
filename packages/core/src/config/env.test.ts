@@ -89,6 +89,16 @@ describe("appDomainForOrigin", () => {
 });
 
 describe("loadEnv", () => {
+  it("buys every shortlisted FDSA alert on Opus's exit plan by default (owner, 2026-12-08)", () => {
+    resetEnvCacheForTests();
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).FDSA_ENTRY_SOURCE).toBe("screen-plan");
+    resetEnvCacheForTests();
+    expect(loadEnv({ DATABASE_URL: "postgres://x", FDSA_ENTRY_SOURCE: "decide" }).FDSA_ENTRY_SOURCE).toBe(
+      "decide",
+    );
+    resetEnvCacheForTests();
+  });
+
   it("takes HELIUS_SENDER_URL only on a Helius host (the api key goes with it)", () => {
     resetEnvCacheForTests();
     expect(loadEnv({ DATABASE_URL: "postgres://x" }).HELIUS_SENDER_URL).toBe("");
