@@ -1315,6 +1315,28 @@ export interface FilterInput {
   shareOnLeaderboard: boolean;
 }
 
+/** One side of a filter preview (core's filters/preview.ts): each coin once, at its first counted moment. */
+export interface FilterPreviewTally {
+  tokens: number;
+  graded: number;
+  won2x: number;
+  won4x: number;
+  won10x: number;
+  tenXGraded: number;
+}
+
+/** POST /filters/preview: what a draft would have caught over the last day or week. */
+export interface FilterPreview {
+  hours: number;
+  since: string;
+  caught: FilterPreviewTally;
+  /** Every coin in the draft's market-cap range over the window. */
+  market: FilterPreviewTally;
+  /** Criteria the replay can't read from a stored moment, skipped. */
+  unchecked: string[];
+  truncated: boolean;
+}
+
 export interface Filter extends FilterInput {
   id: string;
   createdAt: string;

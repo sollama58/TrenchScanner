@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { AppConfig, FilterInput } from "../api";
-import { usd } from "../format";
+import { post, type AppConfig, type FilterInput, type FilterPreview } from "../api";
+import { pct, usd } from "../format";
 import {
   GROUPS,
   LAUNCHPAD_CHOICES,
@@ -15,7 +15,9 @@ import {
   applySafetyLevel,
   draftProblem,
   groupSetCount,
+  previewCriteria,
   safetyLevel,
+  uncheckedText,
   type WizardStepId,
 } from "../filterWizard";
 import { FILTER_COLORS, FILTER_ICONS, filterCardStyle } from "../filterStyle";
@@ -54,6 +56,8 @@ export function FilterWizard({
   const ref = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState<WizardStepId>("look");
   const [problem, setProblem] = useState<string | null>(null);
+  const [previewHours, setPreviewHours] = useState<24 | 168>(24);
+  const preview = useFilterPreview(draft, previewHours);
   const index = WIZARD_STEPS.findIndex((s) => s.id === step);
   const next = WIZARD_STEPS[index + 1];
   const prev = index > 0 ? WIZARD_STEPS[index - 1] : undefined;
@@ -175,16 +179,18 @@ export function FilterWizard({
               </section>
             )}
             {step === "narrative" && <NarrativeStep draft={draft} set={set} config={config} />}
-            {step === "review" && <ReviewStep draft={draft} set={set} isNew={isNew} />}
+            {step === "review" && <ReviewStep draft={draft} set={set} isNew={isNew} preview={preview} />}
           </div>
         </div>
 
         <footer className="fw-foot">
           <div className="fw-foot-note">
-            {(problem ?? saveError) && (
+            {problem || saveError ? (
               <p className="error small" role="alert">
                 {problem ?? `Couldn't save: ${saveError}`}
               </p>
+            ) : (
+              <PreviewLine preview={preview} hours={previewHours} onHours={setPreviewHours} />
             )}
           </div>
           <div className="row gap-s">
@@ -547,11 +553,53 @@ function NarrativeStep({
   );
 }
 
-function ReviewStep({ draft, set, isNew }: { draft: FilterInput; set: Setter; isNew: boolean }) {
+function ReviewStep({
+  draft,
+  set,
+  isNew,
+  preview,
+}: {
+  draft: FilterInput;
+  set: Setter;
+  isNew: boolean;
+  preview: PreviewState;
+}) {
   const lines = Number.isFinite(draft.mcapMin) && Number.isFinite(draft.mcapMax) ? criteriaLines(draft) : [];
+  const p = preview.data;
   return (
     <section className="fw-section">
       <StepHead title="Review" text="What this filter checks, in plain words. Anything not listed matches." />
+      {p && (
+        <div className="fw-backtest" aria-live="polite">
+          <span className="eyebrow">Backtest · last {p.hours === 24 ? "24 hours" : "7 days"}</span>
+          <div className="fw-backtest-grid">
+            <Stat
+              label="Coins caught"
+              value={String(p.caught.tokens)}
+              sub={`of ${p.market.tokens} in your range`}
+            />
+            <Stat
+              label="Doubled"
+              value={rate(p.caught.won2x, p.caught.graded)}
+              sub={`market ${rate(p.market.won2x, p.market.graded)}`}
+            />
+            <Stat
+              label="Hit 4x"
+              value={rate(p.caught.won4x, p.caught.graded)}
+              sub={`market ${rate(p.market.won4x, p.market.graded)}`}
+            />
+            <Stat
+              label="Hit 10x"
+              value={rate(p.caught.won10x, p.caught.tenXGraded)}
+              sub={`market ${rate(p.market.won10x, p.market.tenXGraded)}`}
+            />
+          </div>
+          <p className="muted small">
+            A replay of the scanner&apos;s decision moments through these settings, each coin counted once, at
+            the first moment it would have passed. {uncheckedText(p.unchecked)}
+          </p>
+        </div>
+      )}
       <ul className="fw-review">
         {lines.map((l) => (
           <li key={l}>{l}</li>
@@ -671,6 +719,97 @@ function ThemePicker({
           </label>
         ))}
       </div>
+    </div>
+  );
+}
+
+interface PreviewState {
+  data: FilterPreview | null;
+  loading: boolean;
+  error: string | null;
+}
+
+/** How long the builder waits after an edit before asking for a new preview. */
+const PREVIEW_DEBOUNCE_MS = 700;
+
+/**
+ * The draft's backtest (POST /filters/preview), asked again a moment after each edit. An answer to
+ * an older draft is dropped; a draft that can't be saved yet asks nothing.
+ */
+function useFilterPreview(draft: FilterInput, hours: 24 | 168): PreviewState {
+  const [state, setState] = useState<PreviewState>({ data: null, loading: false, error: null });
+  const seq = useRef(0);
+  const key = draftProblem(draft) ? null : JSON.stringify(previewCriteria(draft));
+  useEffect(() => {
+    if (key === null) return;
+    const n = ++seq.current;
+    setState((s) => ({ ...s, loading: true }));
+    const timer = window.setTimeout(() => {
+      post<FilterPreview>("/filters/preview", { hours, criteria: JSON.parse(key) as unknown })
+        .then((data) => {
+          if (n === seq.current) setState({ data, loading: false, error: null });
+        })
+        .catch((e: unknown) => {
+          if (n === seq.current)
+            setState((s) => ({ ...s, loading: false, error: e instanceof Error ? e.message : String(e) }));
+        });
+    }, PREVIEW_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [key, hours]);
+  return state;
+}
+
+function rate(won: number, of: number): string {
+  return of > 0 ? pct((won / of) * 100) : "–";
+}
+
+function PreviewLine({
+  preview,
+  hours,
+  onHours,
+}: {
+  preview: PreviewState;
+  hours: 24 | 168;
+  onHours: (h: 24 | 168) => void;
+}) {
+  const p = preview.data;
+  return (
+    <p className={`fw-preview small${preview.loading ? " loading" : ""}`} aria-live="polite">
+      <span className="fw-preview-dot" aria-hidden="true" />
+      {p ? (
+        <span>
+          Last {p.hours === 24 ? "24h" : "7 days"} this filter would have caught{" "}
+          <strong className="num">{p.caught.tokens}</strong> coins
+          {p.caught.graded > 0 && (
+            <>
+              , <strong className="num">{rate(p.caught.won2x, p.caught.graded)}</strong> doubled (market{" "}
+              {rate(p.market.won2x, p.market.graded)})
+            </>
+          )}
+        </span>
+      ) : preview.error ? (
+        <span>Couldn&apos;t run the preview: {preview.error}</span>
+      ) : (
+        <span>Working out what this filter would have caught…</span>
+      )}
+      <select
+        aria-label="Preview window"
+        value={hours}
+        onChange={(e) => onHours(Number(e.target.value) as 24 | 168)}
+      >
+        <option value={24}>24h</option>
+        <option value={168}>7d</option>
+      </select>
+    </p>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="fw-stat">
+      <span className="fw-stat-label">{label}</span>
+      <strong className="num">{value}</strong>
+      <span className="faint small">{sub}</span>
     </div>
   );
 }

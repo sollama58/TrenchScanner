@@ -142,3 +142,26 @@ export function rankFilters<T extends Pick<Filter, "trackRecord">>(
 
 /** The graded alerts a filter needs before it ranks (and the hero names it). */
 export const MIN_GRADED_TO_RANK = 10;
+
+/** The draft as the preview reads it: the criteria alone, less its name, look and switches. */
+export function previewCriteria(
+  d: FilterInput,
+): Omit<FilterInput, "name" | "color" | "icon" | "isActive" | "shareOnLeaderboard"> {
+  const { name: _n, color: _c, icon: _i, isActive: _a, shareOnLeaderboard: _s, ...criteria } = d;
+  return criteria;
+}
+
+/** What the preview says it skipped, in the builder's words. */
+export const PREVIEW_UNCHECKED: Record<string, string> = {
+  excludeCriticalRiskFlags: "the RugCheck flag",
+  narrativeKeywords: "keywords",
+  narrativeCategories: "sub-themes",
+  excludeNarrativeCategories: "sub-themes",
+};
+
+export function uncheckedText(unchecked: readonly string[]): string | null {
+  const words = [...new Set(unchecked.map((u) => PREVIEW_UNCHECKED[u] ?? u))];
+  if (words.length === 0) return null;
+  const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  return `The preview can't check ${list}, so it may count a few coins the filter would skip.`;
+}
