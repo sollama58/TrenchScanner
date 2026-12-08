@@ -334,4 +334,19 @@ describe.skipIf(!dbAvailable)("runOwnOverhangJob", () => {
       failed: 1,
     });
   });
+
+  it("counts a failed reading's spend toward the day and does not pay for it again", async () => {
+    const reader = fakeReader();
+    reader.getTopHoldersBatch.mockImplementationOnce(
+      () => Promise.resolve(new Map([[MINT, { status: "failed" as const }]])) as never,
+    );
+    const failed = await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW });
+    expect(failed).toMatchObject({ read: 0, failed: 1 });
+    expect(failed.credits).toBeGreaterThan(0);
+    // The next pass inside the same minute's window: the failed reading is not asked again, and
+    // the day's count still holds what it cost.
+    const next = await runOwnOverhangJob({ reader, dailyCredits: 500, now: () => NOW + 20_000 });
+    expect(next).toMatchObject({ read: 0, failed: 0, creditsToday: failed.credits });
+    expect(reader.getTopHoldersBatch).toHaveBeenCalledTimes(1);
+  });
 });

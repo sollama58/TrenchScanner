@@ -170,6 +170,7 @@ function ModelDetail({
   const history = usePolling<ModelRunHistory>(`${api}/models/${encodeURIComponent(e.id)}/runs`, 300_000);
   const myRuns = history.data?.runs ?? runs.filter((r) => r.contestant === e.id);
   const [allRuns, setAllRuns] = useState(false);
+  const [hoodOpened, setHoodOpened] = useState(false);
   const latestRun = myRuns[0] ?? null;
   // The held-out exam figure, as the Previous iterations table below shows it (the in-sample
   // calibration only when a run has no held-out exam).
@@ -194,7 +195,7 @@ function ModelDetail({
         onClose={onClose}
       />
 
-      <details className="pc-hood">
+      <details className="pc-hood" onToggle={(ev) => ev.currentTarget.open && setHoodOpened(true)}>
         <summary>
           <span>Under the hood</span>
           <span className="muted small">
@@ -207,7 +208,9 @@ function ModelDetail({
               <h3>Performance by window</h3>
               <span className="muted small">Its live alerts, window by window</span>
             </header>
-            <PerfBreakdown entry={e} api={api} days={days} targets={t} tenXGoal={tenXGoal} />
+            {/* Mounted once opened: a closed <details> still mounts its children, and this reads five
+                leaderboards every two minutes (audit 2026-12-08). */}
+            {hoodOpened && <PerfBreakdown entry={e} api={api} days={days} targets={t} tenXGoal={tenXGoal} />}
           </section>
 
           <section className="pc-sec">

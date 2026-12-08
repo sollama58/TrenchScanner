@@ -450,7 +450,14 @@ export async function runKolSideWalletsJob(
     },
     select: { wallet: true, kolWallet: true },
   });
-  const multi = multiKolWallets([...held, ...possible]);
+  // Labels already taken from a likely bot count too: they are deleted below, so without these the
+  // next run would see only what it re-earned this hour and could give the labels back (audit
+  // 2026-12-08). KolSideLabelRemoval keeps them POSSIBLE_SIDE_HOLD_DAYS past their last run.
+  const removedFromBots = await prisma.kolSideLabelRemoval.findMany({
+    where: { reason: "likelyBot", lastAt: { gte: new Date(now.getTime() - POSSIBLE_SIDE_HOLD_MS) } },
+    select: { wallet: true, kolWallet: true },
+  });
+  const multi = multiKolWallets([...held, ...removedFromBots, ...possible]);
   for (const [wallet, kolsOf] of multi) {
     botLike.add(wallet);
     for (const kol of kolsOf) addTo(botKols, wallet, kol);

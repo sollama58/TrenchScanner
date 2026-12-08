@@ -380,6 +380,24 @@ describe.skipIf(!dbAvailable)("kol side wallets job", () => {
       kols: [...kols].sort(),
     });
     expect(await prisma.kolSideLabelRemoval.count({ where: { wallet: copy, held: true } })).toBe(3);
+
+    // Next hour it holds a label for one KOL again: the labels taken last run still count, so it
+    // stays a likely bot and loses this one too.
+    await prisma.kolPossibleSide.create({
+      data: {
+        wallet: copy,
+        kolWallet: kols[0]!,
+        pct: 100,
+        shared: 30,
+        kolCoins: 30,
+        hours: 48,
+        computedAt: new Date(now),
+        rulesVersion: POSSIBLE_SIDE_RULES_VERSION,
+        highConfidence: true,
+      },
+    });
+    await runKolSideWalletsJob({ now: () => now + 3_600_000 });
+    expect(await prisma.kolPossibleSide.count({ where: { wallet: copy } })).toBe(0);
     await prisma.sideWalletBot.deleteMany({ where: { wallet: copy } });
   });
 

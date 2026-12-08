@@ -150,6 +150,8 @@ export function FiltersTab() {
       // "Only alerts both caught" counts switched-on filters alone (the feed, its stats and the
       // feed catch), and a deleted filter takes its alerts with it: the cached answers are stale.
       invalidate("/matches");
+      // Every window's list (/filters, /filters?days=…): Scope and Customize read the plain one.
+      invalidate("/filters");
       invalidate("/curated/models");
       return true;
     } catch (e) {

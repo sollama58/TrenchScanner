@@ -29,9 +29,11 @@ export function TradeWindow({ link, wallet }: { link: TradeWindowLink; wallet: s
   const ready = useWalletReady(owner);
   const otherAccount = link.expect !== null && !walletMatchesShort(wallet, link.expect);
 
+  // Marks the page as the pop-up. Not "trade-window-body": that is the panel's class below, and on
+  // <body> it framed the whole window (audit 2026-12-08).
   useEffect(() => {
-    document.body.classList.add("trade-window-body");
-    return () => document.body.classList.remove("trade-window-body");
+    document.body.classList.add("trade-window-page");
+    return () => document.body.classList.remove("trade-window-page");
   }, []);
 
   return (

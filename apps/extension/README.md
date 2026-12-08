@@ -429,3 +429,11 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   open tabs follow a change live (`storage.onChanged`).
 - **Holder tags sit above the name**, inside the row, so they no longer push the name aside
   (`holderMarks.ts`).
+
+0.12.1 (audit 2026-12-08):
+
+- **A minimized coin window stops reading.** Its frame is emptied, as a closed window's is, and
+  loads the coin afresh when opened again; before, every tab's minimized square kept the map and
+  the coin card polling the API.
+- **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
+  is asked, so the next tick no longer finds it too fresh and skips.
