@@ -200,6 +200,24 @@ const envSchema = z.object({
     .default("true")
     .transform((v) => v === "true"),
 
+  // New Pairs (ported from HolDEX, user decisions 2026-12-07 "Ship filter on HolDEX, then port"
+  // and "Signed-in users, free"): tokens that graduated from Pump.fun, Meteora DBC and LaunchLab in
+  // the last 14 days, scored on holder growth, with the rug and fake-holder cuts. Always on (user
+  // ask 2026-12-07, "hardcode it to turned on"); NEWPAIRS_HELIUS_DAILY_CREDITS=0 stops its Helius
+  // spend, and NEWPAIRS_DISCOVERY_SOURCE=free keeps discovery off Helius.
+  // Ceiling on the Helius credits New Pairs spends a day (discovery fallback plus holder samples,
+  // counted in NewPairCreditDay). The admin panel can lower it, never raise it.
+  NEWPAIRS_HELIUS_DAILY_CREDITS: z.coerce.number().int().nonnegative().default(10_000),
+  // Comma-separated launchpads to watch (pumpfun, meteora-dbc, launchlab); empty means all.
+  NEWPAIRS_DETECTORS: z.string().optional().default(""),
+  // Where discovery reads graduations: "auto" uses free public RPCs and falls back to Helius
+  // getTransactionsForAddress only when they lag; "free" never spends; "helius" always does.
+  // Free RPC saves about 8,600 Helius credits a day.
+  NEWPAIRS_DISCOVERY_SOURCE: z.enum(["auto", "free", "helius"]).default("auto"),
+  // Public RPC URLs (comma-separated, https, never Helius) for free discovery; empty means
+  // publicnode and mainnet-beta.
+  NEWPAIRS_RPC_URLS: z.string().optional().default(""),
+
   // One minute. Not a performance figure - a full cycle takes ~10 seconds - but a rate-limit one:
   // RugCheck is called once per in-band candidate per cycle, so this interval used to multiply its
   // traffic one-for-one and was held at 7 minutes because of it. RUGCHECK_CACHE_TTL_MINUTES below

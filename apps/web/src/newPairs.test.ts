@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { ageText, flagText, launchpadName, scoreNote } from "./newPairs";
+
+describe("New Pairs display helpers", () => {
+  const now = Date.parse("2026-12-07T12:00:00Z");
+  it("says a token's age from its graduation", () => {
+    expect(ageText("2026-12-07T11:15:00Z", now)).toBe("45m");
+    expect(ageText("2026-12-07T05:00:00Z", now)).toBe("7h");
+    expect(ageText("2026-12-04T08:00:00Z", now)).toBe("3d 4h");
+    expect(ageText("2026-12-05T12:00:00Z", now)).toBe("2d");
+    // A clock slightly behind never shows a negative age
+    expect(ageText("2026-12-07T12:01:00Z", now)).toBe("0m");
+  });
+  it("names launchpads and flags", () => {
+    expect(launchpadName("meteora-dbc")).toBe("Meteora DBC");
+    expect(launchpadName("Bags")).toBe("Bags");
+    expect(launchpadName(null)).toBe("Other");
+    expect(flagText("bundle")).toBe("Bundled supply");
+    expect(flagText("unknown")).toBe("unknown");
+  });
+  it("says what a score rests on", () => {
+    expect(scoreNote({ scoreState: "holders_pending", confidence: 0.4 })).toBe(
+      "Market data only: the top-holder check has not run yet. Confidence 40%.",
+    );
+    expect(scoreNote({ scoreState: "full", confidence: null })).toBe("Market and top-holder data.");
+  });
+});
+
+describe("Admin New Pairs blocklist", () => {
+  it("reads one name a line, dropping blanks and edge spaces", async () => {
+    const { namesFromText } = await import("./tabs/AdminNewPairs");
+    expect(namesFromText(" UOX \n\nAmerican Crypto Reserve\n  ")).toEqual(["UOX", "American Crypto Reserve"]);
+  });
+});

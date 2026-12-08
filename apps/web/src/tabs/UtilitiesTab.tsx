@@ -42,6 +42,7 @@ import { TrackedWalletsPanel } from "../components/TrackedWallets";
 import { GetAsdfCard } from "../components/GetAsdf";
 import { BuyAsdfDialog } from "../components/BuyAsdfDialog";
 import { SideWalletChecker } from "./SideWalletChecker";
+import { NewPairs } from "./NewPairs";
 
 /** Why a lookup costs nothing (apps/api lookupGate.ts freeLookupReason), or "open" for a re-open. */
 export type FreeReason = "tracked" | "traded" | "own" | "open";
@@ -210,9 +211,9 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
             Each lookup costs Burn Credits, which you get by burning {SYMBOL} from this wallet. A credit is
             only taken once the lookup works, and you can re-open it free for an hour. Coins and wallets
             TrenchScanner already tracks are free to look up, and the form says so before you run it. The coin
-            simulator, the Side Wallet Checker and Wallets to watch are free. With Pro Mode you can also label
-            up to 25 wallets of your own, seen by you alone. Subscribers also get 5 free credits a day, used
-            before their balance.
+            simulator, New Pairs, the Side Wallet Checker and Wallets to watch are free. With Pro Mode you can
+            also label up to 25 wallets of your own, seen by you alone. Subscribers also get 5 free credits a
+            day, used before their balance.
           </p>
         </header>
 
@@ -231,6 +232,10 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
 
         <div id="util-simulator" className="util-anchor">
           <SimulatorCard />
+        </div>
+
+        <div id="util-newpairs" className="util-anchor">
+          <NewPairs />
         </div>
 
         <div id="util-watchlist" className="util-anchor">
@@ -330,6 +335,7 @@ const TOOLS: { id: string; label: string; short: string; Icon: (p: IconProps) =>
   { id: "util-token", label: "Coin lookup", short: "Coin", Icon: ChartIcon },
   { id: "util-wallet", label: "Wallet lookup", short: "Wallet", Icon: SearchIcon },
   { id: "util-simulator", label: "Coin simulator", short: "Simulate", Icon: SlidersIcon },
+  { id: "util-newpairs", label: "New Pairs", short: "New", Icon: ChartIcon },
   { id: "util-watchlist", label: "Watchlist", short: "Watchlist", Icon: StarIcon },
   { id: "util-sides", label: "Side Wallet Checker", short: "Sides", Icon: UsersIcon },
   { id: "util-watch", label: "Wallets to watch", short: "Watch", Icon: WalletIcon },

@@ -44,7 +44,9 @@ export type HeartbeatJob =
   | "paper-trading"
   | "asdf-price"
   | "trade-settlement"
-  | "trade-canary";
+  | "trade-canary"
+  | "newpairs"
+  | "newpairs-holders";
 
 /**
  * Which worker process runs a job. The worker is deployed as two processes (render.yaml): the
@@ -127,6 +129,10 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   "fdsa-decide-replay": "trainer",
   // The scanner: the service SOLANA_TRACKER_API_KEY is set on, beside the other provider keys.
   "kol-wallets": "scanner",
+  // New Pairs (core newPairs/): free-RPC discovery, Jupiter market reads and Helius holder samples.
+  // The scanner holds the Jupiter and Helius keys; always on.
+  newpairs: "scanner",
+  "newpairs-holders": "scanner",
 };
 
 /** Whether a process in `role` schedules `job`. */
@@ -280,6 +286,8 @@ export const JOB_LOCKED_JOBS: readonly HeartbeatJob[] = [
   "wallet-cohorts",
   "wallet-webs",
   "coin-sim",
+  "newpairs",
+  "newpairs-holders",
 ];
 
 /**

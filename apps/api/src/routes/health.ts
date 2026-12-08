@@ -120,6 +120,9 @@ const STALE_THRESHOLD_MS: Record<string, number> = {
   "fdsa-decide-replay": 3 * 3_600_000,
   // Daily: the KOL roster from Solana Tracker (kolWalletsJob.ts). Nothing user-facing waits on it.
   "kol-wallets": 26 * 3_600_000,
+  // Every 5 and 10 minutes: the Utilities New Pairs list (core newPairs/).
+  newpairs: 30 * 60_000,
+  "newpairs-holders": 60 * 60_000,
 };
 const DEFAULT_STALE_THRESHOLD_MS = 30 * 60_000;
 /** The worker's deadline on a training run (curator-training's deadlineMinutes in apps/worker/src/index.ts). */

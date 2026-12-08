@@ -159,3 +159,4 @@ export * from "./wallets/bubbleMoments.js";
 export * from "./trading/index.js";
 export * from "./fdsa/index.js";
 export * from "./candles/index.js";
+export * as newPairs from "./newPairs/index.js";
