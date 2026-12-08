@@ -2100,7 +2100,7 @@ const RISKY_WORDS = "Risky: flagged risky or a known dumper";
 export const TRAIT_WORDS: Record<WalletTrait, string> = {
   washed:
     "Washed: bought back, in the same block, a bundle sold in the launch's first ~5 seconds (a washed bundle)",
-  blockZero: "Block 0: bought in the launch's own block (a block-zero sniper)",
+  blockZero: "Block 0/1: bought in the launch's own block or the next one (a sniper, likely bundled)",
   sniper: "Sniper: among the launch's first 25 buyers",
   fresh: "Fresh wallet: first active within the last 24 hours",
   empty: "Empty wallet: under $25 in anything besides this coin",

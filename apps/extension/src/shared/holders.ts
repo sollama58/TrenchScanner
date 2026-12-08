@@ -49,7 +49,11 @@ export function holderTags(
       why: "Bought back a bundle sold in the same block at launch",
     });
   if (holder.trait === "blockZero")
-    tags.push({ text: "B0", color: colors.risk, why: "Bought in the launch block" });
+    tags.push({
+      text: "B0/1",
+      color: colors.risk,
+      why: "Bought in the launch block or the next one: likely bundled",
+    });
   if (holder.trait === "sniper") tags.push({ text: "SNPR", color: colors.risk, why: "Sniper" });
   if (holder.trait === "fresh") tags.push({ text: "FRESH", color: colors.mid, why: "Fresh wallet" });
   if (holder.trait === "empty")

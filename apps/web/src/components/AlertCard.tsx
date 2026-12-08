@@ -226,6 +226,8 @@ export function AlertCard({
     blockZeroPct,
     blockZeroBuyers,
     blockZeroAtAlert,
+    blockZeroBoughtPct,
+    blockOne,
     cohort,
     cohortAtAlert,
     largestPct,
@@ -730,6 +732,8 @@ export function AlertCard({
               pct={blockZeroPct}
               buyers={blockZeroBuyers}
               atAlert={blockZeroAtAlert}
+              one={blockOne}
+              boughtPct={blockZeroBoughtPct}
               tiles={tiles}
               later={laterWith(pctOr(a.blockZeroHeldPct), pctOr(blockZeroPct))}
             />
@@ -1413,7 +1417,7 @@ export function cardReadings(card: Card, prefer: "alert" | "newest" = "alert") {
   // Launch snipers among the top holders: the top-25 count where the scan kept it, else the top-10
   // share as a count; at alert time or from a later scan.
   const sniperFrom = pick((x) => x.sniperTopHolderCount != null || x.sniperTop10WalletPct != null);
-  // Block 0: the supply block zero's wallets hold, the same way.
+  // Block 0/1: the supply block zero's (and block one's) wallets hold, the same way.
   const blockZeroFrom = pick((x) => x.blockZeroHeldPct != null);
   // The washed bundle (2026-12-05): the supply its buy-back wallets hold, the same way.
   const washFrom = pick((x) => x.washHeldPct != null);
@@ -1459,6 +1463,16 @@ export function cardReadings(card: Card, prefer: "alert" | "newest" = "alert") {
     blockZeroPct: blockZeroFrom?.blockZeroHeldPct ?? null,
     blockZeroBuyers: blockZeroFrom?.blockZeroBuyers ?? null,
     blockZeroAtAlert: blockZeroFrom === s,
+    blockZeroBoughtPct: blockZeroFrom?.blockZeroBoughtPct ?? null,
+    // Block one rides on the same read (2026-12-08): null on scans before it.
+    blockOne:
+      blockZeroFrom?.blockOneHeldPct != null
+        ? {
+            pct: blockZeroFrom.blockOneHeldPct,
+            buyers: blockZeroFrom.blockOneBuyers ?? null,
+            boughtPct: blockZeroFrom.blockOneBoughtPct ?? null,
+          }
+        : null,
     washPct: washFrom?.washHeldPct ?? null,
     washSoldPct: washFrom?.washSoldPct ?? null,
     washRebuyers: washFrom?.washRebuyers ?? null,
@@ -1772,53 +1786,88 @@ export function SniperTile({
   );
 }
 
-/** The Block 0 tile's tooltip. */
+/**
+ * What the Block 0/1 tile reads for one block: the % of supply its wallets hold now, how many
+ * bought there, and the % of supply they bought. Each null where not read.
+ */
+export interface BlockReading {
+  pct: number | null;
+  buyers: number | null;
+  boughtPct?: number | null;
+}
+
+/** One block's sentence for the tooltip. */
+function blockLine(name: string, where: string, b: BlockReading): string {
+  if (b.pct === null) return `${name}: not read on this scan.`;
+  if (b.buyers === 0) return `${name}: nobody bought in ${where}, the dev aside.`;
+  const n = b.buyers ?? "?";
+  const bought = b.boughtPct != null ? ` (they bought ${b.boughtPct.toFixed(1)}%)` : "";
+  return `${name}: the ${n} wallet${b.buyers === 1 ? "" : "s"} that bought in ${where} hold ${b.pct.toFixed(1)}% of the supply${bought}.`;
+}
+
+/** The Block 0/1 tile's tooltip. */
 export function blockZeroTileTitle(
   pct: number | null,
   buyers: number | null,
   atAlert: boolean,
   later: string,
+  one: BlockReading | null = null,
+  boughtPct: number | null = null,
 ): string {
   if (pct === null) {
-    return "Block 0: not checked yet. Block zero is read with the launch's first buyers, a few tokens per scan.";
+    return "Block 0/1: not checked yet. The launch's first two blocks are read with its first buyers, a few tokens per scan.";
   }
-  const who =
-    buyers === 0
-      ? "Nobody bought in the launch's own block (block zero), the dev aside"
-      : `The ${buyers ?? "?"} wallet${buyers === 1 ? "" : "s"} that bought in the launch's own block (block-zero snipers, the dev aside) hold ${pct.toFixed(1)}% of the supply`;
-  return `Block 0: ${who}, ${atAlert ? "at alert time" : later}. They carry the "0" label on the holder list. The safety screen rejects ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more.`;
+  const lines = [
+    `Block 0/1, ${atAlert ? "at alert time" : later}: snipers that bought in the launch's own block or the next one, likely bundled.`,
+    blockLine("Block 0", "the launch's own block", { pct, buyers, boughtPct }),
+    ...(one ? [blockLine("Block 1", "the next block", one)] : []),
+    `They carry the "Block 0/1" mark on the holder list. Held shares count only the wallets that bought, not where they sent it. The safety screen rejects Block 0 at ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more; Block 1 is shown, not screened.`,
+  ];
+  return lines.join("\n");
+}
+
+/** What the tile shows: Block 0's held %, and Block 1's beside it once read. */
+export function blockZeroTileValue(pct: number | null, one: BlockReading | null): string {
+  if (pct === null) return "Not checked";
+  if (!one || one.pct === null) return pct.toFixed(1) + "%";
+  return `${pct.toFixed(1)} / ${one.pct.toFixed(1)}%`;
 }
 
 /**
- * The Block 0 tile (user ask 2026-10-22): the % of supply held by the wallets that bought in block
- * zero, the create transaction's own slot. Red at the safety screen's cut.
+ * The Block 0/1 tile (Block 0 user ask 2026-10-22, Block 1 2026-12-08): the % of supply held by
+ * the wallets that bought in block zero, the create transaction's own slot, and in block one, the
+ * slot after it. Toned on the two together; red at the safety screen's cut, which reads Block 0
+ * alone (owner decision 2026-12-08).
  */
 export function BlockZeroTile({
   pct,
   buyers,
   atAlert,
+  one = null,
+  boughtPct = null,
   tiles = "off",
   later = LATER_SCAN,
 }: {
   pct: number | null;
   buyers: number | null;
   atAlert: boolean;
+  one?: BlockReading | null;
+  boughtPct?: number | null;
   tiles?: TileMode;
   later?: string;
 }) {
+  const both = pct === null ? null : pct + (one?.pct ?? 0);
   return (
     <div
       {...tileLook(
         tiles,
-        tileTone(pct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
+        tileTone(both, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
         pct !== null && pct >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT,
       )}
-      title={blockZeroTileTitle(pct, buyers, atAlert, later)}
+      title={blockZeroTileTitle(pct, buyers, atAlert, later, one, boughtPct)}
     >
-      <dt>Block 0</dt>
-      <dd className={pct === null ? "muted" : "num"}>
-        {pct === null ? "Not checked" : pct.toFixed(1) + "%"}
-      </dd>
+      <dt>Block 0/1</dt>
+      <dd className={pct === null ? "muted" : "num"}>{blockZeroTileValue(pct, one)}</dd>
     </div>
   );
 }

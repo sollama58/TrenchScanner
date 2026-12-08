@@ -139,6 +139,10 @@ export function snapshotDataFor(
     washSoldPct: scored.washSoldPct,
     washRebuyers: scored.washRebuyers,
     washHeldPct: scored.washHeldPct,
+    // Block one (user ask 2026-12-08), for the card's and token page's Block 0/1 figure.
+    blockOneHeldPct: scored.blockOneHeldPct,
+    blockOneBuyers: scored.blockOneBuyers,
+    blockOneBoughtPct: scored.blockOneBoughtPct,
     // The live-tape group readings (2026-11-01), for the card's Cohort tile; the fast lane has none.
     sameSizeGroupWallets: scored.sameSizeGroupWallets,
     sameSizeGroupSolShare: scored.sameSizeGroupSolShare,

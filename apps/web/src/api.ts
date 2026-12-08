@@ -364,6 +364,13 @@ export interface Snapshot {
   blockZeroBuyers?: number | null;
   blockZeroBoughtPct?: number | null;
   /**
+   * The same for block one, the slot after the create's (user ask 2026-12-08), block zero's wallets
+   * aside: the second half of the "Block 0/1" tile. Null when not read, and on scans before then.
+   */
+  blockOneHeldPct?: number | null;
+  blockOneBuyers?: number | null;
+  blockOneBoughtPct?: number | null;
+  /**
    * The washed bundle (user ask 2026-12-05): in the launch's first ~5 seconds, % of supply sold and
    * bought back in the same block by other wallets, how many wallets bought it back, and % of supply
    * they hold now. Null when not read, and on scans before 2026-12-06.

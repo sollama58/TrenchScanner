@@ -1194,6 +1194,9 @@ export function withBlockZero(
         | "washSoldPct"
         | "washRebuyers"
         | "washHeldPct"
+        | "blockOneBuyers"
+        | "blockOneBoughtPct"
+        | "blockOneHeldPct"
       >
     | undefined,
 ): OnChainProfile | null {
@@ -1217,6 +1220,16 @@ export function withBlockZero(
       ? { washHeldPct: snipers.washHeldPct }
       : {}),
     ...(snipers.blockZeroHeldPct !== null ? { blockZeroHeldPct: snipers.blockZeroHeldPct } : {}),
+    // Block one rides on the same read (shown as Block 0/1, recorded only, user ask 2026-12-08).
+    ...(snipers.blockOneBuyers !== null && snipers.blockOneBuyers !== undefined
+      ? { blockOneBuyers: snipers.blockOneBuyers }
+      : {}),
+    ...(snipers.blockOneBoughtPct !== null && snipers.blockOneBoughtPct !== undefined
+      ? { blockOneBoughtPct: snipers.blockOneBoughtPct }
+      : {}),
+    ...(snipers.blockOneHeldPct !== null && snipers.blockOneHeldPct !== undefined
+      ? { blockOneHeldPct: snipers.blockOneHeldPct }
+      : {}),
   };
 }
 

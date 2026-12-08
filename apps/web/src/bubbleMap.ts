@@ -357,7 +357,7 @@ export const WALLET_TRAITS: readonly WalletTrait[] = ["washed", "blockZero", "sn
 /** Each trait's word, for the legends. */
 export const TRAIT_LABEL: Record<WalletTrait, string> = {
   washed: "Washed",
-  blockZero: "Block 0",
+  blockZero: "Block 0/1",
   sniper: "Sniper",
   fresh: "Fresh",
   empty: "Empty",

@@ -1700,6 +1700,13 @@ model TokenSnapshot {
   blockZeroHeldPct        Float?
   blockZeroBuyers         Int?
   blockZeroBoughtPct      Float?
+  /// Block one (user ask 2026-12-08): the same for the wallets that bought in the slot right after
+  /// the create's, block zero's aside - snipers one block late, as likely bundled. Shown with Block 0
+  /// as the card's and token page's "Block 0/1"; nothing screens or filters on it. Null until the
+  /// launch read lands, with no slots to go by, and on scans before then.
+  blockOneHeldPct         Float?
+  blockOneBuyers          Int?
+  blockOneBoughtPct       Float?
   /// The washed bundle (user ask 2026-12-05, core's findWashedBundle): in the launch's first ~5
   /// seconds, the % of supply sold and bought back in the same slot by other wallets, how many
   /// wallets bought it back, and the % of supply they hold now (the token page's and Scope's

@@ -261,6 +261,14 @@ export interface OnChainProfile {
   blockZeroBuyers?: number;
   blockZeroBoughtPct?: number;
   /**
+   * Block one (user ask 2026-12-08): the same for the wallets that bought in the slot right after
+   * the create's, block zero's aside - snipers that land one block late, as likely bundled. Shown
+   * with Block 0 as "Block 0/1"; nothing screens or filters on it. Recorded as model inputs only.
+   */
+  blockOneHeldPct?: number;
+  blockOneBuyers?: number;
+  blockOneBoughtPct?: number;
+  /**
    * Same-second, same-size buy groups (wallets/sameSizeGroups.ts, data-uses evaluation
    * 2026-11-01): the largest group of three or more single-buy wallets paying the same SOL in the
    * same second on the newest trades read before the decision, the SOL they bought as a share of
@@ -440,7 +448,10 @@ export interface OnChainProfile {
     pct: number;
     cexFunder?: string;
     sniper?: boolean;
-    /** Bought in block zero, the create transaction's own slot: the holder list's "0" label. */
+    /**
+     * Bought in block zero (the create transaction's own slot) or block one (the next slot, user ask
+     * 2026-12-08): the holder list's "Block 0/1" label, likely bundled.
+     */
     blockZero?: boolean;
     /**
      * Bought back a washed bundle in the launch's first seconds (datasources/launchBuyers.ts
