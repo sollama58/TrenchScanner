@@ -10,22 +10,25 @@ describe("the token window's desktop layout", () => {
   });
 
   it("shows the calibrated 2x pill for a new look, and keeps a saved hidden list", () => {
-    const fresh = ["score", "sage", "snipers", "cohort"];
+    const fresh = ["score", "sage", "snipers", "cohort", "empty"];
     expect(DEFAULT_APPEARANCE.hidden).toEqual(fresh);
     expect(normalizeAppearance({}).hidden).toEqual(fresh);
     // Saved since Cohort went off by default (HIDDEN_REV): kept as saved.
     expect(
       normalizeAppearance({ hidden: ["score", "calibrated", "snipers"], hiddenRev: HIDDEN_REV }).hidden,
     ).toEqual(["score", "calibrated", "snipers"]);
-    // Saved before: Cohort hidden once, the rest as saved.
+    // Saved before: Cohort and Empty hidden once, the rest as saved.
     expect(normalizeAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
       "cohort",
+      "empty",
     ]);
-    expect(normalizeAppearance({ hidden: ["cohort", "score"] }).hidden).toEqual(["cohort", "score"]);
+    expect(normalizeAppearance({ hidden: ["cohort", "score"] }).hidden).toEqual(["cohort", "score", "empty"]);
+    // Saved after Cohort went off but before Washed took Empty's place: only Empty hidden once.
+    expect(normalizeAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score", "empty"]);
     expect(defaultLook(normalizeAppearance({})).hidden).toEqual(fresh);
   });
 

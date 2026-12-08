@@ -58,10 +58,12 @@ export const FEES_BADGE_REV = 2;
 export const SNIPER_TOP10_REV = 2;
 /**
  * Which default card field list a look was saved against (apps/api/src/feedAppearance.ts has the same):
- * a list saved before the Cohort tile went off by default gets it hidden once, and a list saved
- * since keeps whatever it says (user ask 2026-12-08: Cohort is no longer a default reading).
+ * a list saved before the Cohort tile went off by default (rev 2) gets it hidden once, and one
+ * saved before Washed took Empty's default place (rev 3) gets Empty hidden once; a list saved since
+ * keeps whatever it says (user asks 2026-12-08: Cohort is no longer a default reading; Washed
+ * replaces Empty in the 4x2 grid).
  */
-export const HIDDEN_REV = 2;
+export const HIDDEN_REV = 3;
 
 export const DEFAULT_APPEARANCE: FeedAppearance = {
   // Dark until the user picks (user ask 2026-10-14); "auto" (Match device) stays a choice.
@@ -175,10 +177,10 @@ export const DEFAULT_APPEARANCE: FeedAppearance = {
   chartTrendExtend: false,
   // Off by default, switchable back on in Customize: the composite score tile, so the stat tiles
   // fill a clean 4 x 2 grid, the TokenSage button (the token view keeps its own) and the 1st Buyers
-  // Holding tile, which Snipers replaced (user asks 2026-10-14), and Cohort (user ask 2026-12-08). The header's calibrated 2x pill
+  // Holding tile, which Snipers replaced (user asks 2026-10-14), Cohort (user ask 2026-12-08), and Empty, whose place Washed took. The header's calibrated 2x pill
   // shows unless an account saved it hidden. An account that saved its own field list keeps that list.
   // Same list as apps/api/src/feedAppearance.ts.
-  hidden: ["score", "sage", "snipers", "cohort"],
+  hidden: ["score", "sage", "snipers", "cohort", "empty"],
 };
 
 /** Trading sites a card can open the token in, as Settings lists them. */
@@ -492,13 +494,19 @@ export function normalizeAppearance(raw: unknown): FeedAppearance {
   };
 }
 
-/** A saved look's hidden card fields; a list from before HIDDEN_REV gets Cohort hidden once. */
+/**
+ * A saved look's hidden card fields; a list from before rev 2 gets Cohort hidden once, and one
+ * from before rev 3 gets Empty hidden once (see HIDDEN_REV).
+ */
 function hiddenOf(r: Record<string, unknown>): CardField[] {
   if (!Array.isArray(r.hidden)) return [...DEFAULT_APPEARANCE.hidden];
   const list = [
     ...new Set(r.hidden.filter((f): f is CardField => typeof f === "string" && CARD_FIELDS.has(f))),
   ];
-  return r.hiddenRev !== HIDDEN_REV && !list.includes("cohort") ? [...list, "cohort"] : list;
+  const rev = typeof r.hiddenRev === "number" ? r.hiddenRev : 1;
+  if (rev < 2 && !list.includes("cohort")) list.push("cohort");
+  if (rev < 3 && !list.includes("empty")) list.push("empty");
+  return list;
 }
 
 /** A saved look's low market cap hiding; see HIDE_BELOW_MCAP_REV. */
