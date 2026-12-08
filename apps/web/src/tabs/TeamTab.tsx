@@ -1,0 +1,458 @@
+import { useState } from "react";
+import type { GradedRates, Leaderboard, LeaderboardEntry, ModelInsights } from "../api";
+import { AsOf } from "../components/AsOf";
+import { coverageView, mixRates, type MixRate } from "../components/CoverageMeter";
+import { ModelBadge } from "../components/ModelBadge";
+import { saveFeedSettings, toggledModels } from "../components/ModelPicker";
+import { Skeleton } from "../components/Skeleton";
+import { pct, signedPct } from "../format";
+import { useNow, usePolling } from "../hooks";
+import { modelColor } from "../modelColor";
+import { STYLES, styleOf, type TradingStyle } from "../modelStyle";
+import { GUEST_DELAY_MINUTES } from "../session";
+import { ModelDetailModal } from "./ModelDetail";
+import { PAGE_DAYS, WINDOWS, windowLong, windowShort, type WindowDays } from "./modelShared";
+
+/**
+ * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
+ * the reader picks up to four models for their feed, a gauge shows the share of the window's
+ * runners that team would have caught with its pooled 2x / 4x / 10x rates and profit under it,
+ * the top three stand on a podium, and every model sits on a shelf for its trading style with
+ * its own character (ModelBadge). The page it replaced, with the leaderboard chart, KOL rates, the
+ * week and the winners, lives on in Admin as "Models page (old)" (ModelsClassic).
+ */
+
+/** The most models a team holds here. The Live tab's checkboxes can still pick more. */
+export const TEAM_MAX = 4;
+
+/** A model's live record, in the figures a card shows. */
+export function cardFigures(e: LeaderboardEntry) {
+  const live = e.composite.live;
+  return {
+    r2: live.winRatePct,
+    catches: e.liveCatch?.pct ?? null,
+    ret: live.avgSimReturnPct ?? null,
+    graded: live.graded,
+  };
+}
+
+/** The podium: the board's order (vs market) among models with a seasoned, scored record. */
+export function topPicks(entries: readonly LeaderboardEntry[], n = 3): LeaderboardEntry[] {
+  return entries
+    .filter((e) => e.composite.score !== null && !e.composite.warmingUp && e.composite.live.graded > 0)
+    .slice(0, n);
+}
+
+/** Every style that has a model, with its models in board order. */
+export function shelvesOf(
+  entries: readonly LeaderboardEntry[],
+): { style: TradingStyle; items: LeaderboardEntry[] }[] {
+  return STYLES.map((style) => ({
+    style,
+    items: entries.filter((e) => styleOf(e.profile).kind === style.kind),
+  })).filter((s) => s.items.length > 0);
+}
+
+export function ModelTab({ guest = false }: { guest?: boolean }) {
+  const now = useNow(60_000);
+  const [days, setDays] = useState<WindowDays>(PAGE_DAYS);
+  const [pick, setPick] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const api = guest ? "/guest" : "/curated";
+  const board = usePolling<Leaderboard>(`${api}/models?days=${days}`, 120_000, String(pick));
+  // Only the model window reads it (the random-pick baseline and the training runs).
+  const insights = usePolling<ModelInsights>(`${api}/insights?days=${PAGE_DAYS}`, 120_000);
+
+  if (board.error && !board.data)
+    return <p className="error">Couldn't load model data: {board.error.message}</p>;
+  if (!board.data)
+    return (
+      <div className="stack">
+        <div className="panel">
+          <Skeleton lines={6} height={18} />
+        </div>
+        <div className="panel">
+          <Skeleton lines={8} />
+        </div>
+      </div>
+    );
+
+  const lb = board.data;
+  const byId = new Map(lb.entries.map((e) => [e.id, e]));
+  const team = lb.selectedModels.map((id) => byId.get(id)).filter((e): e is LeaderboardEntry => !!e);
+  const onTeam = new Set(lb.selectedModels);
+  const full = team.length >= TEAM_MAX;
+  const cov = coverageView(lb);
+  const adds = new Map((lb.coverage?.additions ?? []).map((a) => [a.id, a]));
+
+  const save = async (models: string[] | null) => {
+    if (guest || busy) return;
+    setBusy(true);
+    setSaveError(null);
+    try {
+      await saveFeedSettings({ models });
+      setPick((n) => n + 1);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "Couldn't save your team");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggle = (id: string) => {
+    if (!onTeam.has(id) && full) return;
+    // An empty list means "follow the default" to the API: the last model stays until another joins.
+    if (onTeam.has(id) && team.length === 1) return;
+    void save(toggledModels(lb, id));
+  };
+  const button = (e: LeaderboardEntry, label?: string) =>
+    guest ? null : (
+      <button
+        type="button"
+        className={`tb-add${onTeam.has(e.id) ? " on" : ""}`}
+        aria-pressed={onTeam.has(e.id)}
+        disabled={busy || (!onTeam.has(e.id) && full) || (onTeam.has(e.id) && team.length === 1)}
+        onClick={() => toggle(e.id)}
+      >
+        {onTeam.has(e.id) ? "On your team" : full ? "Team full" : (label ?? "Add to team")}
+      </button>
+    );
+  const openDetail = (id: string) => setDetail(id);
+  const best = cov?.best && !full && !guest ? cov.best : null;
+  const bestEntry = best ? byId.get(best.id) : undefined;
+  const base: GradedRates | null =
+    lb.baseline ?? insights.data?.samples.byKind.find((k) => k.kind === "event") ?? null;
+
+  return (
+    <div className="tb stack">
+      <header className="tb-head">
+        <div>
+          <h2 className="tb-title">Build your team</h2>
+          <p className="muted">
+            {guest
+              ? `As a guest you see the default team's alerts, ${GUEST_DELAY_MINUTES} minutes late. Connect a wallet to pick your own.`
+              : `Pick up to ${TEAM_MAX} models. Your feed shows their alerts, and the gauge shows how many of the tokens that doubled your team would have caught.`}
+          </p>
+          <p className={board.stale ? "stale small" : "small"}>
+            <AsOf computedAt={lb.computedAt} now={now} />
+          </p>
+        </div>
+        <div className="tb-window" role="group" aria-label="Window">
+          {WINDOWS.map((d) => (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={d === days}
+              className={d === days ? "on" : ""}
+              onClick={() => setDays(d)}
+            >
+              {windowShort(d)}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <section className="tb-hero" aria-label="Your team">
+        <div className="tb-team">
+          <div className="tb-row">
+            <h3>{guest ? "The default team" : "Your team"}</h3>
+            <span className="muted small">
+              {lb.followsDefault || lb.followBest
+                ? "The top picks, updated automatically"
+                : `${team.length} of ${TEAM_MAX} picked`}
+            </span>
+          </div>
+          <div className="tb-slots">
+            {team.map((e) => {
+              const f = cardFigures(e);
+              const style = styleOf(e.profile);
+              return (
+                <div className="tb-slot" key={e.id}>
+                  <button type="button" className="tb-who" onClick={() => openDetail(e.id)}>
+                    <ModelBadge kind={style.kind} name={e.name} size={72} />
+                    <strong>{e.name}</strong>
+                    <span className="tb-style" style={{ color: modelColor(e.name) }}>
+                      {style.name}
+                    </span>
+                  </button>
+                  <span className="small muted">
+                    2x <b className="num">{pct(f.r2, 1)}</b> · <Profit value={f.ret} />
+                  </span>
+                  {!guest && (
+                    <button
+                      type="button"
+                      className="tb-remove"
+                      disabled={busy || team.length === 1}
+                      onClick={() => toggle(e.id)}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            {Array.from({ length: guest ? 0 : Math.max(0, TEAM_MAX - team.length) }, (_, i) => (
+              <div className="tb-slot empty" key={`open-${i}`}>
+                <span className="tb-plus" aria-hidden>
+                  +
+                </span>
+                <span className="small muted">Open spot</span>
+              </div>
+            ))}
+          </div>
+          {best && bestEntry && (
+            <div className="tb-next">
+              <ModelBadge kind={styleOf(bestEntry.profile).kind} name={bestEntry.name} size={40} />
+              <span>
+                <span className="tb-next-label">Best next pick:</span> <strong>{best.name}</strong>{" "}
+                <span className="muted">
+                  adds {best.adds.toLocaleString()} runner{best.adds === 1 ? "" : "s"}
+                  {best.winRatePct !== null ? `, hits 2x on ${pct(best.winRatePct)}` : ""}
+                  {best.avgReturnPct !== null ? `, ${signedPct(best.avgReturnPct)} per alert` : ""}
+                </span>
+              </span>
+              <button type="button" disabled={busy} onClick={() => toggle(best.id)}>
+                Add
+              </button>
+            </div>
+          )}
+          {!guest && !(lb.followsDefault || lb.followBest) && (
+            <button type="button" className="link small" disabled={busy} onClick={() => void save(null)}>
+              Go back to the top picks
+            </button>
+          )}
+          {saveError && <p className="error small">{saveError}</p>}
+          {!lb.showModelAlerts && !guest && (
+            <p className="small muted">
+              Model alerts are switched off in Settings, so your feed doesn't show them.
+            </p>
+          )}
+        </div>
+        <TeamGauge board={lb} days={days} />
+      </section>
+
+      <section aria-label="Top picks">
+        <h3 className="tb-h">Top picks, last {windowLong(days)}</h3>
+        <div className="tb-podium">
+          {topPicks(lb.entries).map((e, i) => {
+            const f = cardFigures(e);
+            const style = styleOf(e.profile);
+            return (
+              <article className={`tb-top p${i + 1}${onTeam.has(e.id) ? " on" : ""}`} key={e.id}>
+                <span className="tb-medal">#{i + 1}</span>
+                <button type="button" className="tb-who row" onClick={() => openDetail(e.id)}>
+                  <ModelBadge kind={style.kind} name={e.name} size={i === 0 ? 92 : 76} />
+                  <span className="tb-names">
+                    <strong>{e.name}</strong>
+                    <span className="tb-style" style={{ color: modelColor(e.name) }}>
+                      {style.name}
+                    </span>
+                    <span className="small muted">{style.blurb}</span>
+                  </span>
+                </button>
+                <dl className="tb-figs">
+                  <div>
+                    <dt>2x hit</dt>
+                    <dd className="num">{pct(f.r2, 1)}</dd>
+                  </div>
+                  <div>
+                    <dt>Catches</dt>
+                    <dd className="num">{pct(f.catches, 1)}</dd>
+                  </div>
+                  <div>
+                    <dt>Profit</dt>
+                    <dd className="num">
+                      <Profit value={f.ret} />
+                    </dd>
+                  </div>
+                </dl>
+                {button(e)}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-label="Models by style" className="tb-shelves">
+        <h3 className="tb-h">Browse by style</h3>
+        {shelvesOf(lb.entries).map(({ style, items }) => (
+          <div className="tb-shelf" key={style.kind}>
+            <div className="tb-shelf-head">
+              <ModelBadge kind={style.kind} name={items[0]!.name} size={36} />
+              <strong>{style.name}</strong>
+              <span className="muted small">
+                {style.blurb} · {items.length} model{items.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <div className="tb-shelf-row">
+              {items.map((e) => {
+                const f = cardFigures(e);
+                const add = adds.get(e.id);
+                return (
+                  <article className={`tb-card${onTeam.has(e.id) ? " on" : ""}`} key={e.id}>
+                    <button type="button" className="tb-who row" onClick={() => openDetail(e.id)}>
+                      <ModelBadge kind={style.kind} name={e.name} size={48} />
+                      <span className="tb-names">
+                        <strong>{e.name}</strong>
+                        <span className="small muted">
+                          #{e.rank} ·{" "}
+                          {e.composite.warmingUp ? "warming up" : `${f.graded.toLocaleString()} graded`}
+                        </span>
+                      </span>
+                    </button>
+                    <span className="tb-mini small muted">
+                      <span>
+                        2x <b className="num">{pct(f.r2, 1)}</b>
+                      </span>
+                      <span>
+                        catches <b className="num">{pct(f.catches, 1)}</b>
+                      </span>
+                      <Profit value={f.ret} />
+                    </span>
+                    {button(
+                      e,
+                      add?.adds ? `Add · +${add.adds} runner${add.adds === 1 ? "" : "s"}` : undefined,
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <ModelDetailModal
+        entry={detail ? (byId.get(detail) ?? null) : null}
+        board={lb}
+        base={base}
+        runs={insights.data?.runs ?? []}
+        days={days}
+        api={api}
+        guest={guest}
+        now={now}
+        onClose={() => setDetail(null)}
+        onSetModels={save}
+        refreshing={board.stale}
+      />
+    </div>
+  );
+}
+
+function Profit({ value }: { value: number | null }) {
+  return (
+    <b className={`num ${value === null ? "" : value < 0 ? "tone-loss" : "tone-gain"}`}>
+      {signedPct(value, 1)}
+    </b>
+  );
+}
+
+/** Where a share of the half circle lands, for the goal and every-model marks. */
+function arcPoint(share: number, r: number): [number, number] {
+  const a = Math.PI * (1 - Math.min(1, Math.max(0, share)));
+  return [140 + r * Math.cos(a), 140 - r * Math.sin(a)];
+}
+
+/**
+ * The team's gauge: coverage as a half circle against the catch goal (with every model together
+ * marked, the most any team could reach), and the team's pooled rates and profit under it.
+ */
+function TeamGauge({ board, days }: { board: Leaderboard; days: number }) {
+  const v = coverageView(board);
+  const rates = mixRates(board)?.rates ?? null;
+  const share = v ? Math.min(100, Math.max(0, v.share)) : 0;
+  const goal = v?.goal ?? board.scoring.catchTargetPct ?? 75;
+  const field = v?.field ?? null;
+  const len = Math.PI * 120;
+  const [g1x, g1y] = arcPoint(goal / 100, 104);
+  const [g2x, g2y] = arcPoint(goal / 100, 136);
+  const [fx, fy] = arcPoint((field ?? 0) / 100, 120);
+  const runners = v?.coverage.runners ?? board.runners?.runners ?? 0;
+  return (
+    <div className="tb-gauge">
+      <div className="tb-arc">
+        <svg viewBox="0 0 280 150" aria-hidden>
+          <defs>
+            <linearGradient id="tb-ember" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stopColor="#ffc08a" />
+              <stop offset="0.55" stopColor="#ff7a2f" />
+              <stop offset="1" stopColor="#ff4d1a" />
+            </linearGradient>
+          </defs>
+          <path className="tb-arc-track" d="M 20 140 A 120 120 0 0 1 260 140" />
+          {share > 0 && (
+            <path
+              className={`tb-arc-fill${v?.early ? " early" : ""}`}
+              d="M 20 140 A 120 120 0 0 1 260 140"
+              strokeDasharray={`${(share / 100) * len} ${len}`}
+            />
+          )}
+          {field !== null && field > share && <circle className="tb-arc-field" cx={fx} cy={fy} r={5} />}
+          <line className="tb-arc-goal" x1={g1x} y1={g1y} x2={g2x} y2={g2y} />
+        </svg>
+        <div className="tb-arc-label">
+          <span
+            className="tb-arc-value num"
+            role="meter"
+            aria-label="Share of runners your team would have caught"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={v?.coverage.pct ?? 0}
+          >
+            {v?.coverage.pct === null || !v ? "–" : pct(v.coverage.pct, 1)}
+          </span>
+          <span className="tb-arc-name">team coverage</span>
+        </div>
+      </div>
+      <p className="small muted tb-center">
+        of the {runners.toLocaleString()} tokens that doubled in the last {windowLong(days)} · goal {goal}%
+        {field !== null && field > share ? ` · every model together ${pct(field)}` : ""}
+        {v?.early && runners > 0 ? " · still early" : ""}
+      </p>
+      {rates ? (
+        <div className="tb-rates">
+          {rates.map((r) => (
+            <RateTile key={r.id} r={r} />
+          ))}
+        </div>
+      ) : (
+        <p className="small muted tb-center">
+          The team's pooled 2x, 4x, 10x and profit show once you're signed in.
+        </p>
+      )}
+    </div>
+  );
+}
+
+const RATE_LABEL: Record<MixRate["id"], string> = {
+  "2x": "2x in 15 min",
+  "4x": "4x in 30 min",
+  "10x": "10x in 1 hour",
+  profit: "Profit per alert",
+};
+
+function RateTile({ r }: { r: MixRate }) {
+  const profit = r.id === "profit";
+  const left = profit ? Math.min(r.fill, 50) : 0;
+  const width = profit ? Math.abs(r.fill - 50) : r.fill;
+  return (
+    <div className={`tb-rate r-${r.id}`}>
+      <div className="tb-row">
+        <span className="small muted">{RATE_LABEL[r.id]}</span>
+        <span
+          className={`num${profit && r.value !== null ? (r.value < 0 ? " tone-loss" : " tone-gain") : ""}`}
+        >
+          {profit ? signedPct(r.value, 1) : pct(r.value, 1)}
+        </span>
+      </div>
+      <span className="tb-bar" aria-hidden>
+        <span
+          className={`tb-bar-fill${profit && r.value !== null && r.value < 0 ? " loss" : ""}`}
+          style={{ left: `${left}%`, width: `${width}%` }}
+        />
+        <span className="tb-bar-goal" style={{ left: `${r.mark}%` }} />
+      </span>
+      <span className="tb-goal small muted">{profit ? "break-even" : `goal ${r.goal}%`}</span>
+    </div>
+  );
+}

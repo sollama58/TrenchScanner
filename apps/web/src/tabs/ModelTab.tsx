@@ -64,13 +64,14 @@ import { renderWeekCard, type WeekCardData } from "./weekCard";
 import { DAY_MS, changePoints, dayStarts } from "../pricingChange";
 
 /**
- * The Model tab: the curator contest. Several models train on the same graded history, each calls
+ * The Models page as it was before the team builder (tabs/TeamTab.tsx, user decision 2026-12-08):
+ * kept for admins under Admin > Models page (old). The curator contest. Several models train on the same graded history, each calls
  * on its own feed, a leaderboard ranks them on one composite score, and the Consensus learns from
  * the rest. The field evolves: each run breeds challengers from the leaders, and the best one
  * takes the weakest seat when it clearly out-examines it. The details behind it (Under the hood)
  * live in the Admin panel: see ModelUnderTheHood.
  */
-export function ModelTab({ guest = false }: { guest?: boolean }) {
+export function ModelsClassic({ guest = false }: { guest?: boolean }) {
   const now = useNow(60_000);
   const days = PAGE_DAYS;
   const [pick, setPick] = useState(0);

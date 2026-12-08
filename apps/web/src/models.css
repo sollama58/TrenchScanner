@@ -1,0 +1,509 @@
+/* The Models tab as a team builder (user decision 2026-12-08, design E): tabs/TeamTab.tsx.
+   Ember tokens only, so the light theme follows. */
+
+.tb {
+  gap: 28px;
+}
+.tb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tb-head p {
+  margin: 6px 0 0;
+  max-width: 680px;
+}
+.tb-title {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.tb-window {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.tb-window button {
+  border: 0;
+  border-radius: 999px;
+  padding: 8px 16px;
+  background: transparent;
+  color: var(--muted);
+  min-height: 36px;
+}
+.tb-window button.on {
+  background: var(--ember-grad);
+  color: #0b0b0c;
+  font-weight: 700;
+}
+.tb-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.tb-h {
+  margin: 0 0 14px;
+  font-size: 20px;
+}
+.tb-center {
+  text-align: center;
+  margin: 0;
+}
+.tb .tone-loss {
+  color: var(--bad-ink);
+}
+.tb .tone-gain {
+  color: var(--good-ink);
+}
+.tb-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.tb-who.row {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+}
+.tb-who:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tb-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.tb-style {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* The character tile (components/ModelBadge.tsx), drawn in the model's own hue. */
+.mbadge {
+  --h: 24;
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 30% 20%, hsl(var(--h) 90% 65% / 0.24), transparent 60%),
+    linear-gradient(150deg, hsl(var(--h) 55% 17%), hsl(var(--h) 45% 7%));
+  border: 1px solid hsl(var(--h) 80% 60% / 0.38);
+}
+.mbadge svg {
+  width: 58%;
+  height: 58%;
+  fill: none;
+  stroke: hsl(var(--h) 90% 72%);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mbadge .fill {
+  fill: hsl(var(--h) 90% 72%);
+}
+
+/* The team and its gauge. */
+.tb-hero {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  padding: clamp(16px, 2.5vw, 26px);
+  border-radius: 28px;
+  border: 1px solid color-mix(in srgb, var(--brand-a) 30%, transparent);
+  background:
+    radial-gradient(90% 120% at 75% 0%, color-mix(in srgb, var(--brand-a) 16%, transparent), transparent 55%),
+    var(--surface-solid);
+}
+.tb-team {
+  flex: 3 1 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tb-team h3 {
+  white-space: nowrap;
+  margin: 0;
+  font-size: 18px;
+}
+.tb-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 12px;
+}
+.tb-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  padding: 16px 10px 12px;
+  border-radius: 22px;
+  background: var(--surface-2);
+  border: 1px solid color-mix(in srgb, var(--brand-a) 45%, transparent);
+}
+.tb-slot strong {
+  margin-top: 4px;
+}
+.tb-slot.empty {
+  justify-content: center;
+  min-height: 200px;
+  background: transparent;
+  border: 1.5px dashed var(--border-strong);
+}
+.tb-plus {
+  width: 72px;
+  height: 72px;
+  border-radius: 19px;
+  border: 1.5px dashed var(--border-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  color: var(--muted);
+}
+.tb-remove {
+  min-height: 34px;
+  border-radius: 999px;
+  padding: 4px 14px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.tb-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--good-wash);
+  border: 1px solid color-mix(in srgb, var(--good-ink) 35%, transparent);
+}
+.tb-next > span:nth-child(2) {
+  flex: 1 1 240px;
+}
+.tb-next-label {
+  color: var(--good-ink);
+  font-weight: 600;
+}
+.tb-next button {
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 6px 18px;
+  border: 0;
+  background: var(--good-ink);
+  color: #04140d;
+  font-weight: 700;
+}
+.tb-team > .link {
+  align-self: flex-start;
+}
+
+.tb-gauge {
+  flex: 2 1 320px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.tb-arc {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+}
+.tb-arc svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.tb-arc-track,
+.tb-arc-fill {
+  fill: none;
+  stroke-width: 22;
+  stroke-linecap: round;
+}
+.tb-arc-track {
+  stroke: var(--surface-3);
+}
+.tb-arc-fill {
+  stroke: url(#tb-ember);
+}
+.tb-arc-fill.early {
+  opacity: 0.55;
+}
+.tb-arc-goal {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.tb-arc-field {
+  fill: var(--surface-solid);
+  stroke: var(--ink-2);
+  stroke-width: 2;
+}
+.tb-arc-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.tb-arc-value {
+  font-family: var(--mono);
+  font-size: clamp(34px, 5vw, 46px);
+  font-weight: 600;
+  line-height: 1;
+}
+.tb-arc-name {
+  color: var(--brand-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tb-rates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.tb-rate {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-3);
+}
+.tb-rate .num {
+  font-family: var(--mono);
+  font-size: 16px;
+}
+.tb-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--axis);
+}
+.tb-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--brand-b);
+}
+.r-4x .tb-bar-fill {
+  background: #ffb070;
+}
+.r-10x .tb-bar-fill {
+  background: #ffd2a8;
+}
+.r-profit .tb-bar-fill {
+  background: var(--good-ink);
+}
+.tb-bar-fill.loss {
+  background: var(--bad-ink);
+}
+.tb-bar-goal {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+.tb-goal {
+  font-size: 11.5px;
+}
+
+/* The podium: #1 in the middle and raised on wide screens. */
+.tb-podium {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  align-items: end;
+}
+.tb-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, var(--surface-2), var(--surface-solid));
+  border: 1px solid var(--border);
+}
+.tb-top.p1 {
+  padding-top: 30px;
+  border-color: color-mix(in srgb, #ffc08a 55%, transparent);
+}
+.tb-top.on {
+  border-color: color-mix(in srgb, var(--brand-a) 60%, transparent);
+}
+.tb-top strong {
+  font-size: 20px;
+}
+.tb-medal {
+  position: absolute;
+  top: -12px;
+  left: 20px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: #d39a6a;
+  color: #0b0b0c;
+  font-weight: 800;
+  font-size: 13px;
+}
+.tb-top.p1 .tb-medal {
+  background: #ffc08a;
+}
+.tb-top.p2 .tb-medal {
+  background: #d9d9de;
+}
+@media (min-width: 960px) {
+  .tb-podium {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tb-top.p1 {
+    order: 2;
+  }
+  .tb-top.p2 {
+    order: 1;
+  }
+  .tb-top.p3 {
+    order: 3;
+  }
+}
+.tb-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.tb-figs div {
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--surface-3);
+}
+.tb-figs dt {
+  color: var(--muted);
+  font-size: 12px;
+}
+.tb-figs dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 16px;
+}
+.tb-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 42px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+.tb-add.on {
+  background: var(--brand-a);
+  border-color: var(--brand-a);
+  color: #0b0b0c;
+}
+.tb-add:disabled:not(.on) {
+  color: var(--muted);
+}
+
+/* One shelf per trading style, scrolling sideways. */
+.tb-shelves {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.tb-shelves .tb-h {
+  margin: 0;
+}
+.tb-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tb-shelf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.tb-shelf-head strong {
+  font-size: 17px;
+}
+.tb-shelf-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+.tb-card {
+  flex: 0 0 236px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 20px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+}
+.tb-card.on {
+  border-color: color-mix(in srgb, var(--brand-a) 60%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 8%, var(--surface-solid));
+}
+.tb-mini {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tb-mini b,
+.tb-slot b {
+  color: var(--ink);
+  font-weight: 500;
+  font-family: var(--mono);
+}
+.tb-mini b.tone-loss,
+.tb-slot b.tone-loss {
+  color: var(--bad-ink);
+}
+.tb-mini b.tone-gain,
+.tb-slot b.tone-gain {
+  color: var(--good-ink);
+}
