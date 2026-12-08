@@ -1649,3 +1649,58 @@
     animation: none;
   }
 }
+
+/* The bots on the waiting and broken screens (components/BotMoods.tsx). */
+.bot-jog {
+  display: block;
+  width: 88px;
+  height: 80px;
+  animation: bot-jog 0.4s steps(1) infinite;
+}
+@keyframes bot-jog {
+  0% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.bot-smoke {
+  position: relative;
+  display: block;
+  width: 88px;
+  height: 80px;
+  margin: 0 auto 8px;
+  filter: grayscale(0.35);
+}
+.bot-smoke i {
+  position: absolute;
+  left: 46%;
+  top: 2px;
+  width: 6px;
+  height: 6px;
+  background: rgba(200, 205, 216, 0.7);
+  animation: bot-puff 1.8s steps(6) infinite;
+}
+.bot-smoke i:nth-of-type(2) {
+  animation-delay: 0.6s;
+}
+.bot-smoke i:nth-of-type(3) {
+  animation-delay: 1.2s;
+}
+@keyframes bot-puff {
+  0% {
+    transform: translate(0, 0) scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(10px, -34px) scale(1.6);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bot-jog,
+  .bot-smoke i {
+    animation: none;
+  }
+}
