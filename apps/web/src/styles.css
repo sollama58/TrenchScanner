@@ -5288,6 +5288,11 @@ body:has(.util-toast) {
 .side-tiers strong {
   color: var(--brand-ink);
 }
+/* A tier's extra condition (the 30-day tier's loyalty, 2026-12-08), on its own line. */
+.side-tier-loyal {
+  grid-column: 1 / -1;
+  font-family: inherit;
+}
 .side-head,
 .side-row {
   display: grid;

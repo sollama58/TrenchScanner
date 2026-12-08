@@ -70,26 +70,36 @@ export interface SideRules {
   minShared: Record<SideWindow, number>;
   minPct: number;
   bot: { minCoins: number; minPct: number; days: number };
-  likelyBot?: { minKols: number; minPct: number; minShared: number; window: SideWindow; loyalPct?: number };
-  tiers: { hours: number; minPct: number; minShared: number }[];
+  likelyBot?: {
+    minKols: number;
+    minPct: number;
+    minShared: number;
+    window: SideWindow;
+    loyalPct?: number;
+    /** Labels for this many KOLs at once make a wallet a likely bot (absent from API builds before 2026-12-08). */
+    labeledKols?: number;
+  };
+  /** minLoyalPct: the tier also asks this share of the wallet's own coins bought alongside the KOL. */
+  tiers: { hours: number; minPct: number; minShared: number; minLoyalPct?: number }[];
   holdDays: number;
   /** Absent from API builds before 2026-12-03, which dropped every label for age. */
   highConfidenceMinShared?: number;
 }
 
-/** The cutoffs as of 2026-10-17, for an API build that doesn't send them yet. */
+/** The cutoffs as of 2026-12-08, for an API build that doesn't send them yet. */
 const DEFAULT_RULES: SideRules = {
   gapMinutes: 5,
   minShared: { "24h": 5, "7d": 15, "30d": 25 },
   minPct: 50,
   bot: { minCoins: 200, minPct: 50, days: 30 },
-  likelyBot: { minKols: 4, minPct: 60, minShared: 50, window: "7d", loyalPct: 70 },
+  likelyBot: { minKols: 4, minPct: 60, minShared: 50, window: "7d", loyalPct: 70, labeledKols: 3 },
   tiers: [
     { hours: 24, minPct: 100, minShared: 10 },
     { hours: 48, minPct: 90, minShared: 25 },
     { hours: 72, minPct: 80, minShared: 50 },
     { hours: 168, minPct: 70, minShared: 100 },
     { hours: 168, minPct: 65, minShared: 200 },
+    { hours: 720, minPct: 70, minShared: 25, minLoyalPct: 50 },
   ],
   holdDays: 90,
 };
@@ -674,6 +684,11 @@ function SideRulesCard({ rules, labels }: { rules: SideRules; labels: SideLabels
               <strong className="num">{t.minPct === 100 ? "All" : `${t.minPct}%+`}</strong>
               <span className="num">{t.minShared}+ coins</span>
               <span className="faint num">{spanText(t.hours)}</span>
+              {t.minLoyalPct != null && (
+                <span className="side-tier-loyal faint small">
+                  and {t.minLoyalPct}%+ of its own coins bought alongside the KOL
+                </span>
+              )}
             </li>
           ))}
         </ul>
@@ -702,6 +717,12 @@ function SideRulesCard({ rules, labels }: { rules: SideRules; labels: SideLabels
               ? `, unless ${rules.likelyBot.loyalPct}%+ of its own coins were bought alongside one of them`
               : ""}
             .
+          </p>
+        )}
+        {rules.likelyBot?.labeledKols != null && (
+          <p className="small">
+            <strong>Labeled for many KOLs:</strong> a wallet holding Probable Side labels for{" "}
+            {rules.likelyBot.labeledKols}+ KOLs at once loses them all as a probable bot.
           </p>
         )}
         <p className="faint small">Other KOLs and known exchange wallets.</p>
