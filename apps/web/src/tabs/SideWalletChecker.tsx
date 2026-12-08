@@ -12,9 +12,12 @@ import { WalletWebButton } from "../components/WalletWeb";
 import { KolAvatar } from "../components/KolAvatar";
 import {
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  InfoIcon,
   SearchIcon,
   ShieldIcon,
   TargetIcon,
@@ -205,10 +208,10 @@ export function labelBasis(l: SideLabel): string {
     .join(" · ");
 }
 
-/** Rows shown before "Show all". */
-const FIRST_ROWS = 25;
 /** Side wallets shown in a dropdown; more open in a modal. */
 const DROP_ROWS = 10;
+/** Side wallets shown in the checker's detail pane before "Show all" opens the rest in place. */
+const INLINE_ROWS = 25;
 const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
 
 /** "3 Flagged Wallets" (user ask 2026-10-16): the labeled wallets pinned above a list. Exported for tests. */
@@ -238,210 +241,358 @@ const spanText = (hours: number) => (hours % 24 === 0 && hours > 24 ? `${hours /
 /** The first letter or digit of a KOL's name, for its avatar. */
 const initial = (name: string) => (name.match(/[\p{L}\p{N}]/u)?.[0] ?? "?").toUpperCase();
 
+/** How the KOL list is ordered: the leaderboard's own order (coins bought), or by sides found. */
+export type KolSort = "coins" | "possible" | "flagged";
+const KOL_SORTS: { id: KolSort; label: string }[] = [
+  { id: "coins", label: "Most active" },
+  { id: "possible", label: "Most sides" },
+  { id: "flagged", label: "Most flagged" },
+];
+
 /**
- * The Side Wallet Checker, free on the Utilities tab: the KOLs we track, ranked by how many of
- * our coins they bought in the last 30 days. Opening one lists the top wallets that bought the
- * most of the same coins within a few minutes of it, sorted by % shared in the period picked.
- * The cutoffs those lists and the "Possible Side" labels use are shown above the list.
+ * The KOLs in the order picked, each with its place in it. "coins" keeps the API's order (coins
+ * bought in 30 days); the others sort by possible or flagged wallets, ties in the API's order.
+ * Exported for tests.
+ */
+export function sortKols<K extends { sides: Record<SideWindow, number>; flagged?: number }>(
+  kols: readonly K[],
+  sort: KolSort,
+): { k: K; rank: number }[] {
+  const value = (k: K) => (sort === "possible" ? k.sides["30d"] : sort === "flagged" ? (k.flagged ?? 0) : 0);
+  return kols
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => value(b.k) - value(a.k) || a.i - b.i)
+    .map(({ k }, i) => ({ k, rank: i + 1 }));
+}
+
+/** "rules" shows how matching works; a KOL's wallet shows its side wallets; null the list alone on a phone. */
+type SideView = "rules" | string | null;
+
+/**
+ * The Side Wallet Checker, free on the Utilities tab, in its tool modal (redesigned 2026-12-08,
+ * user ask: large, restyled, good on phones). The KOLs we track, ranked by how many of our coins
+ * they bought in the last 30 days, in a list beside a detail pane: picking one shows the wallets
+ * that bought the most of the same coins within a few minutes of it, sorted by % shared in the
+ * period picked. With no KOL picked the pane shows the cutoffs the lists and labels use and the
+ * labels' export. On a phone the list fills the sheet and a KOL or the rules slide over it, with
+ * a Back button; the list keeps its scroll underneath.
  */
 export function SideWalletChecker() {
   const { data, error } = usePolling<SideLeaderboard>("/utilities/side-wallets", 600_000);
   const { data: labels } = usePolling<SideLabels>("/utilities/side-labels", 600_000);
-  const [open, setOpen] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const [view, setView] = useState<SideView>(null);
+  const [sort, setSort] = useState<KolSort>("coins");
   const [period, setPeriod] = useState<SideWindow>("30d");
   const [query, setQuery] = useState("");
+  const detailRef = useRef<HTMLDivElement>(null);
   const kols = data?.kols ?? [];
   const rules = data?.rules ?? DEFAULT_RULES;
   const q = query.trim().toLowerCase().replace(/^@/, "");
-  // A search shows every match, each at its own leaderboard rank.
-  const matches = kols
-    .map((k, i) => ({ k, rank: i + 1 }))
-    .filter(({ k }) => !q || [k.name, k.twitter, k.wallet].some((v) => v?.toLowerCase().includes(q)));
-  const shown = all || q ? matches : matches.slice(0, FIRST_ROWS);
+  // A search shows every match, each at its own place in the order picked.
+  const shown = sortKols(kols, sort).filter(
+    ({ k }) =>
+      !q || [k.name, k.twitter, k.wallet, k.knownSideOf?.name].some((v) => v?.toLowerCase().includes(q)),
+  );
   const withSides = kols.filter((k) => k.sides["30d"] > 0).length;
   // The KOLs with a Known Side on the list: their own row says it is the main wallet.
   const mains = new Set(kols.flatMap((k) => (k.knownSideOf ? [k.knownSideOf.wallet] : [])));
   const listed = kols.reduce((n, k) => n + k.sides["30d"], 0);
+  const selected = view && view !== "rules" ? kols.find((k) => k.wallet === view) : undefined;
+  const pane = selected ? "kol" : view === "rules" ? "rules" : "none";
+
+  // A new pick starts the pane at its top.
+  useEffect(() => {
+    detailRef.current?.scrollTo({ top: 0 });
+  }, [view]);
+
+  const stats = data && kols.length > 0 && (
+    <div className="side-stats sw-stats">
+      <div className="side-stat">
+        <span className="side-stat-value num">
+          {kols.filter((k) => !k.knownSideOf).length.toLocaleString("en-US")}
+        </span>
+        <span className="faint small">KOLs active in 30 days</span>
+      </div>
+      <div className="side-stat">
+        <span className="side-stat-value num">{withSides.toLocaleString("en-US")}</span>
+        <span className="faint small">with wallets listed</span>
+      </div>
+      <div className="side-stat">
+        <span className="side-stat-value num">{listed.toLocaleString("en-US")}</span>
+        <span className="faint small">wallets listed in 30 days</span>
+      </div>
+      <div className="side-stat side-stat-labeled">
+        <span className="side-stat-value num">{labels ? labels.count.toLocaleString("en-US") : "—"}</span>
+        <span className="faint small">labeled sides</span>
+      </div>
+    </div>
+  );
 
   return (
-    <section className="panel util-side">
-      <header className="section-head">
-        <div>
-          <span className="eyebrow brand-eyebrow">
-            <UsersIcon size={13} /> Side Wallet Checker
-          </span>
-          <h2>Who trades alongside the KOLs</h2>
-        </div>
-        <span className="util-cost util-free">Free</span>
-      </header>
-      <p className="muted small side-lead">
-        KOLs ranked by how many of our tracked coins they bought in the last 30 days. Open one to see the
-        wallets that bought the same coins within {rules.gapMinutes} minutes of it, by the share of the
-        KOL&apos;s coins they were in.
-      </p>
-      {data && kols.length > 0 && (
-        <div className="side-stats">
-          <div className="side-stat">
-            <span className="side-stat-value num">
-              {kols.filter((k) => !k.knownSideOf).length.toLocaleString("en-US")}
-            </span>
-            <span className="faint small">KOLs active in 30 days</span>
-          </div>
-          <div className="side-stat">
-            <span className="side-stat-value num">{withSides.toLocaleString("en-US")}</span>
-            <span className="faint small">with wallets listed</span>
-          </div>
-          <div className="side-stat">
-            <span className="side-stat-value num">{listed.toLocaleString("en-US")}</span>
-            <span className="faint small">wallets listed in 30 days</span>
-          </div>
-        </div>
-      )}
-      <SideRulesCard rules={rules} labels={labels} />
-      <p className="side-note small" role="note">
-        These are probable side wallets, matched only by buying the same coins at about the same time. None is
-        confirmed to belong to the KOL: a wallet here may be a copy trader, a friend, a bot or chance. Not
-        financial advice.
-      </p>
+    <section className="panel util-side sw" data-pane={pane}>
       {error && !data ? (
         <p className="error small">Couldn&apos;t load the KOLs: {error.message}</p>
       ) : !data ? (
-        <Skeleton lines={4} />
-      ) : kols.length === 0 ? (
-        <p className="muted small">
-          No KOL has bought a tracked coin in the last 30 days yet. The list rebuilds every hour.
-        </p>
+        <Skeleton lines={6} />
       ) : (
-        <>
-          <label className="side-search">
-            <SearchIcon size={14} />
-            <input
-              type="search"
-              placeholder="Search KOLs by name, @handle or wallet"
-              aria-label="Search KOLs"
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <div className="side-head faint small" aria-hidden="true">
-            <span>#</span>
-            <span>KOL</span>
-            <span className="num">24h</span>
-            <span className="num">7d</span>
-            <span className="num">30d</span>
-            {/* On a phone these two replace the window columns (user ask 2026-10-17). */}
-            <span className="num side-phone">Possible</span>
-            <span className="num side-phone">Flagged</span>
-            <span />
-          </div>
-          <ol className="side-list">
-            {shown.map(({ k, rank }) => {
-              const isOpen = open === k.wallet;
-              // A KOL's Known Side reads as one, not as a second entry of the same KOL.
-              const side = k.knownSideOf ?? null;
-              const name = side
-                ? `${side.name ?? k.name ?? shortAddress(side.wallet)} Known Side`
-                : (k.name ?? shortAddress(k.wallet));
-              const isMain = !side && mains.has(k.wallet);
-              return (
-                <li key={k.wallet} className={isOpen ? "open" : undefined}>
-                  <div className="side-line">
-                    <button
-                      type="button"
-                      className="side-row"
-                      aria-expanded={isOpen}
-                      onClick={() => setOpen(isOpen ? null : k.wallet)}
-                    >
-                      <span className={`side-rank num${rank <= 3 ? ` top top-${rank}` : ""}`}>{rank}</span>
-                      <span className="side-who">
-                        <KolAvatar
-                          src={k.avatar}
-                          className="side-avatar side-avatar-pic"
-                          fallback={
-                            <span className="side-avatar" aria-hidden="true">
-                              {initial(name)}
-                            </span>
-                          }
-                        />
-                        <span className="side-who-text">
-                          <strong>{name}</strong>
-                          <span className="faint small num">
-                            {side
-                              ? `Main wallet ${shortAddress(side.wallet)} · `
-                              : isMain
-                                ? "Main wallet · "
-                                : ""}
-                            {k.twitter ? `@${k.twitter} · ` : ""}
-                            {shortAddress(k.wallet)}
-                          </span>
-                        </span>
-                        {k.sides["30d"] > 0 && (
-                          <span className="pill side-found" title="Wallets listed for it over 30 days">
-                            {plural(k.sides["30d"], "possible wallet")}
-                          </span>
-                        )}
-                        <FlaggedPill
-                          count={k.flagged}
-                          title="Wallets labeled for it (Known Sides, KOL Funded Wallets and Probable Sides), whatever the window"
-                        />
-                      </span>
-                      {SIDE_WINDOWS.map((w) => (
-                        <span key={w} className={`num side-count${w === "30d" ? " main" : ""}`}>
-                          {k.coins[w].toLocaleString("en-US")}
-                        </span>
-                      ))}
-                      <span className={`num side-count side-phone${k.sides["30d"] ? "" : " faint"}`}>
-                        {k.sides["30d"].toLocaleString("en-US")}
-                      </span>
-                      <span
-                        className={`num side-count side-phone${k.flagged ? " side-count-flagged" : " faint"}`}
-                      >
-                        {(k.flagged ?? 0).toLocaleString("en-US")}
-                      </span>
-                      <ChevronDownIcon size={16} className="side-chevron" />
-                    </button>
-                    <span className="side-acts">
-                      {/* Its wallet profile (user ask 2026-10-14), beside the row: a button can't hold another. */}
+        <div className="sw-panes">
+          <div className="sw-list-pane">
+            {stats}
+            <div className="sw-tools">
+              <label className="side-search">
+                <SearchIcon size={14} />
+                <input
+                  type="search"
+                  placeholder="Search KOLs"
+                  aria-label="Search KOLs"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <button
+                type="button"
+                className={`ghost small-btn sw-rules-btn${pane === "rules" ? " on" : ""}`}
+                aria-pressed={pane === "rules"}
+                onClick={() => setView("rules")}
+              >
+                <InfoIcon size={14} /> How it works
+              </button>
+            </div>
+            <div className="sw-sort">
+              <span className="faint small">Sort</span>
+              <div className="segmented small" role="tablist" aria-label="Sort KOLs">
+                {KOL_SORTS.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={s.id === sort}
+                    className={s.id === sort ? "on" : ""}
+                    onClick={() => setSort(s.id)}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {kols.length === 0 ? (
+              <p className="muted small sw-empty">
+                No KOL has bought a tracked coin in the last 30 days yet. The list rebuilds every hour.
+              </p>
+            ) : (
+              <ol className="sw-kols" aria-label="KOLs">
+                {shown.map(({ k, rank }) => {
+                  const name = kolDisplayName(k);
+                  const side = k.knownSideOf ?? null;
+                  const isMain = !side && mains.has(k.wallet);
+                  const on = selected?.wallet === k.wallet;
+                  return (
+                    <li key={k.wallet}>
                       <button
                         type="button"
-                        className="ghost icon-btn side-profile"
-                        title={`Open ${name}'s wallet profile`}
-                        aria-label={`Open ${name}'s wallet profile`}
-                        onClick={() => openWallet(k.wallet)}
+                        className={`sw-kol${on ? " on" : ""}`}
+                        aria-current={on ? "true" : undefined}
+                        onClick={() => setView(k.wallet)}
                       >
-                        <WalletIcon size={15} />
+                        <span className={`side-rank num${rank <= 3 ? ` top top-${rank}` : ""}`}>{rank}</span>
+                        <KolFace k={k} name={name} />
+                        <span className="sw-kol-who">
+                          <strong>{name}</strong>
+                          <span className="faint small num">
+                            {side ? "Known Side · " : isMain ? "Main wallet · " : ""}
+                            {k.twitter ? `@${k.twitter}` : shortAddress(k.wallet)}
+                          </span>
+                        </span>
+                        <span className="sw-kol-figs">
+                          <span className="sw-kol-coins num">
+                            <strong>{k.coins["30d"].toLocaleString("en-US")}</strong>
+                            <span className="faint">coins</span>
+                          </span>
+                          <span className="sw-kol-sides small">
+                            <span
+                              className={k.sides["30d"] ? "sw-dot sw-dot-possible" : "faint"}
+                              title="Possible side wallets listed over 30 days"
+                            >
+                              {k.sides["30d"].toLocaleString("en-US")} possible
+                            </span>
+                            <span
+                              className={k.flagged ? "sw-dot sw-dot-flagged" : "faint"}
+                              title="Wallets labeled for it (Known Sides, KOL Funded Wallets and Probable Sides), whatever the window"
+                            >
+                              {(k.flagged ?? 0).toLocaleString("en-US")} flagged
+                            </span>
+                          </span>
+                        </span>
+                        <ChevronRightIcon size={16} className="sw-kol-go" />
                       </button>
-                      {/* Its wallet web (user ask 2026-10-16): every wallet labeled for it, as a bubble map. */}
-                      <WalletWebButton wallet={k.wallet} name={name} />
-                    </span>
-                  </div>
-                  {isOpen && (
-                    <SideWallets kol={k.wallet} kolName={name} period={period} setPeriod={setPeriod} />
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-          {q && matches.length === 0 && (
-            <p className="muted small side-none">No KOL matches “{query.trim()}”.</p>
-          )}
-          <p className="faint small side-foot">
-            {!q && kols.length > FIRST_ROWS && (
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {q && shown.length === 0 && (
+              <p className="muted small side-none">No KOL matches “{query.trim()}”.</p>
+            )}
+            <p className="faint small side-foot">
+              Counts are coins whose trades we read, over 30 days. Updated {ago(data.computedAt)}.
+            </p>
+          </div>
+          <div className="sw-detail" ref={detailRef}>
+            <button type="button" className="ghost small-btn sw-back" onClick={() => setView(null)}>
+              <ChevronLeftIcon size={15} /> All KOLs
+            </button>
+            {selected ? (
+              <KolDetail
+                key={selected.wallet}
+                k={selected}
+                name={kolDisplayName(selected)}
+                isMain={!selected.knownSideOf && mains.has(selected.wallet)}
+                period={period}
+                setPeriod={setPeriod}
+              />
+            ) : (
+              <div className="sw-how">
+                <h3 className="sw-how-title">How matching works</h3>
+                <p className="muted small">
+                  KOLs are ranked by how many of our tracked coins they bought in the last 30 days. Pick one
+                  to see the wallets that bought the same coins within {rules.gapMinutes} minutes of it, by
+                  the share of the KOL&apos;s coins they were in.
+                </p>
+                <SideRulesCard rules={rules} labels={labels} />
+                <SideDisclaimer />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** A KOL's name as the list shows it: a Known Side reads as one, not as a second entry of the same KOL. */
+function kolDisplayName(k: SideLeaderboard["kols"][number]): string {
+  const side = k.knownSideOf ?? null;
+  return side
+    ? `${side.name ?? k.name ?? shortAddress(side.wallet)} Known Side`
+    : (k.name ?? shortAddress(k.wallet));
+}
+
+/** Its X picture, or its first letter on a colored disc. */
+function KolFace({ k, name, size }: { k: SideLeaderboard["kols"][number]; name: string; size?: "lg" }) {
+  const cls = `side-avatar${size === "lg" ? " sw-face-lg" : ""}`;
+  return (
+    <KolAvatar
+      src={k.avatar}
+      className={`${cls} side-avatar-pic`}
+      fallback={
+        <span className={cls} aria-hidden="true">
+          {initial(name)}
+        </span>
+      }
+    />
+  );
+}
+
+/** The warning every list of side wallets carries: matched on timing alone. */
+function SideDisclaimer() {
+  return (
+    <p className="side-note small" role="note">
+      These are probable side wallets, matched only by buying the same coins at about the same time. None is
+      confirmed to belong to the KOL: a wallet here may be a copy trader, a friend, a bot or chance. Not
+      financial advice.
+    </p>
+  );
+}
+
+/** One KOL in the detail pane: who it is, its counts, its profile and web, then its side wallets. */
+function KolDetail({
+  k,
+  name,
+  isMain,
+  period,
+  setPeriod,
+}: {
+  k: SideLeaderboard["kols"][number];
+  name: string;
+  isMain: boolean;
+  period: SideWindow;
+  setPeriod: (w: SideWindow) => void;
+}) {
+  const side = k.knownSideOf ?? null;
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(k.wallet).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    });
+  };
+  const figs: { label: string; value: number; tone?: string; title?: string }[] = [
+    ...SIDE_WINDOWS.map((w) => ({
+      label: `Coins ${w}`,
+      value: k.coins[w],
+      title: `Tracked coins it bought in ${w}`,
+    })),
+    {
+      label: "Possible 30d",
+      value: k.sides["30d"],
+      tone: "possible",
+      title: "Wallets listed for it over 30 days",
+    },
+    {
+      label: "Flagged",
+      value: k.flagged ?? 0,
+      tone: "flagged",
+      title:
+        "Wallets labeled for it (Known Sides, KOL Funded Wallets and Probable Sides), whatever the window",
+    },
+  ];
+  return (
+    <div className="sw-kol-detail">
+      <header className="sw-kol-head">
+        <KolFace k={k} name={name} size="lg" />
+        <div className="sw-kol-id">
+          <h3>{name}</h3>
+          <span className="faint small num">
+            {side ? `Main wallet ${shortAddress(side.wallet)} · ` : isMain ? "Main wallet · " : ""}
+            {k.twitter && (
               <>
-                <button type="button" className="link" onClick={() => setAll((a) => !a)}>
-                  {all ? "Show fewer" : `Show all ${kols.length} KOLs`}
-                </button>
+                <a
+                  href={`https://x.com/${encodeURIComponent(k.twitter)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  @{k.twitter}
+                </a>
                 {" · "}
               </>
             )}
-            Counts are coins whose trades we read. Updated {ago(data.computedAt)}.
-          </p>
-        </>
-      )}
-    </section>
+            <button type="button" className="link num sw-copy" onClick={copy} title={`Copy ${k.wallet}`}>
+              {shortAddress(k.wallet)} {copied ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+            </button>
+          </span>
+        </div>
+        <span className="sw-kol-acts">
+          <button type="button" className="ghost small-btn" onClick={() => openWallet(k.wallet)}>
+            <WalletIcon size={14} /> Profile
+          </button>
+          <WalletWebButton wallet={k.wallet} name={name} className="ghost small-btn side-web-btn">
+            Wallet web
+          </WalletWebButton>
+        </span>
+      </header>
+      <dl className="sw-figs">
+        {figs.map((f) => (
+          <div key={f.label} className={`sw-fig${f.tone ? ` sw-fig-${f.tone}` : ""}`} title={f.title}>
+            <dt>{f.label}</dt>
+            <dd className="num">{f.value.toLocaleString("en-US")}</dd>
+          </div>
+        ))}
+      </dl>
+      <SideWallets kol={k.wallet} kolName={name} period={period} setPeriod={setPeriod} inline />
+      <SideDisclaimer />
+    </div>
   );
 }
 
@@ -596,6 +747,7 @@ function SideWallets({
   period,
   setPeriod,
   bundle = false,
+  inline = false,
 }: {
   kol: string;
   kolName: string;
@@ -603,6 +755,8 @@ function SideWallets({
   setPeriod: (w: SideWindow) => void;
   /** Any other wallet's Multi-Wallet-Bundle, read on demand, in place of a KOL's stored lists. */
   bundle?: boolean;
+  /** The checker's detail pane: room for every wallet, so "Show all" opens them in place, not in a modal. */
+  inline?: boolean;
 }) {
   const [data, setData] = useState<KolSides | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -633,7 +787,7 @@ function SideWallets({
   const transfers = data?.transfers?.[period];
   const rows = { kol, kolName, period, coins, transfers, bundle };
   return (
-    <div className="side-drop">
+    <div className={`side-drop${inline ? " side-drop-inline" : ""}`}>
       <div className="side-drop-head">
         <span className="small">
           Top wallets sharing {kolName}&apos;s trades, by % shared
@@ -727,9 +881,12 @@ function SideWallets({
                   : `No wallet shared ${rules.minShared[period]} or more of its ${plural(coins, "coin")} (and ${rules.minPct}% or more) in the last ${period}.`}
             </p>
           ) : (
-            <SideRows {...rows} items={rest.slice(0, DROP_ROWS).map(asItem)} />
+            <SideRows
+              {...rows}
+              items={(inline && showAll ? rest : rest.slice(0, inline ? INLINE_ROWS : DROP_ROWS)).map(asItem)}
+            />
           )}
-          {rest.length > DROP_ROWS && (
+          {rest.length > (inline ? INLINE_ROWS : DROP_ROWS) && !(inline && showAll) && (
             <button type="button" className="ghost small-btn side-all" onClick={() => setShowAll(true)}>
               Show all {rest.length} wallets
             </button>
@@ -743,7 +900,7 @@ function SideWallets({
           side wallet.
         </p>
       )}
-      {showAll && (
+      {showAll && !inline && (
         <SideWalletsModal
           rows={rows}
           pinned={pinned}

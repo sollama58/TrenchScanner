@@ -6,6 +6,7 @@ import {
   pinLabeled,
   sideLabelsForExport,
   sideLabelsText,
+  sortKols,
   type SideWallet,
 } from "./SideWalletChecker";
 
@@ -105,5 +106,28 @@ describe("labelPill and labelBasis", () => {
       "92% shared over 24h · 4 transfers within 48h",
     );
     expect(labelBasis({ wallet: "w", kind: "funded", pct: 0 })).toBe("The KOL paid for its first SOL");
+  });
+});
+
+describe("sortKols", () => {
+  const kol = (wallet: string, possible: number, flagged?: number) => ({
+    wallet,
+    sides: { "24h": 0, "7d": 0, "30d": possible },
+    flagged,
+  });
+  const kols = [kol("a", 1, 0), kol("b", 5), kol("c", 5, 9), kol("d", 0, 2)];
+  const order = (sort: Parameters<typeof sortKols>[1]) =>
+    sortKols(kols, sort).map(({ k, rank }) => `${rank}${k.wallet}`);
+
+  it("keeps the leaderboard's order for most active", () => {
+    expect(order("coins")).toEqual(["1a", "2b", "3c", "4d"]);
+  });
+
+  it("ranks by possible wallets, ties in the leaderboard's order", () => {
+    expect(order("possible")).toEqual(["1b", "2c", "3a", "4d"]);
+  });
+
+  it("ranks by flagged wallets, a missing count as none", () => {
+    expect(order("flagged")).toEqual(["1c", "2d", "3a", "4b"]);
   });
 });
