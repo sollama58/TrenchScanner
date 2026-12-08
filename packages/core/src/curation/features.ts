@@ -555,8 +555,13 @@ export const BUYER_MIX_FEATURES = [
  * bought it back, and the % of the supply those wallets hold now. Null until the read and its
  * balance refresh land, with no slots to go by, and on every row banked before. Never backfilled.
  *
- * Recorded only (RETIRED_LEARNER_INPUTS, the owner's terms): nothing decides on it until a backtest
- * against the 2x outcome says it separates runners.
+ * READ BY THE LEARNERS from 2026-12-08 (user decision, "add the data to models, but show it to
+ * users as a separate stat"), so none are in RETIRED_LEARNER_INPUTS. On the 2026-12-06..08 decision
+ * rows (13,241 carrying it) it fired on about 1 coin in 4, and washed coins were more volatile
+ * rather than plainly worse: on the event rows 17.1% reached 2x in 15 minutes against 14.6%
+ * clean, and 56% hit the -50% stop first against 46%. It does not feed bundledSupplyPct, whose
+ * meaning the models learned. The onset guard (featureOnset.ts) keeps each column out of a run
+ * until it covers enough of the exam's span.
  */
 export const WASHED_BUNDLE_FEATURES = ["washSoldPct", "washRebuyers", "washHeldPct"] as const;
 
@@ -1023,9 +1028,6 @@ export const RETIRED_LEARNER_INPUTS: ReadonlySet<CandidateFeatureName> = new Set
   // The buyer mix (BUYER_MIX_FEATURES, added 2026-12-04, coin simulator study): recorded only,
   // the owner's terms. Offline it added +0.017 AUC and nothing at the top of the ranking.
   ...BUYER_MIX_FEATURES,
-  // The washed bundle (WASHED_BUNDLE_FEATURES, added 2026-12-05, user ask): recorded only until a
-  // backtest against the 2x outcome says it separates runners.
-  ...WASHED_BUNDLE_FEATURES,
   // Block one (BLOCK_ONE_FEATURES, added 2026-12-08, user ask): recorded only, on the same terms.
   ...BLOCK_ONE_FEATURES,
   // The hidden Wallet Score of the newest buyers (added 2026-10-16, user ask): recorded first, on

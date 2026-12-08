@@ -46,7 +46,12 @@ describe("parseFeedAppearance", () => {
         textSize: 110,
         hidden: ["reasons", "sparkles", "reasons", 4],
       }),
-    ).toEqual({ ...DEFAULT_FEED_APPEARANCE, win: "#00ff88", textSize: 110, hidden: ["reasons", "cohort"] });
+    ).toEqual({
+      ...DEFAULT_FEED_APPEARANCE,
+      win: "#00ff88",
+      textSize: 110,
+      hidden: ["reasons", "cohort", "cexFunded"],
+    });
   });
 
   it("hides model reasons and links only Terminal for accounts saved before those options", () => {
@@ -277,21 +282,27 @@ describe("parseFeedAppearance", () => {
     // The score tile, TokenSage button and Cohort tile are hidden by default. The calibrated 2x pill
     // is not. A saved field list, including one that hid it, is kept, with Cohort hidden once when it
     // was saved before Cohort went off by default (HIDDEN_REV).
-    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers", "cohort"]);
-    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers", "cohort"]);
+    expect(parseFeedAppearance({}).hidden).toEqual(["score", "sage", "snipers", "cohort", "cexFunded"]);
+    expect(parseFeedAppearance(null).hidden).toEqual(["score", "sage", "snipers", "cohort", "cexFunded"]);
     expect(parseFeedAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
       "cohort",
+      "cexFunded",
     ]);
-    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score"]);
+    // Saved after Cohort went off but before Washed took CEX-funded's place (user ask 2026-12-08).
+    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score", "cexFunded"]);
+    expect(parseFeedAppearance({ hidden: ["score"], hiddenRev: 3 }).hidden).toEqual(["score"]);
+    // A tab opened before the bump still saves.
+    expect(feedAppearanceSchema.safeParse({ ...DEFAULT_FEED_APPEARANCE, hiddenRev: 2 }).success).toBe(true);
+    expect(feedAppearanceSchema.safeParse({ ...DEFAULT_FEED_APPEARANCE, hiddenRev: 9 }).success).toBe(false);
     // Dark until the user picks a theme; a saved "auto" keeps following the device.
     expect(parseFeedAppearance({}).theme).toBe("dark");
     expect(parseFeedAppearance({ theme: "auto" }).theme).toBe("auto");
-    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual(["cohort"]);
-    expect(parseFeedAppearance({ hidden: [], hiddenRev: 2 }).hidden).toEqual([]);
+    expect(parseFeedAppearance({ hidden: [] }).hidden).toEqual(["cohort", "cexFunded"]);
+    expect(parseFeedAppearance({ hidden: [], hiddenRev: 3 }).hidden).toEqual([]);
   });
 
   it("lets an older dashboard build save without the options added since", () => {

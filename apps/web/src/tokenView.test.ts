@@ -10,22 +10,29 @@ describe("the token window's desktop layout", () => {
   });
 
   it("shows the calibrated 2x pill for a new look, and keeps a saved hidden list", () => {
-    const fresh = ["score", "sage", "snipers", "cohort"];
+    const fresh = ["score", "sage", "snipers", "cohort", "cexFunded"];
     expect(DEFAULT_APPEARANCE.hidden).toEqual(fresh);
     expect(normalizeAppearance({}).hidden).toEqual(fresh);
     // Saved since Cohort went off by default (HIDDEN_REV): kept as saved.
     expect(
       normalizeAppearance({ hidden: ["score", "calibrated", "snipers"], hiddenRev: HIDDEN_REV }).hidden,
     ).toEqual(["score", "calibrated", "snipers"]);
-    // Saved before: Cohort hidden once, the rest as saved.
+    // Saved before: Cohort and CEX-funded hidden once, the rest as saved.
     expect(normalizeAppearance({ hidden: ["score", "sage", "calibrated", "snipers"] }).hidden).toEqual([
       "score",
       "sage",
       "calibrated",
       "snipers",
       "cohort",
+      "cexFunded",
     ]);
-    expect(normalizeAppearance({ hidden: ["cohort", "score"] }).hidden).toEqual(["cohort", "score"]);
+    expect(normalizeAppearance({ hidden: ["cohort", "score"] }).hidden).toEqual([
+      "cohort",
+      "score",
+      "cexFunded",
+    ]);
+    // Saved after Cohort went off but before Washed took CEX-funded's place: only CEX-funded hidden once.
+    expect(normalizeAppearance({ hidden: ["score"], hiddenRev: 2 }).hidden).toEqual(["score", "cexFunded"]);
     expect(defaultLook(normalizeAppearance({})).hidden).toEqual(fresh);
   });
 

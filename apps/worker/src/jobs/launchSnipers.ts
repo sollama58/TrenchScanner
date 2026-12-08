@@ -156,7 +156,7 @@ export interface LaunchSnipers extends LaunchFigures {
   /**
    * % of the supply the washed bundle's buy-back wallets hold now (core's findWashedBundle and
    * washHeldPct, user ask 2026-12-05). Null with no slots, on reads saved before the check, or when
-   * the balance read missed one. Recorded only (WASHED_BUNDLE_FEATURES).
+   * the balance read missed one. A model input (WASHED_BUNDLE_FEATURES).
    */
   washHeldPct: number | null;
 }
