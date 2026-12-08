@@ -38,6 +38,7 @@ function area(map: Map<string, unknown>) {
   };
 }
 
+let onBounds: (w: chrome.windows.Window) => void = () => undefined;
 (globalThis as { chrome?: unknown }).chrome = {
   runtime: {
     id: EXT_ID,
@@ -61,7 +62,17 @@ function area(map: Map<string, unknown>) {
     onClicked: { addListener: () => undefined },
   },
   sidePanel: { setPanelBehavior: async () => undefined, open: async () => undefined },
-  tabs: { create: async () => undefined, sendMessage: async () => undefined },
+  tabs: { create: async () => undefined, sendMessage: async () => undefined, update: vi.fn() },
+  windows: {
+    create: vi.fn(async () => ({ id: 50, tabs: [{ id: 51 }] })),
+    get: vi.fn(async () => ({ left: 100, top: 20, width: 1600 })),
+    update: vi.fn(async () => undefined),
+    onBoundsChanged: { addListener: (l: (w: chrome.windows.Window) => void) => (onBounds = l) },
+  },
+};
+const chromeMock = (globalThis as { chrome?: unknown }).chrome as {
+  tabs: { update: ReturnType<typeof vi.fn> };
+  windows: { create: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> };
 };
 
 const api = vi.hoisted(() => ({
@@ -189,6 +200,44 @@ describe("who the service worker answers", () => {
     expect(signal!.aborted).toBe(true);
     expect(await answer).toMatchObject({ status: 499 });
     expect(await send(onMessage, { type: "siteCancel", id: "r1" }, panel)).toEqual({ ok: false });
+  });
+});
+
+describe("the Pro trade window (user ask 2026-12-08)", () => {
+  it("pops up TrenchScanner's trade window for a Pro account only, and reuses it", async () => {
+    local.set("key", KEY);
+    local.set("wallet", "7xQ1…k2Ab");
+    const page = { ...ringPage, tab: { ...ringPage.tab, windowId: 4 } } as chrome.runtime.MessageSender;
+    expect(await send(onMessage, { type: "pro" }, page)).toBe(false);
+    expect(await send(onMessage, { type: "tradeWindow", mint: A }, page)).toEqual({ ok: false });
+    expect(chromeMock.windows.create).not.toHaveBeenCalled();
+
+    local.set("pro", true);
+    expect(await send(onMessage, { type: "pro" }, page)).toBe(true);
+    expect(await send(onMessage, { type: "tradeWindow", mint: A }, page)).toEqual({ ok: true });
+    const url = `https://trenchscanner.app/?tradeWindow=${A}&as=${encodeURIComponent("7xQ1…k2Ab")}`;
+    expect(chromeMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({ url, type: "popup", left: 1600 + 100 - 420 - 24, top: 100 }),
+    );
+    // Open already: pointed at the next coin and brought forward, not a second window.
+    await send(onMessage, { type: "tradeWindow", mint: B }, page);
+    expect(chromeMock.windows.create).toHaveBeenCalledTimes(1);
+    expect(chromeMock.tabs.update).toHaveBeenCalledWith(51, expect.objectContaining({ active: true }));
+    expect(chromeMock.windows.update).toHaveBeenCalledWith(50, expect.objectContaining({ focused: true }));
+    // Not an address: nothing opens.
+    expect(await send(onMessage, { type: "tradeWindow", mint: "nope" }, page)).toBeNull();
+
+    // The reader moves and resizes it; closed and opened again, it opens there.
+    onBounds({ id: 99, left: 1, top: 1, width: 500, height: 800 } as chrome.windows.Window);
+    onBounds({ id: 50, left: 30, top: 40, width: 480, height: 820 } as chrome.windows.Window);
+    await vi.waitFor(() =>
+      expect(local.get("tradeWindowBounds")).toEqual({ left: 30, top: 40, width: 480, height: 820 }),
+    );
+    chromeMock.tabs.update.mockRejectedValueOnce(new Error("No tab with id: 51"));
+    await send(onMessage, { type: "tradeWindow", mint: A }, page);
+    expect(chromeMock.windows.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ left: 30, top: 40, width: 480, height: 820 }),
+    );
   });
 });
 

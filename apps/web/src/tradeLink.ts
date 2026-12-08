@@ -124,3 +124,34 @@ export function useTradeFill(mint: string): TradeFill | null {
   }, [mint]);
   return fill;
 }
+
+/**
+ * The browser extension's Pro trade window (user ask 2026-12-08): `?tradeWindow=<mint>` opens the
+ * site as a small pop-up with only that coin's trade view (components/TradeWindow.tsx), so the
+ * wallet signs on TrenchScanner's own page as every Pro trade does, never in the trading site's
+ * page. `as` is the extension's account, the shortened wallet its panel shows ("7xQ1…k2Ab"), so the
+ * window can say when this browser's session is another wallet. Neither param trades anything.
+ */
+export const TRADE_WINDOW_PARAM = "tradeWindow";
+const SHORT_WALLET_RE = /^[1-9A-HJ-NP-Za-km-z]{3,6}…[1-9A-HJ-NP-Za-km-z]{3,6}$/;
+
+export interface TradeWindowLink {
+  mint: string;
+  /** The extension's account as its panel shows it, or null when not given or not that shape. */
+  expect: string | null;
+}
+
+/** The trade window the address bar asks for, or null for the ordinary site. */
+export function tradeWindowFromUrl(search = window.location.search): TradeWindowLink | null {
+  const params = new URLSearchParams(search);
+  const mint = params.get(TRADE_WINDOW_PARAM);
+  if (!mint || !MINT_RE.test(mint)) return null;
+  const as = params.get("as");
+  return { mint, expect: as && SHORT_WALLET_RE.test(as) ? as : null };
+}
+
+/** Whether `wallet` is the one a shortened form ("7xQ1…k2Ab") names. */
+export function walletMatchesShort(wallet: string, short: string): boolean {
+  const [head, tail] = short.split("…");
+  return !!head && !!tail && wallet.startsWith(head) && wallet.endsWith(tail);
+}

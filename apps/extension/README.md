@@ -391,3 +391,15 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   (an explorer or avatar link before the address, and the address) got tags on both sides of the
   address. The tag now goes right of the shown address only (`oneChipPerSpot` in
   `holderMarks.ts`).
+
+0.11.0 (user ask 2026-12-08):
+
+- **Pro trade window.** For a Pro Mode account the coin window's title bar has a ⚡ Trade button.
+  It pops up TrenchScanner's own trade window for the coin (`?tradeWindow=<mint>`, the site's
+  `TradeWindow.tsx`) in a small window beside the browser's, or points the one already open at the
+  coin. It has the Quick Trade panel's view (price, market, position and PnL, buy, sell and
+  slippage), and the wallet signs there, as for every Pro trade: only the wallet signed in to
+  TrenchScanner can sign (its account and the swap's payer are checked), and the window warns when
+  the extension is connected to another account. The extension holds no wallet and signs
+  nothing; trading in the trading site's own page would hand the trade to its scripts. No new
+  permission: `windows.create` and `tabs.update` on its own pop-up need none.
