@@ -54,6 +54,14 @@ export interface LaunchBuyersReading {
    */
   blockZeroBuyers?: LaunchBuyer[];
   /**
+   * Block one (user ask 2026-12-08): every wallet credited in the slot right after the create's
+   * (createSlot + 1) that did not already buy in block zero, the dev and the curve aside, with what
+   * each took there. Snipers that watch for the create and land in the very next block are as
+   * likely bundled as block zero's: on launches whose snipers all landed one block late, Block 0
+   * read 0% alone. Empty with no slots to go by; absent on readings built before it.
+   */
+  blockOneBuyers?: LaunchBuyer[];
+  /**
    * The washed bundle (user ask 2026-12-05, findWashedBundle): in the launch's first
    * WASH_WINDOW_SLOTS slots, supply sold off in one slot and bought back in that same slot, after
    * the sale, by other wallets. The tokens sold (base units, 0 when no slot matched) and the
@@ -79,6 +87,12 @@ export interface LaunchFigures {
   blockZeroBuyers: number | null;
   blockZeroBoughtPct: number | null;
   /**
+   * The same for block one (the slot after the create's, block zero's wallets aside). Null with no
+   * slots, and on readings saved before it (2026-12-08).
+   */
+  blockOneBuyers: number | null;
+  blockOneBoughtPct: number | null;
+  /**
    * The washed bundle (findWashedBundle): % of the supply sold and bought back in the same slot in
    * the launch's first seconds (0 when none), and how many wallets bought it back. Null with no
    * slots, and on readings saved before the check.
@@ -94,7 +108,14 @@ export interface LaunchFigures {
 export function launchFigures(
   reading: Pick<
     LaunchBuyersReading,
-    "buyers" | "supply" | "devBought" | "createSlot" | "blockZeroBuyers" | "washSold" | "washRebuyers"
+    | "buyers"
+    | "supply"
+    | "devBought"
+    | "createSlot"
+    | "blockZeroBuyers"
+    | "blockOneBuyers"
+    | "washSold"
+    | "washRebuyers"
   >,
 ): LaunchFigures {
   if (!(reading.supply > 0)) {
@@ -104,6 +125,8 @@ export function launchFigures(
       devBuySupplyPct: null,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      blockOneBuyers: null,
+      blockOneBoughtPct: null,
       washSoldPct: null,
       washRebuyers: null,
     };
@@ -112,6 +135,9 @@ export function launchFigures(
     reading.createSlot !== null && reading.washSold !== undefined && reading.washRebuyers !== undefined;
   const bought = reading.buyers.reduce((sum, b) => sum + b.bought, 0);
   const blockZero = reading.createSlot === null ? undefined : reading.blockZeroBuyers;
+  const blockOne = reading.createSlot === null ? undefined : reading.blockOneBuyers;
+  const boughtPct = (list: readonly LaunchBuyer[]) =>
+    (list.reduce((sum, b) => sum + b.bought, 0) / reading.supply) * 100;
   return {
     firstBuyersSupplyPct: (bought / reading.supply) * 100,
     launchBundledBuyers:
@@ -120,9 +146,9 @@ export function launchFigures(
         : reading.buyers.filter((b) => b.slot !== null && b.slot === reading.createSlot).length,
     devBuySupplyPct: (reading.devBought / reading.supply) * 100,
     blockZeroBuyers: blockZero ? blockZero.length : null,
-    blockZeroBoughtPct: blockZero
-      ? (blockZero.reduce((sum, b) => sum + b.bought, 0) / reading.supply) * 100
-      : null,
+    blockZeroBoughtPct: blockZero ? boughtPct(blockZero) : null,
+    blockOneBuyers: blockOne ? blockOne.length : null,
+    blockOneBoughtPct: blockOne ? boughtPct(blockOne) : null,
     washSoldPct: washed ? (reading.washSold! / reading.supply) * 100 : null,
     washRebuyers: washed ? reading.washRebuyers!.length : null,
   };
@@ -228,19 +254,24 @@ export function parseLaunchBuyers(
   const buyers = new Map<string, LaunchBuyer>();
   const createSlot = slotOf(create);
   const blockZero = new Map<string, LaunchBuyer>();
+  const blockOne = new Map<string, LaunchBuyer>();
   for (const tx of ok.slice(1)) {
-    const inBlockZero = createSlot !== null && slotOf(tx) === createSlot;
+    const slot = slotOf(tx);
+    const inBlockZero = createSlot !== null && slot === createSlot;
+    const inBlockOne = createSlot !== null && slot === createSlot + 1;
     for (const [owner, change] of balanceChanges(tx, mint).owners) {
       if (excluded.has(owner) || change.delta <= 0) continue;
-      if (inBlockZero && change.account) {
-        const known = blockZero.get(owner);
+      // A block-zero wallet buying again in block one stays block zero's, counted once.
+      const block = inBlockZero ? blockZero : inBlockOne && !blockZero.has(owner) ? blockOne : null;
+      if (block && change.account) {
+        const known = block.get(owner);
         if (known) known.bought += change.delta;
         else
-          blockZero.set(owner, {
+          block.set(owner, {
             wallet: owner,
             tokenAccount: change.account,
             bought: change.delta,
-            slot: createSlot,
+            slot,
           });
       }
       const known = buyers.get(owner);
@@ -276,6 +307,7 @@ export function parseLaunchBuyers(
     devAccounts,
     createSlot,
     blockZeroBuyers: [...blockZero.values()],
+    blockOneBuyers: [...blockOne.values()],
     ...(wash ? { washSold: wash.sold, washRebuyers: wash.rebuyers } : {}),
   };
 }

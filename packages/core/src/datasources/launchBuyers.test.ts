@@ -269,6 +269,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: 20,
       blockZeroBuyers: 1,
       blockZeroBoughtPct: 1,
+      blockOneBuyers: 0,
+      blockOneBoughtPct: 0,
       washSoldPct: 0,
       washRebuyers: 0,
     });
@@ -285,6 +287,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: 0,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      blockOneBuyers: null,
+      blockOneBoughtPct: null,
       washSoldPct: null,
       washRebuyers: null,
     });
@@ -294,6 +298,8 @@ describe("parseLaunchBuyers", () => {
       devBuySupplyPct: null,
       blockZeroBuyers: null,
       blockZeroBoughtPct: null,
+      blockOneBuyers: null,
+      blockOneBoughtPct: null,
       washSoldPct: null,
       washRebuyers: null,
     });
@@ -326,6 +332,72 @@ describe("parseLaunchBuyers", () => {
     // Nobody sniped: a known zero, not unknown.
     const clean = parseLaunchBuyers(MINT, [createAt, at(9, "a", 10, 900)], 25)!;
     expect(launchFigures(clean)).toMatchObject({ blockZeroBuyers: 0, blockZeroBoughtPct: 0 });
+  });
+
+  it("reads block one: the slot after the create's, block zero's wallets aside", () => {
+    const at = (slot: number, wallet: string, amount: number, before: number) =>
+      tx(
+        [
+          [CURVE, "curveAta", before, before - amount],
+          [wallet, `${wallet}-ata`, null, amount],
+        ],
+        { slot },
+      );
+    const createAt = tx(
+      [
+        [CURVE, "curveAta", null, 900],
+        [DEV, "devAta", null, 100],
+      ],
+      { slot: 7 },
+    );
+    // a in block zero, a again and b, c in block one, d two slots on; the dev's re-buy in block one
+    // stays the dev's.
+    const devAgain = tx(
+      [
+        [CURVE, "curveAta", 810, 800],
+        [DEV, "devAta", 100, 110],
+      ],
+      { slot: 8 },
+    );
+    const reading = parseLaunchBuyers(
+      MINT,
+      [
+        createAt,
+        at(7, "a", 10, 900),
+        at(8, "a", 5, 890),
+        at(8, "b", 20, 885),
+        at(8, "c", 30, 865),
+        devAgain,
+        at(9, "d", 40, 800),
+      ],
+      25,
+    )!;
+    expect(reading.blockZeroBuyers?.map((b) => b.wallet)).toEqual(["a"]);
+    expect(reading.blockZeroBuyers?.[0]?.bought).toBe(10);
+    expect(reading.blockOneBuyers).toEqual([
+      { wallet: "b", tokenAccount: "b-ata", bought: 20, slot: 8 },
+      { wallet: "c", tokenAccount: "c-ata", bought: 30, slot: 8 },
+    ]);
+    expect(launchFigures(reading)).toMatchObject({
+      blockZeroBuyers: 1,
+      blockZeroBoughtPct: 1,
+      blockOneBuyers: 2,
+      blockOneBoughtPct: 5,
+    });
+    // Snipers that all landed one block late: Block 0 is a known zero, Block 1 has them.
+    const late = parseLaunchBuyers(MINT, [createAt, at(8, "b", 20, 900)], 25)!;
+    expect(launchFigures(late)).toMatchObject({
+      blockZeroBuyers: 0,
+      blockOneBuyers: 1,
+      blockOneBoughtPct: 2,
+    });
+    // A reading saved before block one was read leaves it unknown.
+    const { blockOneBuyers: _gone, ...old } = late;
+    expect(launchFigures(old)).toMatchObject({
+      blockZeroBuyers: 0,
+      blockOneBuyers: null,
+      blockOneBoughtPct: null,
+    });
   });
 
   it("stops at the count asked for and skips failed transactions", () => {

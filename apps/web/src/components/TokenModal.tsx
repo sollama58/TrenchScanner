@@ -3306,9 +3306,15 @@ function StatsCard({ card, liquidity = false }: { card: Card; liquidity?: boolea
         )}
         {pending && r.snipers === null ? waitTile("Snipers") : <SniperTile reading={r.snipers} />}
         {pending && r.blockZeroPct === null ? (
-          waitTile("Block 0")
+          waitTile("Block 0/1")
         ) : (
-          <BlockZeroTile pct={r.blockZeroPct} buyers={r.blockZeroBuyers} atAlert={r.blockZeroAtAlert} />
+          <BlockZeroTile
+            pct={r.blockZeroPct}
+            buyers={r.blockZeroBuyers}
+            atAlert={r.blockZeroAtAlert}
+            one={r.blockOne}
+            boughtPct={r.blockZeroBoughtPct}
+          />
         )}
         {pending && r.washPct === null ? (
           waitTile("Washed")

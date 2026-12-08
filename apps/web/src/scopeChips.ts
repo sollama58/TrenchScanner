@@ -1,6 +1,7 @@
 import type { Card } from "./api";
 import {
   ageNow,
+  blockZeroTileValue,
   cardReadings,
   countCutFor,
   newestStats,
@@ -205,16 +206,18 @@ export const SCOPE_CHIP_DEFS: {
   },
   {
     id: "blockZero",
-    label: "Block 0",
-    short: "B0",
+    label: "Block 0/1",
+    short: "B0/1",
     group: "Wallets",
     read: (_c, r) =>
       r.blockZeroPct == null
         ? null
         : {
-            value: pct(r.blockZeroPct, 1),
-            title: "Supply held by the wallets that bought in the launch's own block (block-zero snipers)",
-            tone: tileTone(r.blockZeroPct, SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
+            // Block 0 / Block 1 (2026-12-08), as on the card's tile; Block 0 alone on older scans.
+            value: blockZeroTileValue(r.blockZeroPct, r.blockOne),
+            title:
+              "Supply held by the wallets that bought in the launch's own block (Block 0) and the next one (Block 1): snipers, likely bundled",
+            tone: tileTone(r.blockZeroPct + (r.blockOne?.pct ?? 0), SAFETY_REJECT_BLOCK_ZERO_HELD_PCT),
             risky: r.blockZeroPct >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT,
           },
   },

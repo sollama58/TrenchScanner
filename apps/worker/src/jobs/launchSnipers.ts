@@ -45,6 +45,8 @@ interface Entry {
   devAccounts: LaunchBuyer[];
   /** Block zero's wallets (LaunchBuyersReading.blockZeroBuyers); empty with none or no slots. */
   blockZero: LaunchBuyer[];
+  /** Block one's wallets (LaunchBuyersReading.blockOneBuyers); empty with none, no slots or an old read. */
+  blockOne: LaunchBuyer[];
   /** The washed bundle's buy-back wallets (LaunchBuyersReading.washRebuyers); empty with none. */
   washRebuyers: LaunchBuyer[];
   /** The launch's shape, from the same read (launchFigures). */
@@ -66,6 +68,8 @@ interface Entry {
   devHolding: boolean | null;
   /** % of the supply block zero's wallets hold now, from the same balance read (blockZeroHeldPct). */
   blockZeroHeld: number | null;
+  /** % of the supply block one's wallets hold now, from the same balance read. */
+  blockOneHeld: number | null;
   /** % of the supply the washed bundle's buy-back wallets hold now, from the same balance read. */
   washHeld: number | null;
   holdingAt: number;
@@ -74,7 +78,11 @@ interface Entry {
 /** The token accounts a holdings refresh reads for an entry, each once. */
 function accountsOf(e: Entry): string[] {
   return [
-    ...new Set([...e.buyers, ...e.devAccounts, ...e.blockZero, ...e.washRebuyers].map((b) => b.tokenAccount)),
+    ...new Set(
+      [...e.buyers, ...e.devAccounts, ...e.blockZero, ...e.blockOne, ...e.washRebuyers].map(
+        (b) => b.tokenAccount,
+      ),
+    ),
   ];
 }
 
@@ -131,6 +139,14 @@ export interface LaunchSnipers extends LaunchFigures {
    * "Block 0". Null with no slots or supply to go by, or when the balance read missed one.
    */
   blockZeroHeldPct: number | null;
+  /**
+   * The same for block one, the slot right after the create's (user ask 2026-12-08), block zero's
+   * wallets aside: shown beside it as "Block 0/1". Null with no slots, on reads saved before it, or
+   * when the balance read missed one. Nothing screens or filters on it (owner decision 2026-12-08:
+   * the screen's cut stays on Block 0 while a week of Block 1 data banks). Recorded only
+   * (BLOCK_ONE_FEATURES).
+   */
+  blockOneHeldPct: number | null;
   /**
    * First buyers that took the same tokens in the same slot, three or more, block zero aside
    * (core's launchSameSizeWallets, 2026-11-01): one owner's row of wallets. Null with no slots.
@@ -224,6 +240,7 @@ export function launchSnipersFromCache(
       seen: e.buyers.length,
       devHolding: e.devHolding,
       blockZeroHeldPct: e.blockZeroHeld,
+      blockOneHeldPct: e.blockOneHeld,
       launchSameSizeWallets: launchSameSizeWallets(e.buyers, e.createSlot),
       washHeldPct: e.washHeld,
       ...e.figures,
@@ -252,13 +269,14 @@ export function sniperWalletsFromCache(mint: string, now = Date.now()): Readonly
 
 /**
  * The wallets that bought in the launch's block zero (the create transaction's slot, the dev
- * aside), and their token accounts, for the holder list's "0" label. Undefined until the launch
- * is read, and for a read with no slots to go by.
+ * aside) or block one (the next slot, user ask 2026-12-08), and their token accounts, for the
+ * holder list's "Block 0/1" label (likely bundled). Undefined until the launch is read, and for a
+ * read with no slots to go by.
  */
 export function blockZeroWalletsFromCache(mint: string): ReadonlySet<string> | undefined {
   const e = entries.get(mint);
   if (!e || e.figures.blockZeroBuyers === null) return undefined;
-  return new Set(e.blockZero.flatMap((b) => [b.wallet, b.tokenAccount]));
+  return new Set([...e.blockZero, ...e.blockOne].flatMap((b) => [b.wallet, b.tokenAccount]));
 }
 
 /**
@@ -318,6 +336,7 @@ function entryOf(
   prev: Entry | undefined,
 ): Entry {
   const blockZero = reading.blockZeroBuyers ?? [];
+  const blockOne = reading.blockOneBuyers ?? [];
   const washRebuyers = reading.washRebuyers ?? [];
   // A re-read that found more buyers makes the old holding count (over the shorter list) stale:
   // unknown until the refresh reads the new list.
@@ -327,11 +346,13 @@ function entryOf(
     prev !== undefined &&
     sameAccounts(prev.buyers, reading.buyers) &&
     sameAccounts(prev.blockZero, blockZero) &&
+    sameAccounts(prev.blockOne, blockOne) &&
     sameAccounts(prev.washRebuyers, washRebuyers);
   return {
     buyers: reading.buyers,
     devAccounts: reading.devAccounts ?? [],
     blockZero,
+    blockOne,
     washRebuyers,
     figures: launchFigures(reading),
     createSlot: reading.createSlot,
@@ -344,6 +365,7 @@ function entryOf(
     supply: reading.supply,
     devHolding: same ? prev.devHolding : null,
     blockZeroHeld: same ? prev.blockZeroHeld : null,
+    blockOneHeld: same ? prev.blockOneHeld : null,
     washHeld: same ? prev.washHeld : null,
     holdingAt: same ? prev.holdingAt : 0,
   };
@@ -474,6 +496,8 @@ export async function resolveLaunchSnipers(
         e.devHolding = devStillHolding(e.devAccounts, balances);
         e.blockZeroHeld =
           e.figures.blockZeroBuyers === null ? null : blockZeroHeldPct(e.blockZero, balances, e.supply);
+        e.blockOneHeld =
+          e.figures.blockOneBuyers === null ? null : blockZeroHeldPct(e.blockOne, balances, e.supply);
         e.washHeld = e.figures.washRebuyers === null ? null : washHeldPct(e.washRebuyers, balances, e.supply);
         e.holdingAt = now;
       }

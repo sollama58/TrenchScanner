@@ -561,6 +561,18 @@ export const BUYER_MIX_FEATURES = [
 export const WASHED_BUNDLE_FEATURES = ["washSoldPct", "washRebuyers", "washHeldPct"] as const;
 
 /**
+ * Added 2026-12-08 (user ask, "add in Block 1 sniper detection"): block one off the same launch
+ * read (core's parseLaunchBuyers, no new call): the wallets that bought in the slot right after the
+ * create's, block zero's aside. The % of the supply they hold now, how many there were, and the %
+ * they bought there. Null until the read and its balance refresh land, with no slots to go by, and
+ * on every row banked before. Never backfilled.
+ *
+ * Recorded only (RETIRED_LEARNER_INPUTS, the owner's terms): nothing decides on it until a backtest
+ * against the 2x outcome says it separates runners.
+ */
+export const BLOCK_ONE_FEATURES = ["blockOneHeldPct", "blockOneBuyers", "blockOneBoughtPct"] as const;
+
+/**
  * The feature vector recorded on every CandidateOutcome row, and the ONLY input contract the
  * curated-alerts learner is allowed to see. Names here are load-bearing: a trained model stores
  * a coefficient per name, so renaming one silently orphans the weight it learned. Add new
@@ -831,6 +843,7 @@ export const CANDIDATE_FEATURE_NAMES = [
   ...TRADE_SHAPE_FEATURES,
   ...BUYER_MIX_FEATURES,
   ...WASHED_BUNDLE_FEATURES,
+  ...BLOCK_ONE_FEATURES,
 ] as const;
 
 export type CandidateFeatureName = (typeof CANDIDATE_FEATURE_NAMES)[number];
@@ -1013,6 +1026,8 @@ export const RETIRED_LEARNER_INPUTS: ReadonlySet<CandidateFeatureName> = new Set
   // The washed bundle (WASHED_BUNDLE_FEATURES, added 2026-12-05, user ask): recorded only until a
   // backtest against the 2x outcome says it separates runners.
   ...WASHED_BUNDLE_FEATURES,
+  // Block one (BLOCK_ONE_FEATURES, added 2026-12-08, user ask): recorded only, on the same terms.
+  ...BLOCK_ONE_FEATURES,
   // The hidden Wallet Score of the newest buyers (added 2026-10-16, user ask): recorded first, on
   // the same terms (notes/wallet-score-2026-10-16/report.md).
   // The bonding-curve path of a young coin (added 2026-10-17, user ask): recorded first.
@@ -2112,6 +2127,9 @@ export const FRIENDLY_FEATURE_LABELS: Partial<Record<CandidateFeatureName, strin
   washSoldPct: "supply sold and bought back in one slot at launch",
   washRebuyers: "wallets that bought a washed bundle back",
   washHeldPct: "supply held by a washed bundle's buyers",
+  blockOneHeldPct: "supply held by block-one snipers",
+  blockOneBuyers: "wallets that bought in block one",
+  blockOneBoughtPct: "supply bought in block one",
   recentBuyersHoldMean: "recent buyers' usual hold time",
   shapeAgeSec: "age of the trade page (seconds)",
   shapeTrades: "trades on the page",
@@ -2266,6 +2284,9 @@ export function scoredFromFeatures(
     washSoldPct: num("washSoldPct"),
     washRebuyers: num("washRebuyers"),
     washHeldPct: num("washHeldPct"),
+    blockOneHeldPct: num("blockOneHeldPct"),
+    blockOneBuyers: num("blockOneBuyers"),
+    blockOneBoughtPct: num("blockOneBoughtPct"),
     // The top-25 fresh-wallet count the live cut reads first (freshWalletShare).
     freshTopHolderCount: num("freshTopHolderCount"),
     freshTopHoldersChecked: num("freshTopHoldersChecked"),
@@ -2501,6 +2522,9 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     washSoldPct: scored.washSoldPct ?? null,
     washRebuyers: scored.washRebuyers ?? null,
     washHeldPct: scored.washHeldPct ?? null,
+    blockOneHeldPct: scored.blockOneHeldPct ?? null,
+    blockOneBuyers: scored.blockOneBuyers ?? null,
+    blockOneBoughtPct: scored.blockOneBoughtPct ?? null,
     recentBuyersHoldMean: scored.recentBuyersHoldMean ?? null,
     cohortRecentBuyersPct: scored.cohortRecentBuyersPct ?? null,
     cohortRecentMaxSize: scored.cohortRecentMaxSize ?? null,

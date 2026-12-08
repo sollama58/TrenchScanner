@@ -17,6 +17,7 @@ import {
   sniperTileMark,
   sniperTileTitle,
   blockZeroTileTitle,
+  blockZeroTileValue,
   cohortTileText,
   cohortTileTitle,
   cohortTileTone,
@@ -294,13 +295,31 @@ describe("holder counts", () => {
     });
   });
 
-  it("titles the Block 0 tile by what was read and the screen's cut", () => {
+  it("titles the Block 0/1 tile by what was read and the screen's cut", () => {
     expect(blockZeroTileTitle(null, null, true, "later")).toContain("not checked yet");
-    expect(blockZeroTileTitle(0, 0, true, "later")).toContain("Nobody bought in the launch's own block");
-    const t = blockZeroTileTitle(12.34, 3, false, "on the newest scan");
-    expect(t).toContain("The 3 wallets that bought in the launch's own block");
-    expect(t).toContain("12.3% of the supply, on the newest scan");
-    expect(t).toContain("rejects 10% or more");
+    expect(blockZeroTileTitle(0, 0, true, "later")).toContain("nobody bought in the launch's own block");
+    const t = blockZeroTileTitle(
+      12.34,
+      3,
+      false,
+      "on the newest scan",
+      { pct: 4, buyers: 5, boughtPct: 9 },
+      20,
+    );
+    expect(t).toContain("Block 0/1, on the newest scan");
+    expect(t).toContain(
+      "the 3 wallets that bought in the launch's own block hold 12.3% of the supply (they bought 20.0%)",
+    );
+    expect(t).toContain(
+      "Block 1: the 5 wallets that bought in the next block hold 4.0% of the supply (they bought 9.0%)",
+    );
+    expect(t).toContain("rejects Block 0 at 10% or more");
+  });
+
+  it("shows Block 0 and Block 1 side by side, Block 0 alone on older scans", () => {
+    expect(blockZeroTileValue(null, null)).toBe("Not checked");
+    expect(blockZeroTileValue(2, null)).toBe("2.0%");
+    expect(blockZeroTileValue(0, { pct: 5.54, buyers: 3 })).toBe("0.0 / 5.5%");
   });
 
   it("reads Block 0 from the alert's scan, else a later one", () => {
@@ -315,7 +334,16 @@ describe("holder counts", () => {
       blockZeroPct: 1.5,
       blockZeroAtAlert: false,
     });
-    expect(at({})).toMatchObject({ blockZeroPct: null, blockZeroBuyers: null });
+    expect(at({})).toMatchObject({ blockZeroPct: null, blockZeroBuyers: null, blockOne: null });
+    expect(
+      at({
+        blockZeroHeldPct: 0,
+        blockZeroBuyers: 0,
+        blockOneHeldPct: 3,
+        blockOneBuyers: 4,
+        blockOneBoughtPct: 8,
+      }),
+    ).toMatchObject({ blockZeroPct: 0, blockOne: { pct: 3, buyers: 4, boughtPct: 8 } });
   });
 
   it("reads the Cohort tile from the alert's scan, else a later one, and words it", () => {

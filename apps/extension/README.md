@@ -367,4 +367,9 @@ Measured on a synthetic busy Pulse board (90 rows, 40 price ticks every 50 ms, a
 - **A "WASH" tag on a holder that bought back a washed bundle**: a bundle sold in the launch's
   first ~5 seconds and bought back in the same block by other wallets, so the launch looked clean.
 
-None of 0.9.6 to 0.9.11 adds a permission, a host or a stored item.
+0.9.12 (Block 0/1, 2026-12-08):
+
+- **The "B0" tag is now "B0/1"**: a holder that bought in the launch's own block or the next one,
+  likely bundled. Snipers that land one block after the create used to carry no tag.
+
+None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
