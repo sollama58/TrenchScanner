@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STYLES } from "../modelStyle";
-import { botLayers, GRID_H, GRID_W, outlineOf, shadingOf } from "./pixelBot";
+import { botLayers, GRID_H, GRID_W, outlineOf, shadingOf } from "./botSprites";
 
 describe("botLayers", () => {
   it("draws every style inside the grid, with at least one layer that moves", () => {

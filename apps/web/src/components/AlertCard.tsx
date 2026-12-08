@@ -46,6 +46,8 @@ import { FilterGlyph } from "./FilterBadge";
 import { openTokenModal, refreshTokenModal } from "../tokenModal";
 import { loadHolderLists } from "../feedHolders";
 import { modelColor } from "../modelColor";
+import { modelKind } from "../modelKinds";
+import { PixelBot } from "./PixelBot";
 
 export { socialLinks };
 
@@ -490,7 +492,17 @@ export function AlertCard({
                   className="model-chip"
                   style={{ "--mc": modelColor(name) } as React.CSSProperties}
                 >
-                  <span className="model-chip-dot" aria-hidden />
+                  {(() => {
+                    // The model's pixel bot when its style is known (user pick 2026-12-08), else its dot.
+                    const kind = modelKind(name);
+                    return kind ? (
+                      <span className="model-chip-bot" aria-hidden>
+                        <PixelBot kind={kind} name={name} />
+                      </span>
+                    ) : (
+                      <span className="model-chip-dot" aria-hidden />
+                    );
+                  })()}
                   <span className="pill-text">{name}</span>
                   <span className="model-chip-score num">{score.toFixed(0)}</span>
                 </span>

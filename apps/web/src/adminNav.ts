@@ -30,6 +30,13 @@ export const ADMIN_SECTIONS = [
     blurb: "Every seat, what it was fit on, and the trainer.",
   },
   {
+    id: "entryexit",
+    label: "Entry + Exit",
+    group: "Models",
+    blurb:
+      "When to buy a called coin and when to sell it: the entry timer and the exit models, each in shadow.",
+  },
+  {
     id: "modelspage",
     label: "Models page (old)",
     group: "Models",

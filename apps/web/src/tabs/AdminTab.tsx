@@ -7,6 +7,7 @@ import { AnnouncementsAdmin } from "./AdminAnnouncements";
 import { FeedbackAdmin } from "./AdminFeedback";
 import { AdminReportsBadge } from "../components/AdminReportsBadge";
 import { ModelsAdmin } from "./AdminModels";
+import { EntryExitAdmin } from "./AdminEntryExit";
 import { ModelsClassic } from "./ModelTab";
 import { WalletsAdmin } from "./AdminWallets";
 import { UsageAdmin } from "./AdminUsage";
@@ -128,6 +129,7 @@ export function AdminTab({ goTo }: { goTo: (tab: "model") => void }) {
         {section === "worker" && <Worker />}
         {section === "alerts" && <Alerts />}
         {section === "models" && <ModelsAdmin />}
+        {section === "entryexit" && <EntryExitAdmin />}
         {section === "modelspage" && <ModelsClassic />}
         {section === "wallets" && <WalletsAdmin />}
         {section === "tokensage" && <TokenSageAdmin />}
