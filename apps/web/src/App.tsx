@@ -112,9 +112,6 @@ const WalletModalHost = lazy(() =>
   import("./components/WalletModal").then((m) => ({ default: m.WalletModalHost })),
 );
 // The pull-out utility panel on every tab (desktop only): loads once signed in with access.
-const TradesDrawer = lazy(() =>
-  import("./components/TradesDrawer").then((m) => ({ default: m.TradesDrawer })),
-);
 const QuickTradeDrawer = lazy(() =>
   import("./components/QuickTradeDrawer").then((m) => ({ default: m.QuickTradeDrawer })),
 );
@@ -786,14 +783,8 @@ export function App() {
                 </Suspense>
               </SectionBoundary>
             </div>
-            {/* Pro Mode's TRADES panel, above the Utility handle on every tab. */}
-            {pro?.pro && (
-              <Suspense fallback={null}>
-                <SectionBoundary label="The trades panel" resetKey={pro.wallet}>
-                  <TradesDrawer key={pro.wallet} />
-                </SectionBoundary>
-              </Suspense>
-            )}
+            {/* The bottom-right pullouts: Quick Trade (Pro Mode) above the Utility wrench. Your trades
+                live on the Portfolio tab; the Trades pullout came off (user ask 2026-12-08). */}
             {pro?.pro && (
               <Suspense fallback={null}>
                 <SectionBoundary label="Quick Trade" resetKey={pro.wallet}>

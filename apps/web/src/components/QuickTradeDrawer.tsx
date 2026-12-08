@@ -17,7 +17,7 @@ import { TradePanel } from "./TradePanel";
 import { sol, updatedText, type TradeCoin } from "./TradesDrawer";
 import { BoltIcon, CheckIcon, ChevronDownIcon, CloseIcon, CopyIcon, ExternalIcon, LinkIcon } from "./Icons";
 
-/** Desktop only, as the Trades and Utility panels are. */
+/** Desktop only, as the Utility panel is. */
 const DESKTOP_QUERY = "(min-width: 900px)";
 /** The holdings list while the panel is out, and while it is shut after a first look. */
 const OPEN_POLL_MS = 20_000;
@@ -96,11 +96,11 @@ export function pastedMint(text: string): string | null {
 }
 
 /**
- * The QUICK TRADE panel (user ask 2026-10-25): for a Pro Mode wallet, a handle on the right edge
- * above the Trades one that pulls out a compact trade view of any coin the wallet holds, picked
+ * The QUICK TRADE panel (user ask 2026-10-25): for a Pro Mode wallet, a lightning-bolt handle at the
+ * bottom right, just above the Utility wrench (icon only since 2026-12-08), that pulls out a compact trade view of any coin the wallet holds, picked
  * from a dropdown: its price and market, the position and its PnL, and the token window's own
  * Trade panel to buy, sell and set slippage. No chart: the coin's full window is one click away.
- * Desktop only, as the Trades and Utility panels are.
+ * Desktop only, as the Utility panel is.
  */
 export function QuickTradeDrawer() {
   const desktop = useMediaQuery(DESKTOP_QUERY);
@@ -113,7 +113,7 @@ function Drawer() {
   const [opened, setOpened] = useState(false);
   const ref = useRef<HTMLElement>(null);
 
-  // The other two handles step aside while this panel is out (styles.css).
+  // The Utility handle steps aside while this panel is out (styles.css).
   useEffect(() => {
     if (!open) return;
     document.body.classList.add("qt-open");
@@ -152,17 +152,14 @@ function Drawer() {
         className="qt-drawer-handle"
         aria-expanded={open}
         aria-controls="qt-drawer-panel"
-        title={open ? "Close Quick Trade" : "Buy or sell any coin you hold"}
+        aria-label={open ? "Close Quick Trade" : "Quick Trade"}
+        title={open ? "Close Quick Trade" : "Quick Trade: buy or sell any coin you hold"}
         onClick={() => {
           setOpened(true);
           setOpen((o) => !o);
         }}
       >
-        <span className="qt-drawer-bolt" aria-hidden="true">
-          <BoltIcon size={15} />
-        </span>
-        <span className="qt-drawer-handle-text">Quick Trade</span>
-        <ChevronDownIcon size={15} className="qt-drawer-chev" />
+        <BoltIcon size={20} />
       </button>
       <div id="qt-drawer-panel" className="qt-drawer-panel" inert={!open}>
         {opened && <PanelBody open={open} onClose={() => setOpen(false)} />}
