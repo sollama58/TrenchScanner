@@ -46,6 +46,7 @@ import { GetAsdfCard } from "../components/GetAsdf";
 import { BuyAsdfDialog } from "../components/BuyAsdfDialog";
 import { SideWalletChecker } from "./SideWalletChecker";
 import { NewPairs } from "./NewPairs";
+import { onUtilityTool, takeUtilityTool } from "../utilityTool";
 import { CoinScene, NewPairsScene, SidesScene, SmallScene, WalletScene } from "../components/UtilityScenes";
 
 /** Why a lookup costs nothing (apps/api lookupGate.ts freeLookupReason), or "open" for a re-open. */
@@ -203,6 +204,15 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
   const { data, error, reload } = usePolling<UtilitiesOverview>("/utilities", 60_000);
   const [openMint, setOpenMint] = useState<string | null>(null);
   const [tool, setTool] = useState<ToolId | null>(null);
+  // A tool asked for from the Utility pullout ("Manage labels"), before or after this tab mounted.
+  useEffect(() => {
+    const take = () => {
+      const asked = takeUtilityTool();
+      if (asked && TOOL_IDS.includes(asked as ToolId)) setTool(asked as ToolId);
+    };
+    take();
+    return onUtilityTool(take);
+  }, []);
 
   const cost = (utility: "token" | "wallet") => (
     <UtilCost>{plural(data?.prices.cost[utility] ?? 1, "credit")}</UtilCost>
@@ -327,7 +337,8 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
 }
 
 /** Each tool behind a tile: the modal it opens. The coin simulator is a page of its own instead. */
-type ToolId = "token" | "wallet" | "sides" | "newpairs" | "watchlist" | "watch" | "labels" | "recent";
+const TOOL_IDS = ["token", "wallet", "sides", "newpairs", "watchlist", "watch", "labels", "recent"] as const;
+type ToolId = (typeof TOOL_IDS)[number];
 type CardTool = "sim" | "watchlist" | "watch" | "labels" | "recent";
 
 /** The illustrated cards under the main tools, in order. */

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Trench Overlay",
   "short_name": "Trench Overlay",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Your TrenchScanner alerts in a side panel, ringed on Axiom, Terminal and GMGN, with a bubble map window on each coin's page.",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "sidePanel", "notifications", "alarms"],

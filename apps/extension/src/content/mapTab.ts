@@ -414,6 +414,12 @@ export class MapTab {
     this.foldButton.textContent = "–";
     this.foldButton.title = "Minimize to the corner";
     this.foldButton.setAttribute("aria-label", "Minimize the coin window");
+    // Minimized, the frame is emptied like a closed window's, so it stops reading the coin and its
+    // map; opened again, it loads afresh (audit 2026-12-08: every minimized tab kept polling).
+    if (folded) {
+      this.frameEl.removeAttribute("src");
+      this.framed = null;
+    } else if (this.open) this.load();
   }
 
   /** Draws the window at its geometry, kept on screen. */
@@ -514,7 +520,7 @@ export class MapTab {
   /** Points the frame at the open coin, unless it shows it already. */
   private load(): void {
     const mint = this.mint;
-    if (!mint || mint === this.framed) return;
+    if (!mint || mint === this.framed || this.geometry.folded) return;
     this.framed = mint;
     this.siteLink.href = trenchUrl(mint);
     this.frameEl.src = chrome.runtime.getURL(`map.html?mint=${encodeURIComponent(mint)}&in=page`);

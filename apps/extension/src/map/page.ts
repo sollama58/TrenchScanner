@@ -91,6 +91,9 @@ function mountWindow(mint: string): void {
     if (view === "map" || reading || document.visibilityState !== "visible") return;
     if (answer && Date.now() - readAt < COIN_MS) return;
     reading = true;
+    // Stamped when asked, not answered: stamped on the answer, the next tick found it under
+    // COIN_MS old and skipped, so the coin refreshed every other tick (audit 2026-12-08).
+    const askedAt = Date.now();
     const [s, a] = await Promise.all([
       setup ? Promise.resolve(setup) : ask<WindowSetup>({ type: "windowSetup" }),
       ask<CoinAnswer>({ type: "coin", mint }),
@@ -99,7 +102,7 @@ function mountWindow(mint: string): void {
     // Cleaned here too: a display choice missing from an older save falls back to its default.
     if (s) setup = { settings: s.settings, tooltip: cleanTooltip(s.tooltip) };
     answer = a ?? { token: null, map: null, problem: "offline" };
-    readAt = Date.now();
+    readAt = askedAt;
     draw();
   }
 

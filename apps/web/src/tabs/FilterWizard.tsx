@@ -101,6 +101,10 @@ export function FilterWizard({
       className="about-modal sheet-modal fw-modal"
       aria-labelledby="fw-title"
       style={filterCardStyle(draft.color) as React.CSSProperties}
+      onCancel={(e) => {
+        // Escape mid-save would drop the draft and leave a failed save nowhere to show.
+        if (busy) e.preventDefault();
+      }}
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -761,8 +765,12 @@ function useFilterPreview(draft: FilterInput, hours: 24 | 168): PreviewState {
   const seq = useRef(0);
   const key = draftProblem(draft) ? null : JSON.stringify(previewCriteria(draft));
   useEffect(() => {
-    if (key === null) return;
     const n = ++seq.current;
+    if (key === null) {
+      // An answer still in flight was for a draft that no longer stands: drop it, and the last one.
+      setState({ data: null, loading: false, error: null });
+      return;
+    }
     setState((s) => ({ ...s, loading: true }));
     const timer = window.setTimeout(() => {
       post<FilterPreview>("/filters/preview", { hours, criteria: JSON.parse(key) as unknown })

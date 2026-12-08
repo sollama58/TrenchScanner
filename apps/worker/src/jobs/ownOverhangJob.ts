@@ -33,7 +33,9 @@ const logger = createLogger("own-overhang");
  *
  * Spend is the job's own: OWN_OVERHANG_DAILY_CREDITS (0 is off) caps a UTC day's
  * Helius credits, counted here one per call asked and kept on each row, so the day's total
- * survives a restart. The job stops for the day at the cap; a reading under way finishes.
+ * survives a restart. A reading that fails keeps no row: its spend is counted in memory and it is
+ * not tried again. The job stops for the day at the cap; a reading under way finishes. One process
+ * reads at a time (withJobLock in index.ts), so a deploy's overlap does not pay twice.
  *
  * Left for later: a coin past its curve (the reading keeps its holders' cost but no ratio, since
  * the liquidity is then a pool's), and a holder with over MAX_ACCOUNT_SIGNATURES transactions in
@@ -104,10 +106,22 @@ interface CoinState {
 }
 
 const coins = new Map<string, CoinState>();
+/**
+ * Credits spent by readings that failed, by UTC day: they keep no row, so creditsToday adds them
+ * (audit 2026-12-08: a failed reading's spend went uncounted and it was retried every pass). Kept
+ * in memory, so a restart forgets them; the cap still holds within a process's day.
+ */
+const failedCredits = new Map<number, number>();
+/** Readings (mint, call, minute) that failed: not tried again, so a failure is paid for once. */
+const failedReadings = new Set<string>();
+const readingKey = (d: { mintAddress: string; alertAt: Date; minute: number }) =>
+  `${d.mintAddress}:${d.alertAt.getTime()}:${d.minute}`;
 
 /** Test hook. */
 export function resetOwnOverhang(): void {
   coins.clear();
+  failedCredits.clear();
+  failedReadings.clear();
 }
 
 interface Due {
@@ -161,9 +175,16 @@ async function dueReadings(now: number): Promise<Due[]> {
 
 const tradeKey = (t: TapeTrade) => `${t.tx}:${t.wallet}:${t.side}`;
 
-/** One coin's reading; throws when a read it cannot do without failed. Returns the credits it asked for. */
-async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Promise<number> {
-  let credits = 0;
+/**
+ * One coin's reading; throws when a read it cannot do without failed. Adds the credits it asks for
+ * to `spent` as it goes, so a reading that throws still reports what it cost.
+ */
+async function readCoin(
+  reader: OwnOverhangReader,
+  coin: Due,
+  now: number,
+  spent: { credits: number },
+): Promise<void> {
   const mint = coin.mintAddress;
   let state = coins.get(mint);
   if (!state || state.alertAt !== coin.alertAt.getTime()) {
@@ -177,7 +198,7 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
     coins.set(mint, state);
   }
   const curveAddress = pumpCurveAddressOf(mint);
-  credits += curveAddress ? 2 : 1;
+  spent.credits += curveAddress ? 2 : 1;
   const [topHolders, curves] = await Promise.all([
     reader.getTopHoldersBatch([mint], HOLDERS, { nowMs: now }),
     curveAddress ? reader.getCurveStatesBatch([curveAddress]) : null,
@@ -200,13 +221,18 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
         asks.push({ address: account, until: known?.lastSignature ?? null });
     }
   }
-  credits += asks.length;
+  spent.credits += asks.length;
   const pages = await reader.getAccountSignaturesBatch(asks);
   const wanted: string[] = [];
   for (const ask of asks) {
     const page = pages.get(ask.address);
     const account = state.accounts.get(ask.address)!;
-    if (!page || page.status !== "found") continue; // asked again on the next reading
+    if (!page || page.status !== "found") {
+      // Asked again from its start on the next reading: forgotten, it reads as a new account even
+      // when its owner's balance has not moved.
+      state.accounts.delete(ask.address);
+      continue;
+    }
     const ok = page.signatures.filter((s) => s.ok).map((s) => s.signature);
     if (page.full || ok.length > MAX_ACCOUNT_SIGNATURES) {
       account.busy = true;
@@ -219,7 +245,7 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
   const read = async (signatures: string[]) => {
     const fresh = [...new Set(signatures)].filter((s) => !txs.has(s));
     if (fresh.length === 0) return;
-    credits += fresh.length;
+    spent.credits += fresh.length;
     for (const [signature, tx] of await reader.getTransactionsBatch(fresh))
       if (tx && tx !== "failed") txs.set(signature, tx);
   };
@@ -247,7 +273,7 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
   }
   const senders = [...hops].sort((a, b) => b[1].tokens - a[1].tokens).slice(0, MAX_SENDER_HOPS);
   if (senders.length > 0) {
-    credits += senders.length;
+    spent.credits += senders.length;
     const senderPages = await reader.getAccountSignaturesBatch(
       senders.map(([, s]) => ({ address: s.account })),
     );
@@ -293,14 +319,13 @@ async function readCoin(reader: OwnOverhangReader, coin: Due, now: number): Prom
         liquiditySol: market.liquiditySol,
         supplyTokens: supply > 0 ? supply : null,
         ...summary,
-        credits,
+        credits: spent.credits,
         wallets: packHolderOverhangWallets(wallets) as unknown as Prisma.InputJsonValue,
       },
     ],
     // Another process's pass (a deploy's overlap) may have kept the same reading first.
     skipDuplicates: true,
   });
-  return credits;
 }
 
 /** The UTC day's credits so far, from the rows: a restart does not forget them. */
@@ -310,7 +335,7 @@ async function creditsToday(now: number): Promise<number> {
     where: { readAt: { gte: dayStart } },
     _sum: { credits: true },
   });
-  return sum._sum.credits ?? 0;
+  return (sum._sum.credits ?? 0) + (failedCredits.get(dayStart.getTime()) ?? 0);
 }
 
 export async function runOwnOverhangJob(deps: OwnOverhangJobDeps): Promise<OwnOverhangJobResult> {
@@ -329,26 +354,35 @@ export async function runOwnOverhangJob(deps: OwnOverhangJobDeps): Promise<OwnOv
   // Coins past their window: nothing more is read of them.
   const last = OWN_OVERHANG_MINUTES[OWN_OVERHANG_MINUTES.length - 1]!;
   for (const [mint, state] of coins) if (now - state.alertAt > (last + 5) * MIN) coins.delete(mint);
+  for (const key of failedReadings)
+    if (now - Number(key.split(":")[1]) > (last + 5) * MIN) failedReadings.delete(key);
+  const today = Math.floor(now / 86_400_000) * 86_400_000;
+  for (const day of failedCredits.keys()) if (day < today) failedCredits.delete(day);
 
   result.creditsToday = await creditsToday(now);
-  const due = await dueReadings(now);
+  const due = (await dueReadings(now)).filter((d) => !failedReadings.has(readingKey(d)));
   for (const [index, coin] of due.entries()) {
     if (result.read + result.failed >= MAX_READINGS_PER_RUN || result.creditsToday >= deps.dailyCredits) {
       result.waiting = due.length - index;
       break;
     }
+    const spent = { credits: 0 };
     try {
-      const credits = await readCoin(reader, coin, now);
-      result.credits += credits;
-      result.creditsToday += credits;
+      await readCoin(reader, coin, now, spent);
       result.read += 1;
     } catch (err) {
       result.failed += 1;
+      failedReadings.add(readingKey(coin));
+      failedCredits.set(today, (failedCredits.get(today) ?? 0) + spent.credits);
       logger.warn("Own Overhang reading failed", {
         mint: coin.mintAddress,
         minute: coin.minute,
+        credits: spent.credits,
         error: String(err),
       });
+    } finally {
+      result.credits += spent.credits;
+      result.creditsToday += spent.credits;
     }
   }
   return result;

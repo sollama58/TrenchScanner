@@ -109,6 +109,9 @@ export async function buildModelRanking(opts: { since: Date; until: Date; kind: 
     WHERE "sampleKind" = ${opts.kind}
       AND "anchorAt" >= ${opts.since} AND "anchorAt" < ${opts.until}
       AND "finalizedAt" IS NOT NULL
+      -- Rows closed ungraded (never priced in the window, or a voided 1000x+ peak) are no verdict,
+      -- not a loss (audit 2026-12-08).
+      AND "labelValue" IS NOT NULL
       AND "seatScores" IS NOT NULL
     ORDER BY "anchorAt" DESC
     LIMIT ${RANKING_MAX_ROWS}`;

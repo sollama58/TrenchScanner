@@ -1165,7 +1165,10 @@ async function main() {
   schedule("own-overhang", () =>
     scheduleInterval(
       "own-overhang",
-      () => runOwnOverhangJob({ reader: ownOverhangReader, dailyCredits: env.OWN_OVERHANG_DAILY_CREDITS }),
+      () =>
+        withJobLock("own-overhang", () =>
+          runOwnOverhangJob({ reader: ownOverhangReader, dailyCredits: env.OWN_OVERHANG_DAILY_CREDITS }),
+        ),
       env.OVERHANG_INTERVAL_SECONDS / 60,
       { deadlineMinutes: 10 },
     ),
