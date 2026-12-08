@@ -170,6 +170,7 @@ export function AlertCard({
   const tone = scoreColor ? scoreTone(t.score, scale) : null;
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [modelsOpen, setModelsOpen] = useState(false);
   const pro = useProState();
   const tradeSettings = useTradeSettings();
   // The modal lives above the feed (TokenModalHost), so it stays open if this card leaves it.
@@ -187,6 +188,14 @@ export function AlertCard({
   const result = outcomeResult(outcome);
   const isModel = curated && !curated.source.startsWith("heuristic");
   const calls = curated?.calledBy ?? [];
+  // Every model that called it as a chip, the highest score first.
+  const callChips = curated
+    ? calls.length > 1
+      ? calls
+          .map((c) => ({ name: c.modelName ?? "Model", score: c.confidence }))
+          .sort((x, y) => y.score - x.score)
+      : [{ name: curated.modelName ?? (isModel ? "Model" : "Heuristic"), score: curated.confidence }]
+    : [];
   const { pct: recordedPeak, isRunPeak } = recordedPeakOf(card);
   // The filter that raised it, when its owner gave it a color or icon: that style wins over
   // Customize's outline and accent on this card, and its icon marks the card.
@@ -454,16 +463,10 @@ export function AlertCard({
                   : `${curated.modelName ?? (isModel ? "Model" : "Heuristic")}: score ${curated.confidence.toFixed(0)}\n${SCORE_HINT}`
               }
             >
-              {/* Each model a chip in its own colour with its score (Ember redesign, user ask 2026-12-08). */}
-              {(calls.length > 1
-                ? calls.map((c) => ({ name: c.modelName ?? "Model", score: c.confidence }))
-                : [
-                    {
-                      name: curated.modelName ?? (isModel ? "Model" : "Heuristic"),
-                      score: curated.confidence,
-                    },
-                  ]
-              ).map(({ name, score }, i) => (
+              {/* Each model a chip in its own colour with its score (Ember redesign, user ask 2026-12-08),
+                  the two highest-scored first; past two, a "+N" chip opens the rest (user ask
+                  2026-12-08: a coin many models called stacked a column of chips). */}
+              {(modelsOpen ? callChips : callChips.slice(0, CHIPS_SHOWN)).map(({ name, score }, i) => (
                 <span
                   key={`${name}-${i}`}
                   className="model-chip"
@@ -474,6 +477,24 @@ export function AlertCard({
                   <span className="model-chip-score num">{score.toFixed(0)}</span>
                 </span>
               ))}
+              {callChips.length > CHIPS_SHOWN && (
+                <button
+                  type="button"
+                  className="model-chip model-chip-more"
+                  aria-expanded={modelsOpen}
+                  title={
+                    modelsOpen
+                      ? "Show fewer"
+                      : callChips
+                          .slice(CHIPS_SHOWN)
+                          .map((c) => `${c.name}: score ${c.score.toFixed(0)}`)
+                          .join("\n")
+                  }
+                  onClick={() => setModelsOpen((o) => !o)}
+                >
+                  {modelsOpen ? "Less" : `+${callChips.length - CHIPS_SHOWN} more`}
+                </button>
+              )}
             </span>
           )}
           {curated &&
@@ -2233,6 +2254,9 @@ function TokenAvatar({ url, mint, symbol }: { url: string | null; mint: string; 
     />
   );
 }
+
+/** Model chips a card shows before the "+N more" chip. */
+const CHIPS_SHOWN = 2;
 
 /** The model pill's tooltip: the number beside a model's name is a rank, not odds. */
 const SCORE_HINT = "Rank score 0-100, not a probability";

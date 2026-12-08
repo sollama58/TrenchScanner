@@ -550,6 +550,38 @@ button.sb-portfolio:hover:not(:disabled) {
   font-weight: 600;
   color: var(--muted);
 }
+/* "+N more": the models past the first two, listed on hover and shown on a click. */
+/* Live cards show at most two models and a "+N more" chip (user ask 2026-12-08), so the chips can
+   keep their names and wrap: at most two short lines collapsed, every model once opened. A very
+   long name is still cut. */
+.card:not(.trade-card) .meta-row > .pill-calls {
+  flex-wrap: wrap;
+}
+.card:not(.trade-card) .pill-calls .model-chip {
+  min-width: auto;
+  max-width: 100%;
+}
+.card:not(.trade-card) .pill-calls .model-chip .pill-text {
+  max-width: 10em;
+}
+.model-chip.model-chip-more {
+  flex: none;
+  height: auto;
+  min-height: 0;
+  padding: 2px 9px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: inherit;
+  color: var(--ink-2);
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+.model-chip.model-chip-more:hover {
+  color: var(--ink);
+  border-color: var(--brand-b);
+}
 
 /* ---------- Alert cards (second pass, user ask 2026-12-08: "look better and more efficiently
    and stylistically show the data") ----------
