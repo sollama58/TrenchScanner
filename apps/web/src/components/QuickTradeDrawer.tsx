@@ -329,9 +329,10 @@ function CaBox({ text, onText, loaded }: { text: string; onText: (t: string) => 
 /**
  * A coin pasted by its CA: what TrenchScanner tracks of it (its feed card, for a live market cap
  * and the Full view), else DexScreener's market from the search window's outside search. A coin
- * neither knows can still be bought: the trade is refused when built if it isn't a token.
+ * neither knows can still be bought: the trade is refused when built if it isn't a token. The
+ * extension's trade window (TradeWindow.tsx) shows the same.
  */
-function PastedCoin({ mint, now }: { mint: string; now: number }) {
+export function PastedCoin({ mint, now }: { mint: string; now: number }) {
   const [found, setFound] = useState<
     | { state: "loading" }
     | { state: "done"; hit: TokenSearchHit | null; card: Card | null; tracked: boolean }

@@ -12,6 +12,9 @@ import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
  * a small button in the corner without one, opens it again. Where it sits, its size and whether it
  * is folded to its title bar are kept per site in this browser.
  *
+ * For a Pro Mode account its title bar has a Trade button (user ask 2026-12-08), which pops up
+ * TrenchScanner's own trade window for the coin (sw.ts openTradeWindow), where the wallet signs.
+ *
  * Its content is a frame of the extension's own page, so none of its code or reads runs in the
  * site's page: it reads the coin through the key, and only while the window is on. The tab and the
  * window sit in closed shadow roots and are written with DOM calls only.
@@ -102,6 +105,12 @@ a { color: var(--c-filter); text-decoration: none; font-size: 12px; padding: 2px
 a:hover { background: #1b1d25; }
 .btn { all: unset; cursor: pointer; color: #8a90a3; font-size: 15px; line-height: 1; padding: 3px 7px; border-radius: 5px; }
 .btn:hover { color: #eef0f6; background: #1b1d25; }
+.trade { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; padding: 3px 10px;
+  border-radius: 999px; font: 600 11.5px system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .02em; color: #1a1205;
+  background: linear-gradient(135deg, #ffd166, #ff9b3d); box-shadow: 0 0 0 1px rgba(255,209,102,.35), 0 4px 14px -4px rgba(255,155,61,.6); }
+.trade:hover { filter: brightness(1.08); }
+.trade:focus-visible { outline: 2px solid #ffd166; outline-offset: 2px; }
+.trade[hidden] { display: none; }
 .btn:focus-visible, a:focus-visible { outline: 2px solid var(--c-filter); outline-offset: 1px; }
 iframe { border: 0; width: 100%; flex: 1; min-height: 0; display: block; background: transparent; }
 .folded iframe, :host(.folded) .grip { display: none; }
@@ -130,6 +139,7 @@ export class MapTab {
   private readonly frameEl = document.createElement("iframe");
   private readonly siteLink = document.createElement("a");
   private readonly foldButton = document.createElement("button");
+  private readonly tradeButton = document.createElement("button");
   private observer: MutationObserver | null = null;
   private frame = 0;
   private timer: number | undefined;
@@ -149,6 +159,12 @@ export class MapTab {
   constructor(
     private readonly site: Site,
     private prefs: TooltipPrefs,
+    private readonly deps: {
+      /** Whether the connected account has Pro Mode. */
+      pro(): Promise<boolean>;
+      /** Pops up the trade window for the coin. */
+      trade(mint: string): void;
+    } = { pro: async () => false, trade: () => undefined },
   ) {
     this.geometry = defaultGeometry(window.innerWidth, window.innerHeight);
     const tabRoot = this.tabHost.attachShadow({ mode: "closed" });
@@ -190,10 +206,18 @@ export class MapTab {
       if (this.mint) this.dismissed.add(this.mint);
       this.setOpen(false);
     });
-    acts.append(this.siteLink, this.foldButton, close);
+    this.tradeButton.className = "trade";
+    this.tradeButton.type = "button";
+    this.tradeButton.textContent = "⚡ Trade";
+    this.tradeButton.title = "Buy or sell this coin with your Pro wallet, in TrenchScanner's trade window";
+    this.tradeButton.hidden = true;
+    this.tradeButton.addEventListener("click", () => {
+      if (this.mint) this.deps.trade(this.mint);
+    });
+    acts.append(this.tradeButton, this.siteLink, this.foldButton, close);
     top.append(title, acts);
     // The buttons and link in the bar are clicked, not dragged.
-    for (const control of [this.siteLink, this.foldButton, close])
+    for (const control of [this.tradeButton, this.siteLink, this.foldButton, close])
       control.addEventListener("pointerdown", (e) => e.stopPropagation());
     this.dragFrom(top, null);
     top.addEventListener("dblclick", () => this.setFolded(!this.geometry.folded));
@@ -336,6 +360,12 @@ export class MapTab {
     window.addEventListener("resize", this.onResize);
     this.place();
     this.load();
+    void this.checkPro();
+  }
+
+  /** Shows the Trade button for a Pro Mode account, asked each time the window opens. */
+  private async checkPro(): Promise<void> {
+    this.tradeButton.hidden = !(await this.deps.pro().catch(() => false));
   }
 
   private readonly onResize = () => this.place();

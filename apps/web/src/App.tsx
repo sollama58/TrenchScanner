@@ -74,7 +74,14 @@ import { beginWait, markNavigation } from "./loadTracker";
 import { unbindAppearance, useAppearance } from "./appearance";
 import { TokenModalHost } from "./components/TokenModalHost";
 import { closeTokenModal, openTokenModal } from "./tokenModal";
-import { clearTradeLink, onOpenToken, setTradeFill, tokenLinkFromUrl, tradeLinkFromUrl } from "./tradeLink";
+import {
+  clearTradeLink,
+  onOpenToken,
+  setTradeFill,
+  tokenLinkFromUrl,
+  tradeLinkFromUrl,
+  tradeWindowFromUrl,
+} from "./tradeLink";
 import { useExtensionReconnect } from "./extensionReconnect";
 import { onTradingSessionRefresh, setProState, proStateOf, tradeSettingsSync } from "./proTrade";
 import { setTrackedAccount } from "./trackedWallets";
@@ -115,6 +122,7 @@ const WalletModalHost = lazy(() =>
 const TradesDrawer = lazy(() =>
   import("./components/TradesDrawer").then((m) => ({ default: m.TradesDrawer })),
 );
+const TradeWindow = lazy(() => import("./components/TradeWindow").then((m) => ({ default: m.TradeWindow })));
 const QuickTradeDrawer = lazy(() =>
   import("./components/QuickTradeDrawer").then((m) => ({ default: m.QuickTradeDrawer })),
 );
@@ -238,6 +246,8 @@ export function App() {
   const [wantedTab, setTab] = useState<Tab>(tabFromHash);
   // The sidebar's drawer on tablets and phones (a desktop always shows the sidebar).
   const [menuOpen, setMenuOpen] = useState(false);
+  // The extension's Pro trade window (TradeWindow.tsx): this page is a pop-up for one coin's trade.
+  const [tradeWindow] = useState(() => tradeWindowFromUrl());
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   // A desktop's sidebar folded to its icon rail, remembered in this browser across reloads.
   const [sidebarCollapsed, toggleSidebar] = useSidebarCollapsed();
@@ -587,12 +597,12 @@ export function App() {
         : "TrenchScanner";
 
   // The sidebar for a session or a guest; the sign-in page and the loading screens keep the plain bar.
-  const shell = signedIn || guest;
+  const shell = (signedIn || guest) && !tradeWindow;
   const sidebarTabs = guest ? shownTabs : tabs;
 
   return (
     <div
-      className={`app${shell ? " has-sidebar" : ""}${shell && sidebarCollapsed ? " sidebar-collapsed" : ""}`}
+      className={`app${shell ? " has-sidebar" : ""}${shell && sidebarCollapsed ? " sidebar-collapsed" : ""}${tradeWindow ? " trade-window-app" : ""}`}
     >
       <div className="backdrop" aria-hidden />
       {shell && (
@@ -764,7 +774,16 @@ export function App() {
             </SectionBoundary>
           </Suspense>
         )}
-        {signedIn && (
+        {signedIn && tradeWindow && (
+          <AccessGate walletAddress={session.user.walletAddress} onSignedOut={signOut}>
+            <SectionBoundary label="The trade window" resetKey={tradeWindow.mint}>
+              <Suspense fallback={<Boot />}>
+                <TradeWindow link={tradeWindow} wallet={session.user.walletAddress} />
+              </Suspense>
+            </SectionBoundary>
+          </AccessGate>
+        )}
+        {signedIn && !tradeWindow && (
           <AccessGate walletAddress={session.user.walletAddress} onSignedOut={signOut}>
             <AlertNotifier />
             <div className="tab-view" key={tab} {...panelProps}>
@@ -833,7 +852,7 @@ export function App() {
             )}
           </AccessGate>
         )}
-        {(signedIn || guest) && (
+        {(signedIn || guest) && !tradeWindow && (
           <CustomizeHost guest={guest} onAlerts={signedIn ? () => goTo("filters") : undefined} />
         )}
       </main>

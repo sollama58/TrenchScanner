@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { tokenFromWorkerMessage, tokenLinkFromUrl, tokenLinkPath, tradeLinkFromUrl } from "./tradeLink";
+import {
+  tokenFromWorkerMessage,
+  tokenLinkFromUrl,
+  tokenLinkPath,
+  tradeLinkFromUrl,
+  tradeWindowFromUrl,
+  walletMatchesShort,
+} from "./tradeLink";
 
 const A = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
 
@@ -44,5 +51,23 @@ describe("notification clicks", () => {
 
   it("links a notification to the coin's ?token= view", () => {
     expect(tokenLinkFromUrl(tokenLinkPath(A).slice(1))).toBe(A);
+  });
+});
+
+describe("the extension's Pro trade window (user ask 2026-12-08)", () => {
+  it("reads the coin and the extension's account, and nothing that isn't one", () => {
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&as=${encodeURIComponent("7xQ1…k2Ab")}`)).toEqual({
+      mint: A,
+      expect: "7xQ1…k2Ab",
+    });
+    expect(tradeWindowFromUrl(`?tradeWindow=${A}&as=<b>`)).toEqual({ mint: A, expect: null });
+    expect(tradeWindowFromUrl(`?tradeWindow=nope`)).toBeNull();
+    expect(tradeWindowFromUrl(`?trade=${A}&buy=1`)).toBeNull();
+  });
+
+  it("tells whether the session's wallet is the extension's account", () => {
+    expect(walletMatchesShort("7xQ1abcdefk2Ab", "7xQ1…k2Ab")).toBe(true);
+    expect(walletMatchesShort("8xQ1abcdefk2Ab", "7xQ1…k2Ab")).toBe(false);
+    expect(walletMatchesShort("7xQ1abcdefk2Ab", "7xQ1")).toBe(false);
   });
 });

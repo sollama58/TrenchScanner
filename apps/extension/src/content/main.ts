@@ -91,7 +91,10 @@ async function main(): Promise<void> {
   };
   sync();
 
-  const mapTab = new MapTab(adapter.site, tooltip);
+  const mapTab = new MapTab(adapter.site, tooltip, {
+    pro: async () => (await ask<boolean>({ type: "pro" })) === true,
+    trade: (mint) => void ask({ type: "tradeWindow", mint }),
+  });
   mapTab.start();
   const holderMarks = new HolderMarks(adapter.site, tooltip, {
     holders: (mint) => ask<OverlayBubbleMap>({ type: "holders", mint }),

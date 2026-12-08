@@ -29275,3 +29275,126 @@ button.wlm-remove:hover:not(:disabled) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The extension's Pro trade window (components/TradeWindow.tsx, user ask 2026-12-08): the site as a
+   small pop-up with one coin's trade view. No sidebar, top bar, footer or floating handles. */
+.trade-window-app .topbar,
+.trade-window-app .site-foot,
+.trade-window-app .backdrop {
+  display: none;
+}
+.trade-window-app .content {
+  padding: 0;
+  max-width: none;
+}
+.trade-window {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+  background:
+    radial-gradient(120% 60% at 0% 0%, color-mix(in srgb, var(--warn) 9%, transparent), transparent 60%),
+    radial-gradient(90% 50% at 100% 0%, color-mix(in srgb, var(--brand-b) 10%, transparent), transparent 55%),
+    var(--page);
+  color: var(--ink);
+}
+.trade-window-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 -12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.trade-window-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.trade-window-brand b {
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+.trade-window-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
+}
+.trade-window-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+.trade-window-wallet {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.trade-window-wallet b {
+  color: var(--ink);
+}
+.trade-window-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.trade-window-wallet.ready {
+  border-color: color-mix(in srgb, var(--good) 40%, transparent);
+  background: var(--good-wash);
+}
+.trade-window-wallet.ready .trade-window-dot {
+  background: var(--good-ink);
+  box-shadow: 0 0 8px var(--good-ink);
+}
+.trade-window-wallet.connect .trade-window-dot {
+  background: var(--warn);
+}
+.trade-window-wallet.missing {
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+  background: var(--bad-wash);
+}
+.trade-window-wallet.missing .trade-window-dot {
+  background: var(--bad-ink);
+}
+.trade-window-body {
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow);
+}
+.trade-window-warn {
+  margin: 0;
+}
+.trade-window-foot {
+  margin: auto 0 0;
+  text-align: center;
+}

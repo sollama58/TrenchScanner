@@ -19,6 +19,16 @@ export function siteUrl(site: Site, mint: string): string {
   return `https://gmgn.ai/sol/token/${m}`;
 }
 
+/**
+ * TrenchScanner's Pro trade window for the coin (the site's ?tradeWindow= link, its
+ * TradeWindow.tsx), with the extension's account as its panel shows it, so the window can say when
+ * the site is signed in to another wallet.
+ */
+export function tradeWindowUrl(mint: string, account: string | null): string {
+  const as = account ? `&as=${encodeURIComponent(account)}` : "";
+  return `https://trenchscanner.app/?tradeWindow=${encodeURIComponent(mint)}${as}`;
+}
+
 /** The coin's token view on TrenchScanner, bubble map and all (the site's ?token= link). */
 export function trenchUrl(mint: string): string {
   return `https://trenchscanner.app/?token=${encodeURIComponent(mint)}`;

@@ -11,7 +11,7 @@ import {
   type TooltipPrefs,
 } from "./shared/tooltip";
 import { firstAlert } from "./shared/verdict";
-import { trenchUrl } from "./panel/card";
+import { tradeWindowUrl, trenchUrl } from "./panel/card";
 import type {
   ContentRequest,
   LookupAnswer,
@@ -798,7 +798,11 @@ async function handle(request: PanelRequest): Promise<unknown> {
  * (re-read when older than RING_FEED_MS), so no ring sends an address from a page. The safety
  * option (`safety`) and the coin-page tools (`holders`, the map tab) do, only while they are on.
  */
-async function handleContent(request: ContentRequest, tabId: number | undefined): Promise<unknown> {
+async function handleContent(
+  request: ContentRequest,
+  tabId: number | undefined,
+  windowId?: number,
+): Promise<unknown> {
   if (tabId !== undefined) ringTabs.add(tabId);
   switch (request.type) {
     case "settings":
@@ -826,6 +830,17 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
     case "snooze":
       await snooze(request.mint, request.minutes);
       return { ok: true };
+    case "pro": {
+      const { key, pro, refused } = await stored();
+      return !!key && !refused && pro === true;
+    }
+    case "tradeWindow": {
+      if (typeof request.mint !== "string" || !isMintAddress(request.mint)) return null;
+      const { key, pro, wallet, refused } = await stored();
+      if (!key || refused || pro !== true) return { ok: false };
+      await openTradeWindow(request.mint, typeof wallet === "string" ? wallet : null, windowId);
+      return { ok: true };
+    }
     case "openCoin": {
       if (typeof request.mint !== "string" || !isMintAddress(request.mint)) return null;
       await chrome.storage.session.set({ pendingCoin: { mint: request.mint, at: Date.now() } });
@@ -854,6 +869,53 @@ async function handleContent(request: ContentRequest, tabId: number | undefined)
     default:
       return null;
   }
+}
+
+/** The trade window's pop-up, reused for the next coin while it is open. */
+const TRADE_W = 420;
+const TRADE_H = 760;
+
+/**
+ * Pro trade window (user ask 2026-12-08): TrenchScanner's own page for the coin's trade
+ * (tradeWindowUrl), in a pop-up window beside the reader's browser window, where the wallet signs
+ * as for every Pro trade. The extension holds no wallet and signs nothing; a pop-up already open is
+ * pointed at the new coin and brought forward. No permission is needed: windows.create, windows.get
+ * and tabs.update on the extension's own pop-up work without `tabs`.
+ */
+async function openTradeWindow(mint: string, account: string | null, besideWindow?: number): Promise<void> {
+  const url = tradeWindowUrl(mint, account);
+  const { tradeWindow } = (await chrome.storage.session.get("tradeWindow").catch(() => ({}))) as {
+    tradeWindow?: { windowId: number; tabId: number };
+  };
+  if (tradeWindow) {
+    try {
+      await chrome.tabs.update(tradeWindow.tabId, { url, active: true });
+      await chrome.windows.update(tradeWindow.windowId, { focused: true, drawAttention: true });
+      return;
+    } catch {
+      // Closed since: a new one opens.
+    }
+  }
+  let left: number | undefined;
+  let top: number | undefined;
+  if (besideWindow !== undefined) {
+    const beside = await chrome.windows.get(besideWindow).catch(() => null);
+    if (beside?.left !== undefined && beside.width !== undefined) {
+      left = Math.max(0, beside.left + beside.width - TRADE_W - 24);
+      top = (beside.top ?? 0) + 80;
+    }
+  }
+  const made = await chrome.windows.create({
+    url,
+    type: "popup",
+    width: TRADE_W,
+    height: TRADE_H,
+    focused: true,
+    ...(left !== undefined ? { left, top } : {}),
+  });
+  const tabId = made?.tabs?.[0]?.id;
+  if (made?.id !== undefined && tabId !== undefined)
+    await chrome.storage.session.set({ tradeWindow: { windowId: made.id, tabId } }).catch(() => undefined);
 }
 
 /** A ring page: a tab of one of the three sites the manifest's content script runs on. */
@@ -885,7 +947,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     // Opened here, before anything is awaited, while the click that asked still counts as one.
     if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined)
       void chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => undefined);
-    handleContent(message as ContentRequest, sender.tab?.id).then(sendResponse, () => sendResponse(null));
+    handleContent(message as ContentRequest, sender.tab?.id, sender.tab?.windowId).then(sendResponse, () =>
+      sendResponse(null),
+    );
     return true;
   }
   if (!fromPanel(sender)) return false;
