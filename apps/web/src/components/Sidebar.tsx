@@ -7,12 +7,15 @@ import { SETTINGS_ACCOUNT_ID, WalletMenu } from "./WalletMenu";
 import {
   BookIcon,
   BubblesIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CloseIcon,
   ExternalIcon,
   FlameIcon,
   LockIcon,
   LogoMark,
   LogoutIcon,
+  WalletIcon,
 } from "./Icons";
 
 export interface SidebarTab {
@@ -49,7 +52,8 @@ export const SIDEBAR_LINKS = [
 /**
  * The site's navigation (Ember redesign, user ask 2026-12-08): the tabs down the left, then a
  * portfolio card, our other sites, the wallet with its sign-out, and the legal links. A fixed
- * column on a desktop; on a tablet or phone a drawer the top bar's menu button opens.
+ * column on a desktop; on a tablet or phone a drawer the top bar's menu button opens. A desktop
+ * can fold the column to an icon rail (user ask 2026-12-08); the drawer is always full width.
  */
 export function Sidebar({
   tabs,
@@ -65,6 +69,8 @@ export function Sidebar({
   portfolioOpen,
   onSignOut,
   panelId,
+  collapsed,
+  onToggleCollapsed,
 }: {
   tabs: readonly SidebarTab[];
   tab: Tab;
@@ -83,6 +89,9 @@ export function Sidebar({
   onSignOut: () => void;
   /** The open tab's panel, which the selected tab controls. */
   panelId: string;
+  /** Desktop only: folded to the icon rail (sidebarPref.ts remembers it). */
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
 }) {
   // Escape closes the drawer, as it closes any other panel over the page.
   useEffect(() => {
@@ -102,7 +111,7 @@ export function Sidebar({
   return (
     <>
       {open && <div className="sb-scrim" onClick={onClose} aria-hidden />}
-      <aside className={`sidebar${open ? " open" : ""}`} aria-label="Site">
+      <aside className={`sidebar${open ? " open" : ""}${collapsed ? " collapsed" : ""}`} aria-label="Site">
         <div className="sb-top">
           <a
             className="brand sb-brand"
@@ -115,6 +124,16 @@ export function Sidebar({
             <LogoMark size={32} />
             <span className="brand-name">TrenchScanner</span>
           </a>
+          <button
+            type="button"
+            className="icon-btn sb-fold"
+            onClick={onToggleCollapsed}
+            aria-label={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand the sidebar" : "Collapse the sidebar"}
+          >
+            {collapsed ? <ChevronRightIcon size={18} /> : <ChevronLeftIcon size={18} />}
+          </button>
           <button type="button" className="icon-btn sb-close" onClick={onClose} aria-label="Close the menu">
             <CloseIcon size={18} />
           </button>
@@ -135,7 +154,7 @@ export function Sidebar({
                   aria-controls={tab === id ? panelId : undefined}
                   aria-disabled={locked || undefined}
                   className={`sb-tab${tab === id ? " on" : ""}${locked ? " locked" : ""}`}
-                  title={locked ? `Connect a wallet to use ${label}` : undefined}
+                  title={locked ? `Connect a wallet to use ${label}` : collapsed ? label : undefined}
                   onClick={() => pick(id)}
                 >
                   {locked ? <LockIcon size={16} /> : <Icon size={17} />}
@@ -205,12 +224,20 @@ export function Sidebar({
                 title={user.signInMethod === "privy" ? "Log out of this browser" : "Disconnect this wallet"}
               >
                 <LogoutIcon size={14} />
-                {user.signInMethod === "privy" ? "Log out" : "Sign out"}
+                <span className="sb-signout-label">
+                  {user.signInMethod === "privy" ? "Log out" : "Sign out"}
+                </span>
               </button>
             </>
           ) : (
-            <button type="button" className="sb-pill-btn sb-connect" onClick={onConnect}>
-              Connect wallet
+            <button
+              type="button"
+              className="sb-pill-btn sb-connect"
+              onClick={onConnect}
+              title={collapsed ? "Connect wallet" : undefined}
+            >
+              <WalletIcon size={15} />
+              <span className="sb-connect-label">Connect wallet</span>
             </button>
           )}
         </div>
