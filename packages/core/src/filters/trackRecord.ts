@@ -24,17 +24,21 @@ export interface FilterTrackRecord {
 /** The window a filter's record covers - recent enough to describe the filter as it stands. */
 export const TRACK_RECORD_DAYS = 30;
 
+/** The windows the Filters tab can read a record over (its leaderboard switch); 30 is the default. */
+export const TRACK_RECORD_WINDOWS = [1, 7, 30] as const;
+
 /**
- * Each filter's graded alerts over the last TRACK_RECORD_DAYS: how many have a verdict, how many
+ * Each filter's graded alerts over the last `days` (TRACK_RECORD_DAYS unless asked): how many have a verdict, how many
  * doubled within 15 minutes without the stop, and how many reached 4x within 30. Scoped by user as well as
  * filter so the read rides Match's (userId, matchedAt) index.
  */
 export async function loadFilterTrackRecords(
   filters: { id: string; userId: string }[],
+  days: number = TRACK_RECORD_DAYS,
 ): Promise<Map<string, FilterTrackRecord>> {
   const out = new Map<string, FilterTrackRecord>();
   if (filters.length === 0) return out;
-  const since = new Date(Date.now() - TRACK_RECORD_DAYS * 86_400_000);
+  const since = new Date(Date.now() - days * 86_400_000);
   const userIds = [...new Set(filters.map((f) => f.userId))];
   const filterIds = filters.map((f) => f.id);
   // The 2x count follows the rule the pages report (WIN_TARGET_RULE, curation/winTarget.ts); on the
