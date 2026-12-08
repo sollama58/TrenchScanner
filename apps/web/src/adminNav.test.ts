@@ -16,6 +16,7 @@ describe("admin hash", () => {
     expect(adminSectionFromHash("#trading")).toBe("bot");
     expect(adminSectionFromHash("#admin")).toBe("overview");
     expect(adminSectionFromHash("#admin/nope")).toBe("overview");
+    expect(adminSectionFromHash("#admin/entryexit/exit")).toBe("entryexit");
   });
 
   it("writes a hash the parser reads back", () => {
