@@ -85,6 +85,7 @@ export * from "./filters/filterBounds.js";
 export * from "./filters/starterFilter.js";
 export * from "./filters/starterFilterStore.js";
 export * from "./filters/trackRecord.js";
+export * from "./filters/preview.js";
 export * from "./scoring/pipeline.js";
 export * from "./subscription/index.js";
 

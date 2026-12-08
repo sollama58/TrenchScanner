@@ -346,7 +346,7 @@ const NONE_UNRECORDED: ReadonlySet<string> = new Set();
  * learned their onsets it failed every older row on them: Gems had about two days of rows, too
  * few for its exam to train a fold, and shipped with no cutoff (silent).
  */
-const GATE_INPUTS: readonly string[] = [
+export const GATE_INPUTS: readonly string[] = [
   "launchpadStonks",
   "volumeToMcapRatio",
   "holderGrowth10mPct",

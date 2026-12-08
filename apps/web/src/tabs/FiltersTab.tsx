@@ -109,11 +109,15 @@ function toInput(f: Filter): FilterInput {
  * filter happen in a step-by-step modal (FilterWizard).
  */
 export function FiltersTab() {
-  const filters = usePolling<Filter[]>("/filters", 120_000);
+  // The leaderboard's window: the API reads each filter's record over 1, 7 or 30 days.
+  const [days, setDays] = useState<1 | 7 | 30>(30);
+  const filters = usePolling<Filter[]>(days === 30 ? "/filters" : `/filters?days=${days}`, 120_000);
+  const windowText = days === 1 ? "24 hours" : `${days} days`;
   const config = usePolling<AppConfig>("/config", 600_000);
   const settings = useSettings();
   const win = useWinTarget();
-  const board = usePolling<Leaderboard>("/curated/models?days=30", 120_000);
+  // The models' board over the same window: its filtered-market rate is what "vs market" divides by.
+  const board = usePolling<Leaderboard>(`/curated/models?days=${days}`, 120_000);
   // `opened` tells apart two editors for the same filter (or two new ones), so opening again starts
   // the form over instead of keeping the last one's keyword text.
   const [editing, setEditing] = useState<{ id: string | null; draft: FilterInput; opened: number } | null>(
@@ -193,7 +197,7 @@ export function FiltersTab() {
             <p className="muted">
               {best && best.rates.rate2x !== null && (
                 <>
-                  {pct(best.rates.rate2x)} of its alerts doubled over the last 30 days
+                  {pct(best.rates.rate2x)} of its alerts doubled over the last {windowText}
                   {market2x ? `, ${lift(best.rates.rate2x, market2x)} the filtered market` : ""}.{" "}
                 </>
               )}
@@ -223,12 +227,19 @@ export function FiltersTab() {
         <header className="section-head">
           <div>
             <span className="eyebrow">Leaderboard</span>
-            <h3>Which of your filters alerts best, last 30 days</h3>
+            <h3>Which of your filters alerts best, last {windowText}</h3>
             <p className="muted small">
               Ranked by 2x rate once a filter has {MIN_GRADED_TO_RANK} graded alerts. The tick on each bar is
               the {goal2x}% goal. Its 4x and 10x rates are 4x within 30 minutes and 10x within an hour of the
               alert price, before a 50% drop. Switch a filter off to pause it without losing its settings.
             </p>
+          </div>
+          <div className="fl-window" role="group" aria-label="Window">
+            {([1, 7, 30] as const).map((d) => (
+              <button type="button" key={d} aria-pressed={days === d} onClick={() => setDays(d)}>
+                {d === 1 ? "24h" : `${d}d`}
+              </button>
+            ))}
           </div>
         </header>
         {message && <p className="notice">{message}</p>}
@@ -251,7 +262,7 @@ export function FiltersTab() {
                   <th className="r">#</th>
                   <th>On</th>
                   <th>Filter</th>
-                  <th className="r" title="Alerts whose verdict is in, last 30 days">
+                  <th className="r" title={`Alerts whose verdict is in, last ${windowText}`}>
                     Graded
                   </th>
                   <th>Doubled</th>
@@ -259,7 +270,7 @@ export function FiltersTab() {
                   <th className="r">Hit 10x</th>
                   <th
                     className="r"
-                    title="Its 2x rate over the filtered market's 2x rate over the same 30 days: 2.0x means its alerts doubled twice as often as a random pick"
+                    title={`Its 2x rate over the filtered market's 2x rate over the last ${windowText}: 2.0x means its alerts doubled twice as often as a random pick`}
                   >
                     vs market
                   </th>

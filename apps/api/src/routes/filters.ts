@@ -8,7 +8,13 @@ import {
   prisma,
   scanBand,
   loadFilterTrackRecords,
+  loadFilterPreview,
   SCANNED_LAUNCHPADS,
+  FILTER_PREVIEW_HOURS,
+  TRACK_RECORD_DAYS,
+  TRACK_RECORD_WINDOWS,
+  type FilterCriteria,
+  type FilterPreview,
 } from "@trenchscanner/core";
 import {
   boardFor,
@@ -137,6 +143,45 @@ function buildFilterInputSchema(env: Env) {
   });
 }
 
+const trackRecordQuerySchema = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .refine((d) => (TRACK_RECORD_WINDOWS as readonly number[]).includes(d), {
+      message: `days must be one of ${TRACK_RECORD_WINDOWS.join(", ")}`,
+    })
+    .default(TRACK_RECORD_DAYS),
+});
+
+const previewBodySchema = z.object({
+  hours: z.coerce
+    .number()
+    .int()
+    .refine(
+      (h): h is (typeof FILTER_PREVIEW_HOURS)[number] =>
+        (FILTER_PREVIEW_HOURS as readonly number[]).includes(h),
+      {
+        message: `hours must be one of ${FILTER_PREVIEW_HOURS.join(", ")}`,
+      },
+    )
+    .default(24),
+  criteria: z.unknown(),
+});
+
+/** A preview answer is reused this long for the same criteria (a builder re-asks on every edit). */
+const PREVIEW_CACHE_MS = 5 * 60_000;
+const PREVIEW_CACHE_MAX = 200;
+/** Previews read up to a week of decision moments: at most this many run at once. */
+const PREVIEW_MAX_RUNNING = 2;
+const previewCache = new Map<string, { at: number; value: FilterPreview }>();
+let previewsRunning = 0;
+
+/** The criteria a preview reads: the saved filter's fields less its name, style and switches. */
+function previewCriteria(input: Record<string, unknown>): FilterCriteria {
+  const { name: _n, color: _c, icon: _i, isActive: _a, shareOnLeaderboard: _s, ...criteria } = input;
+  return criteria as unknown as FilterCriteria;
+}
+
 export async function registerFilterRoutes(app: FastifyInstance, opts: { env: Env }) {
   // Filters are the product: they decide what the paid feed shows. Behind the paywall - see authenticateSubscriber in server.ts.
   app.addHook("preHandler", app.authenticateSubscriber);
@@ -189,15 +234,57 @@ export async function registerFilterRoutes(app: FastifyInstance, opts: { env: En
     return null;
   }
 
-  app.get("/", async (request) => {
+  app.get("/", async (request, reply) => {
+    const parsed = trackRecordQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
     const filters = await prisma.userFilter.findMany({
       where: { userId: request.user!.userId, deletedAt: null },
       orderBy: { createdAt: "asc" },
     });
-    // Each filter's last-30-day record on the curated feed's verdict (2x within 15 minutes of the alert
-    // price, a 50% drop first is a loss) - additive, so an older dashboard simply ignores it.
-    const records = await loadFilterTrackRecords(filters).catch(() => new Map());
+    // Each filter's record over the asked window (30 days unless the Filters tab's switch picks 1 or
+    // 7) on the curated feed's verdict (2x within 15 minutes of the alert price, a 50% drop first is
+    // a loss) - additive, so an older dashboard simply ignores it.
+    const records = await loadFilterTrackRecords(filters, parsed.data.days).catch(() => new Map());
     return filters.map((f) => ({ ...f, trackRecord: records.get(f.id) ?? null }));
+  });
+
+  /**
+   * A draft filter's backtest (core's filters/preview.ts): what the criteria would have caught over
+   * the last day or week, and how that did against every coin in the same market-cap range. The
+   * Filters tab's builder asks as the reader edits, so answers are cached a few minutes by criteria
+   * and only a couple of reads run at once.
+   */
+  app.post("/preview", async (request, reply) => {
+    const body = previewBodySchema.safeParse(request.body);
+    if (!body.success) {
+      return reply.code(400).send({ error: body.error.issues[0]?.message ?? "invalid request" });
+    }
+    const parsed = filterInputSchema.safeParse(body.data.criteria);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid filter" });
+    }
+    const problem = filterError(parsed.data);
+    if (problem) return reply.code(400).send({ error: problem });
+    const criteria = clampToSafetyBounds(previewCriteria(parsed.data));
+    const key = `${body.data.hours}:${JSON.stringify(criteria)}`;
+    const cached = previewCache.get(key);
+    if (cached && Date.now() - cached.at < PREVIEW_CACHE_MS) return cached.value;
+    if (previewsRunning >= PREVIEW_MAX_RUNNING) {
+      return reply.code(429).send({ error: "Too many previews at once - try again in a moment" });
+    }
+    previewsRunning++;
+    try {
+      const value = await loadFilterPreview(criteria, body.data.hours, {
+        unknownFails: opts.env.SAFETY_UNKNOWN_RISK_FAILS,
+      });
+      if (previewCache.size >= PREVIEW_CACHE_MAX) previewCache.delete(previewCache.keys().next().value!);
+      previewCache.set(key, { at: Date.now(), value });
+      return value;
+    } finally {
+      previewsRunning--;
+    }
   });
 
   app.post("/", async (request, reply) => {

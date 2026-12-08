@@ -84,3 +84,26 @@ describe("rankFilters", () => {
     });
   });
 });
+
+describe("preview helpers", () => {
+  it("strips the name, look and switches from the criteria", async () => {
+    const { previewCriteria } = await import("./filterWizard");
+    const c = previewCriteria({
+      ...base,
+      color: "#ff0000",
+      icon: "flame",
+      isActive: true,
+      shareOnLeaderboard: true,
+    });
+    expect(c).not.toHaveProperty("name");
+    expect(c).not.toHaveProperty("color");
+    expect(c).toHaveProperty("mcapMin", 8_000);
+  });
+  it("says what it couldn't check", async () => {
+    const { uncheckedText } = await import("./filterWizard");
+    expect(uncheckedText([])).toBeNull();
+    expect(uncheckedText(["excludeCriticalRiskFlags", "narrativeKeywords"])).toMatch(
+      /RugCheck flag and keywords/,
+    );
+  });
+});
