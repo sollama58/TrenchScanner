@@ -1,8 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FDSA_DEFAULT_EXIT_PLAN, prisma } from "@trenchscanner/core";
 import {
+  callLabTrade,
   EXIT_MODEL_KEEP,
   exitLabMeta,
+  LAB_LONG_PATHS_FROM,
+  LAB_LONG_SEC_AFTER_ALERT,
+  LAB_MAX_SEC_AFTER_ALERT,
+  labWindowFor,
   loadLabTrades,
   pathReach,
   runFdsaExitLabJob,
@@ -125,6 +130,45 @@ describe("stitchPath", () => {
   it("joins nothing to a path no segment follows", () => {
     const only = stored(0, rows(0, 100), "aged");
     expect(stitchPath(only, [only, stored(50, rows(0, 10), "tape")], new Map())!.rows).toHaveLength(101);
+  });
+});
+
+describe("the long replay window", () => {
+  it("prices a call on its model's long window only when the call was recorded with long paths", () => {
+    const after = new Date(LAB_LONG_PATHS_FROM.getTime() + 60_000);
+    const before = new Date(LAB_LONG_PATHS_FROM.getTime() - 60_000);
+    expect(labWindowFor(after, LAB_LONG_SEC_AFTER_ALERT)).toBe(LAB_LONG_SEC_AFTER_ALERT);
+    expect(labWindowFor(before, LAB_LONG_SEC_AFTER_ALERT)).toBe(LAB_MAX_SEC_AFTER_ALERT);
+    expect(labWindowFor(after, LAB_MAX_SEC_AFTER_ALERT)).toBe(LAB_MAX_SEC_AFTER_ALERT);
+  });
+
+  it("keeps a stitched path's points out to the window it is given", () => {
+    const T0 = Date.UTC(2026, 11, 10, 12, 0, 0);
+    const rows = (n: number, price: number): PathSecond[] =>
+      Array.from({ length: n + 1 }, (_, i) => ({ sec: i * 10, price, netSol: 0, changes: 1 }));
+    const young: StoredPath = {
+      mint: "L",
+      startAt: new Date(T0),
+      endAt: new Date(T0 + 1_200_000),
+      reason: "aged",
+      data: packPath(rows(120, 1e-6)),
+    };
+    // A followed segment from 20 minutes to an hour and 20, at twice the price.
+    const seg: StoredPath = {
+      mint: "L",
+      startAt: new Date(T0 + 1_200_000),
+      endAt: new Date(T0 + 4_800_000),
+      reason: "followed",
+      data: packPath(rows(360, 2e-6)),
+    };
+    const byMint = new Map([["L", [young, seg]]]);
+    const call = { id: "c", mint: "L", alertAt: new Date(T0 + 60_000), mcapUsd: 10_000 };
+    const short = callLabTrade(call, byMint, new Map());
+    const long = callLabTrade(call, byMint, new Map(), LAB_LONG_SEC_AFTER_ALERT);
+    if (typeof short === "string" || typeof long === "string") throw new Error("no trade");
+    expect(Math.max(...short.trade.points.map((p) => p.sec))).toBeLessThanOrEqual(LAB_MAX_SEC_AFTER_ALERT);
+    expect(Math.max(...long.trade.points.map((p) => p.sec))).toBeGreaterThan(3_600);
+    expect(long.trade.coveredSec).toBe(long.reachSec);
   });
 });
 

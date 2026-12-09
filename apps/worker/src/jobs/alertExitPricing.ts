@@ -11,6 +11,7 @@ import type { JobRunMeta } from "../scheduler.js";
 import { exitSellerOf } from "./exitModelSeller.js";
 import {
   callLabTrade,
+  labWindowFor,
   LAB_MAX_SEC_AFTER_ALERT,
   pathsByMint,
   STORED_PATH_SELECT,
@@ -46,6 +47,12 @@ interface CallRow {
   mcapUsd: number | null;
 }
 
+/** The replay window an exit model was fitted on (its exam's windowSec); the half hour before it was saved. */
+export function examWindowSec(exam: unknown): number {
+  const w = exam && typeof exam === "object" ? (exam as { windowSec?: unknown }).windowSec : undefined;
+  return typeof w === "number" && Number.isFinite(w) && w > 0 ? w : LAB_MAX_SEC_AFTER_ALERT;
+}
+
 /** The newest of `models` (oldest first) trained at or before `at`. */
 export function servedAt<T extends { trainedAt: Date }>(models: readonly T[], at: Date): T | null {
   let found: T | null = null;
@@ -67,11 +74,11 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
   const exits = (
     await prisma.exitModel.findMany({
       orderBy: { trainedAt: "asc" },
-      select: { trainedAt: true, plan: true, learner: true, learnerCut: true },
+      select: { trainedAt: true, plan: true, learner: true, learnerCut: true, exam: true },
     })
   ).flatMap((m) => {
     const seller = exitSellerOf(m);
-    return seller ? [{ trainedAt: m.trainedAt, seller }] : [];
+    return seller ? [{ trainedAt: m.trainedAt, seller, windowSec: examWindowSec(m.exam) }] : [];
   });
   const calls = await prisma.$queryRaw<CallRow[]>`
     SELECT a.id, t."mintAddress" AS mint, a."createdAt" AS "alertAt",
@@ -105,9 +112,16 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
         await decided(null);
         continue;
       }
+      // Replayed on the window its model was fitted on (a long-window model prices a call recorded
+      // with a long path on three hours, and waits until they have passed).
+      const windowSec = labWindowFor(c.alertAt, exit.windowSec);
+      if (now - c.alertAt.getTime() < (windowSec + 15 * 60) * 1_000) {
+        meta.waiting += 1;
+        continue;
+      }
       // A call whose only path is one rebuilt from the trade tape for an earlier call, ending
       // inside this call's half hour, waits like one with no path: a recording may still land.
-      const got = callLabTrade(c, byMint, unpacked);
+      const got = callLabTrade(c, byMint, unpacked, windowSec);
       const returnPct = typeof got === "string" ? null : priceOnExit(got.trade, exit.seller);
       if (returnPct === null) {
         // The path may still be on the tape: try again until it can't be.
