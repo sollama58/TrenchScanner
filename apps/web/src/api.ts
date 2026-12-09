@@ -1222,6 +1222,8 @@ export interface ModelInsights {
     bySource: (GradedRates & { source: string })[];
     byModel: (GradedRates & { model: string })[];
     byTier?: (GradedRates & { tier: string })[];
+    /** The A-grade tier in shadow (core curation/aGrade.ts). */
+    aGrade?: GradedRates & { rule: string };
   };
   shadowEmissions: { total: GradedRates; bySource: (GradedRates & { source: string })[] };
   curatorConfidenceBands: (GradedRates & { side: "heuristic" | "model"; band: number })[];
