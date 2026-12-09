@@ -119,8 +119,6 @@ export const DEFAULT_APPEARANCE: FeedAppearance = {
   bubbleNamesHelius: null,
   narrativeNote: null,
   streamTab: false,
-  // On for everyone by default (user ask 2026-10-15); a new key, so the old opt-in's saved "off" doesn't hide it.
-  hideLighthouseTab: false,
   // The token view's safety pill shows by default; its Safety section always does (user ask 2026-10-16).
   hideSafetyPill: false,
   // The token window opens in Pro, its terminal layout, on desktop (user ask 2026-10-19).
@@ -446,7 +444,6 @@ export function normalizeAppearance(raw: unknown): FeedAppearance {
     bubbleNamesHelius: typeof r.bubbleNamesHelius === "boolean" ? r.bubbleNamesHelius : null,
     narrativeNote: typeof r.narrativeNote === "boolean" ? r.narrativeNote : null,
     streamTab: typeof r.streamTab === "boolean" ? r.streamTab : d.streamTab,
-    hideLighthouseTab: typeof r.hideLighthouseTab === "boolean" ? r.hideLighthouseTab : d.hideLighthouseTab,
     hideSafetyPill: typeof r.hideSafetyPill === "boolean" ? r.hideSafetyPill : d.hideSafetyPill,
     tokenView: r.tokenView === "pro" || r.tokenView === "classic" ? r.tokenView : d.tokenView,
     outline: hex(r.outline),
@@ -554,7 +551,6 @@ export function withPreset(current: FeedAppearance, look: Partial<FeedAppearance
     quickLinks,
     narrativeNote,
     streamTab,
-    hideLighthouseTab,
     hideSafetyPill,
     tokenView,
     hideBelowMcap,
@@ -602,7 +598,6 @@ export function withPreset(current: FeedAppearance, look: Partial<FeedAppearance
     quickLinks,
     narrativeNote,
     streamTab,
-    hideLighthouseTab,
     hideSafetyPill,
     tokenView,
     hideBelowMcap,
@@ -642,7 +637,6 @@ export function defaultLook(current: FeedAppearance): FeedAppearance {
   return {
     ...DEFAULT_APPEARANCE,
     streamTab: current.streamTab,
-    hideLighthouseTab: current.hideLighthouseTab,
     hideSafetyPill: current.hideSafetyPill,
     tokenView: current.tokenView,
   };

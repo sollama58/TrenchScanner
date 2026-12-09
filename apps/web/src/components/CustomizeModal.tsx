@@ -188,7 +188,7 @@ const SECTIONS: readonly SectionDef[] = [
     title: "Tabs, top bar and lists",
     icon: <GearIcon size={18} />,
     blurb: "Extra tabs, how the Live feed opens, the market bar, your watchlist and hidden tokens.",
-    keywords: "tabs lighthouse top bar market bar watchlist hidden tokens live view alerts sounds",
+    keywords: "tabs top bar market bar watchlist hidden tokens live view alerts sounds",
   },
 ];
 
@@ -804,7 +804,6 @@ function TradingSection() {
 }
 
 function AppSection({ onAlerts }: { onAlerts?: () => void }) {
-  const look = useAppearance();
   const layout = useLayoutPrefs();
   const barOpen = useMarketBarOpen();
   const hidden = useHiddenTokens();
@@ -812,12 +811,6 @@ function AppSection({ onAlerts }: { onAlerts?: () => void }) {
   return (
     <>
       <Group title="Tabs and the top bar">
-        <Switch
-          label="Lighthouse tab"
-          hint="The Market Lighthouse in full: how screened tokens are doing, and its trends."
-          on={!look.hideLighthouseTab}
-          onChange={() => setAppearance({ hideLighthouseTab: !look.hideLighthouseTab })}
-        />
         <Choice
           label="The Live feed opens on"
           value={layout.liveView}
