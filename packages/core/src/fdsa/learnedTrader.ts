@@ -263,14 +263,29 @@ function oddsOf(model: LearnedTraderModel, traced: readonly TracedTrade[]): numb
   return traced.map((t) => t.ticks.map((k) => scoreBoosted(model, k.features)));
 }
 
+/**
+ * Most trades the trader is fitted on, the newest kept. Every tick of every trade is a row of ~20
+ * inputs held at once, and the lab replays every call since 2026-12-09: on its first run that way
+ * (about 10,000 training calls, ~180 ticks each) the fit ran its 1 GB thread out of heap. 2,500 is
+ * about what it was fitted on before (1,730 coins on 2026-12-09's last run of first alerts).
+ */
+export const LEARNED_MAX_TRAIN_TRADES = 2_500;
+/** Trades traced at a time when grading, so a large graded side never holds every tick at once. */
+const SCORE_CHUNK = 500;
+
 /** Trains the trader on `trades` over `plan`; null when there are too few ticks to learn from. */
 export async function trainLearnedTrader(
   trades: readonly LabTrade[],
   plan: FdsaExitPlan,
   fr: LabFrictions,
-  opts: { minRows?: number; seed?: number } = {},
+  opts: { minRows?: number; seed?: number; maxTrades?: number } = {},
 ): Promise<LearnedTrader | null> {
-  const traced = traceTrades(trades, plan, fr);
+  const max = opts.maxTrades ?? LEARNED_MAX_TRAIN_TRADES;
+  const newest =
+    trades.length > max
+      ? [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime()).slice(-max)
+      : trades;
+  const traced = traceTrades(newest, plan, fr);
   const rows: BoostingRow[] = [];
   let sells = 0;
   for (const t of traced) {
@@ -317,9 +332,13 @@ export function scoreLearnedTrader(
   trades: readonly LabTrade[],
   fr: LabFrictions,
 ): LabResult[] {
-  const traced = traceTrades(trades, trader.plan, fr);
-  const odds = oddsOf(trader.model, traced);
-  return traced.map((t, i) => resultAtCut(t, odds[i]!, trader.cut));
+  const out: LabResult[] = [];
+  for (let i = 0; i < trades.length; i += SCORE_CHUNK) {
+    const traced = traceTrades(trades.slice(i, i + SCORE_CHUNK), trader.plan, fr);
+    const odds = oddsOf(trader.model, traced);
+    traced.forEach((t, k) => out.push(resultAtCut(t, odds[k]!, trader.cut)));
+  }
+  return out;
 }
 
 /** The trader on one trade by a full replay, the model asked on each tick the plan holds. */

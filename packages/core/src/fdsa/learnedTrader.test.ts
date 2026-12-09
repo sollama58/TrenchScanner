@@ -93,6 +93,17 @@ describe("learned trader", () => {
     expect(off.learned).toBeNull();
   });
 
+  it("fits on the newest trades only, past its cap", async () => {
+    const all = (await trainLearnedTrader(coins.slice(0, 80), FDSA_DEFAULT_EXIT_PLAN, FR))!;
+    const capped = (await trainLearnedTrader(coins.slice(0, 80), FDSA_DEFAULT_EXIT_PLAN, FR, {
+      maxTrades: 50,
+    }))!;
+    const newest = (await trainLearnedTrader(coins.slice(30, 80), FDSA_DEFAULT_EXIT_PLAN, FR))!;
+    expect(capped.train.trades).toBe(50);
+    expect(capped.rows).toBe(newest.rows);
+    expect(capped.rows).toBeLessThan(all.rows);
+  });
+
   it("does nothing with too little to learn from", async () => {
     expect(await trainLearnedTrader(coins.slice(0, 3), FDSA_DEFAULT_EXIT_PLAN, FR)).toBeNull();
   });
