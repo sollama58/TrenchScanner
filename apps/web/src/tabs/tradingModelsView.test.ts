@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
 import type { StackLayerView } from "./adminEntryExitView";
-import { entryExamFigures, layerBars, ptsText, seatRows, stackHeadline } from "./tradingModelsView";
+import {
+  barSpan,
+  centredBar,
+  exitHeadline,
+  ptsText,
+  seatRows,
+  sellBars,
+  type TradingModels,
+} from "./tradingModelsView";
 
-const layer = (name: StackLayerView["name"], meanReturnPct: number | null, trades = 100): StackLayerView => ({
+const summary = (meanReturnPct: number) => ({
+  trades: 100,
+  meanReturnPct,
+  profitable: 40,
+  exits: { stop_loss: 60 },
+});
+const layer = (name: StackLayerView["name"], meanReturnPct: number | null): StackLayerView => ({
   name,
-  trades,
+  trades: 10,
   skipped: 0,
   hitRate: null,
   hitLower: null,
@@ -13,66 +27,62 @@ const layer = (name: StackLayerView["name"], meanReturnPct: number | null, trade
   returnHalfWidthPct: 2,
   totalReturnPct: 0,
 });
+const exit = (
+  over: Partial<NonNullable<TradingModels["exit"]>> = {},
+): NonNullable<TradingModels["exit"]> => ({
+  trainedAt: "2026-12-09T00:25:00Z",
+  trainTrades: 2600,
+  testTrades: 864,
+  plansTried: 972,
+  plan: {},
+  learner: { cut: null },
+  test: { tuned: summary(-3.04), learned: summary(-2), ladder: summary(-9.84), fdsaDefault: null },
+  rolling: null,
+  seats: null,
+  ...over,
+});
 
 describe("the Trading Models page", () => {
-  it("heads with the full stack against the ladder on the same calls", () => {
-    const stack = {
-      coins: 864,
-      entryModel: true,
-      learnedTrader: false,
-      layers: [layer("baseline", -9.84), layer("entry", -2.85), layer("exit", -3), layer("stack", 5.19, 205)],
-    };
-    const h = stackHeadline(stack)!;
-    expect(h.stack.meanReturnPct).toBe(5.19);
-    expect(h.ladder.meanReturnPct).toBe(-9.84);
-    expect(h.lift).toBe(15);
-    expect(stackHeadline(null)).toBeNull();
-    expect(stackHeadline({ ...stack, layers: [layer("stack", 1)] })).toBeNull();
+  it("heads with the rule against the ladder, the learned trader only when its run kept it", () => {
+    const h = exitHeadline(exit())!;
+    expect(h.exit.meanReturnPct).toBe(-3.04);
+    expect(h.learned).toBe(false);
+    expect(h.lift).toBe(6.8);
+    const kept = exitHeadline(exit({ learner: { cut: 0.7 } }))!;
+    expect(kept.exit.meanReturnPct).toBe(-2);
+    expect(kept.learned).toBe(true);
+    expect(exitHeadline(null)).toBeNull();
   });
 
-  it("draws the layers on one scale centred on break-even", () => {
-    const bars = layerBars([layer("baseline", -10), layer("stack", 5), layer("entry", null)]);
-    expect(bars.map((b) => [b.layer.name, b.left, b.width, b.loss])).toEqual([
-      ["baseline", 0, 50, true],
-      ["stack", 50, 25, false],
-      ["entry", 50, 0, false],
+  it("lists the ways of selling, ladder first", () => {
+    expect(sellBars(exit().test).map((b) => [b.id, b.summary.meanReturnPct])).toEqual([
+      ["ladder", -9.84],
+      ["rule", -3.04],
+      ["learned", -2],
     ]);
-    // Small returns don't fill the track: the scale is at least 5% either way.
-    expect(layerBars([layer("stack", 1)])[0]!.width).toBe(10);
-    expect(layerBars(null)).toEqual([]);
+    expect(sellBars({ tuned: null, learned: null, ladder: null, fdsaDefault: null })).toEqual([]);
   });
 
-  it("lists each alert model best stack first, with its gain over the ladder", () => {
+  it("draws bars centred on break-even on one scale of at least 5%", () => {
+    expect(barSpan([-10, 4, null])).toBe(10);
+    expect(barSpan([1])).toBe(5);
+    expect(centredBar(-10, 10)).toEqual({ left: 0, width: 50, loss: true });
+    expect(centredBar(5, 10)).toEqual({ left: 50, width: 25, loss: false });
+    expect(centredBar(null, 10)).toEqual({ left: 50, width: 0, loss: false });
+  });
+
+  it("lists each alert model best exit return first, with its gain over the ladder", () => {
     const rows = seatRows([
-      { seat: "a", name: "Trees", calls: 40, layers: [layer("baseline", -12), layer("stack", 3, 20)] },
-      { seat: "b", name: null, calls: 90, layers: [layer("baseline", -5), layer("stack", 8, 50)] },
-      { seat: "c", name: "Quiet", calls: 5, layers: [layer("baseline", -1), layer("stack", null, 0)] },
+      { seat: "a", name: "Trees", calls: 40, layers: [layer("baseline", -12), layer("exit", -3)] },
+      { seat: "b", name: null, calls: 90, layers: [layer("baseline", -5), layer("exit", 2)] },
+      { seat: "c", name: "Quiet", calls: 5, layers: [layer("baseline", -1)] },
     ]);
-    expect(rows.map((r) => [r.name, r.ladder, r.stack, r.stackTrades, r.lift])).toEqual([
-      ["b", -5, 8, 50, 13],
-      ["Trees", -12, 3, 20, 15],
-      ["Quiet", -1, null, 0, null],
+    expect(rows.map((r) => [r.name, r.ladder, r.exit, r.lift])).toEqual([
+      ["b", -5, 2, 7],
+      ["Trees", -12, -3, 9],
+      ["Quiet", -1, null, null],
     ]);
     expect(seatRows(null)).toEqual([]);
-  });
-
-  it("reads the entry model's exam", () => {
-    expect(
-      entryExamFigures({
-        coins: 200,
-        baseWins: 40,
-        baseReturnPct: -4,
-        buys: 50,
-        buyWins: 12,
-        buyReturnPct: 6,
-      }),
-    ).toEqual({ coins: 200, buys: 50, buyShare: 0.25, baseReturnPct: -4, buyReturnPct: 6 });
-    expect(entryExamFigures({ coins: 0 })).toMatchObject({
-      buyShare: null,
-      baseReturnPct: null,
-      buyReturnPct: null,
-    });
-    expect(entryExamFigures(null)).toBeNull();
   });
 
   it("writes a gap in points", () => {

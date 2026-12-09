@@ -1,32 +1,28 @@
-import type {
-  EntrySide,
-  EntryTimerExam,
-  ExitRollingView,
-  StackExamView,
-  StackLayerView,
-  StackSeatView,
+import {
+  readLabSummary,
+  type ExitRollingView,
+  type LabSummaryRow,
+  type StackLayerView,
+  type StackSeatView,
 } from "./adminEntryExitView";
 
 /**
  * The Trading Models page's reading of GET /curated/trading-models (api's tradingModels.ts): the
- * entry timer and the exit model, view-only (user ask 2026-12-09). Pure, so the page's figures are
- * worked out in one tested place.
+ * exit model, view-only (user asks 2026-12-09). Pure, so the page's figures are worked out in one
+ * tested place.
  */
+
+/** A run's held-out summaries, as the exit model saves them. */
+export interface ExitTest {
+  tuned: unknown;
+  learned: unknown;
+  ladder: unknown;
+  fdsaDefault: unknown;
+}
 
 /** GET /curated/trading-models (and /guest/trading-models). */
 export interface TradingModels {
   days: number;
-  entry: {
-    model: { trainedAt: string; coins: number; exam: Partial<EntryTimerExam> | null } | null;
-    live: {
-      graded: number;
-      allAtAlert: EntrySide;
-      timerBuys: EntrySide;
-      timerSkipsAtAlert: EntrySide;
-      buysBySec: Record<string, number>;
-    };
-    liveStack: { calls: number; layers: StackLayerView[] } | null;
-  };
   exit: {
     trainedAt: string;
     trainTrades: number;
@@ -34,105 +30,120 @@ export interface TradingModels {
     plansTried: number | null;
     plan: unknown;
     learner: { cut: number | null } | null;
-    test: { tuned: unknown; learned: unknown; ladder: unknown; fdsaDefault: unknown };
-    stack: StackExamView | null;
+    test: ExitTest;
     rolling: ExitRollingView | null;
     seats: StackSeatView[] | null;
   } | null;
+  live: {
+    priced: number;
+    exitReturnPct: number | null;
+    compared: number;
+    exitOnComparedPct: number | null;
+    ladderOnComparedPct: number | null;
+  };
   runs: { trainedAt: string; tuned: number | null; ladder: number | null }[];
 }
 
-const layerOf = (layers: readonly StackLayerView[] | null | undefined, name: StackLayerView["name"]) =>
-  layers?.find((l) => l.name === name) ?? null;
+/** One way of selling the held-out calls, as a bar. */
+export interface SellBar {
+  id: "ladder" | "rule" | "learned";
+  label: string;
+  note: string;
+  summary: LabSummaryRow;
+}
 
-/** The stack's headline: the full stack against the ladder on the same held-out calls. */
-export function stackHeadline(stack: StackExamView | null | undefined): {
-  stack: StackLayerView;
-  ladder: StackLayerView;
-  /** Full stack minus ladder, in percentage points; null when either has no trades. */
+/** The newest run's ways of selling its held-out calls: the fixed ladder, the rule, the trader. */
+export function sellBars(test: ExitTest): SellBar[] {
+  const out: SellBar[] = [];
+  const ladder = readLabSummary(test.ladder);
+  const rule = readLabSummary(test.tuned);
+  const learned = readLabSummary(test.learned);
+  if (ladder)
+    out.push({
+      id: "ladder",
+      label: "Fixed ladder",
+      note: "The plan scores still grade on",
+      summary: ladder,
+    });
+  if (rule)
+    out.push({ id: "rule", label: "Exit model's rule", note: "The best of every rule tried", summary: rule });
+  if (learned)
+    out.push({
+      id: "learned",
+      label: "+ Learned trader",
+      note: "Can sell everything early",
+      summary: learned,
+    });
+  return out;
+}
+
+/** The figure the exit model sells at: with the learned trader when its run kept it, else the rule. */
+export function exitHeadline(x: TradingModels["exit"]): {
+  exit: LabSummaryRow;
+  ladder: LabSummaryRow | null;
+  /** exit - ladder, in percentage points; null without both. */
   lift: number | null;
+  learned: boolean;
 } | null {
-  const full = layerOf(stack?.layers, "stack");
-  const ladder = layerOf(stack?.layers, "baseline");
-  if (!full || !ladder) return null;
+  if (!x) return null;
+  const rule = readLabSummary(x.test.tuned);
+  const learned = x.learner?.cut != null ? readLabSummary(x.test.learned) : null;
+  const exit = learned ?? rule;
+  if (!exit) return null;
+  const ladder = readLabSummary(x.test.ladder);
   const lift =
-    full.meanReturnPct !== null && ladder.meanReturnPct !== null
-      ? Math.round((full.meanReturnPct - ladder.meanReturnPct) * 10) / 10
+    exit.meanReturnPct !== null && ladder?.meanReturnPct != null
+      ? Math.round((exit.meanReturnPct - ladder.meanReturnPct) * 10) / 10
       : null;
-  return { stack: full, ladder, lift };
+  return { exit, ladder, lift, learned: learned !== null };
 }
 
-/** One layer as a bar centred on break-even: `left` and `width` in percent of the track. */
-export interface LayerBar {
-  layer: StackLayerView;
-  left: number;
-  width: number;
-  loss: boolean;
+/** The bars' shared scale: the largest return either way, at least 5%. */
+export function barSpan(values: readonly (number | null)[]): number {
+  return Math.max(5, ...values.map((v) => Math.abs(v ?? 0)));
 }
 
-/** The layers as bars on one scale (the largest return either way reaches the track's edge). */
-export function layerBars(layers: readonly StackLayerView[] | null | undefined): LayerBar[] {
-  if (!layers || layers.length === 0) return [];
-  const span = Math.max(5, ...layers.map((l) => Math.abs(l.meanReturnPct ?? 0)));
-  return layers.map((layer) => {
-    const v = layer.meanReturnPct ?? 0;
-    const half = (Math.abs(v) / span) * 50;
-    return { layer, left: v < 0 ? 50 - half : 50, width: half, loss: v < 0 };
-  });
+/** One value as a bar centred on break-even: `left` and `width` in percent of the track. */
+export function centredBar(v: number | null, span: number): { left: number; width: number; loss: boolean } {
+  const x = v ?? 0;
+  const half = (Math.min(Math.abs(x), span) / span) * 50;
+  return { left: x < 0 ? 50 - half : 50, width: half, loss: x < 0 };
 }
 
-/** One alert model's calls on the ladder and on the stack. */
+/** One alert model's calls, each bought at its own alert, on the ladder and on the exit model. */
 export interface SeatRow {
   seat: string;
   name: string;
   calls: number;
   ladder: number | null;
-  stack: number | null;
-  stackHalfWidth: number | null;
-  stackTrades: number;
-  /** stack - ladder, in percentage points. */
+  exit: number | null;
+  exitHalfWidth: number | null;
+  /** exit - ladder, in percentage points. */
   lift: number | null;
 }
 
-/** The seat table, best stack return first (models with no stack trade last). */
+const layerOf = (layers: readonly StackLayerView[], name: StackLayerView["name"]) =>
+  layers.find((l) => l.name === name) ?? null;
+
+/** The seat table, best exit-model return first (models with none last). */
 export function seatRows(seats: readonly StackSeatView[] | null | undefined): SeatRow[] {
   if (!Array.isArray(seats)) return [];
   return seats
     .map((s) => {
       const ladder = layerOf(s.layers, "baseline")?.meanReturnPct ?? null;
-      const full = layerOf(s.layers, "stack");
-      const stack = full?.meanReturnPct ?? null;
+      const exit = layerOf(s.layers, "exit");
+      const value = exit?.meanReturnPct ?? null;
       return {
         seat: s.seat,
         name: s.name ?? s.seat,
         calls: s.calls,
         ladder,
-        stack,
-        stackHalfWidth: full?.returnHalfWidthPct ?? null,
-        stackTrades: full?.trades ?? 0,
-        lift: stack !== null && ladder !== null ? Math.round((stack - ladder) * 10) / 10 : null,
+        exit: value,
+        exitHalfWidth: exit?.returnHalfWidthPct ?? null,
+        lift: value !== null && ladder !== null ? Math.round((value - ladder) * 10) / 10 : null,
       };
     })
-    .sort((a, b) => (b.stack ?? -Infinity) - (a.stack ?? -Infinity) || b.calls - a.calls);
-}
-
-/** The entry model's exam in a line's figures: every call at the alert against its buys. */
-export function entryExamFigures(exam: Partial<EntryTimerExam> | null | undefined): {
-  coins: number;
-  buys: number;
-  buyShare: number | null;
-  baseReturnPct: number | null;
-  buyReturnPct: number | null;
-} | null {
-  if (!exam || typeof exam.coins !== "number") return null;
-  const buys = exam.buys ?? 0;
-  return {
-    coins: exam.coins,
-    buys,
-    buyShare: exam.coins > 0 ? buys / exam.coins : null,
-    baseReturnPct: exam.coins > 0 ? (exam.baseReturnPct ?? null) : null,
-    buyReturnPct: buys > 0 ? (exam.buyReturnPct ?? null) : null,
-  };
+    .sort((a, b) => (b.exit ?? -Infinity) - (a.exit ?? -Infinity) || b.calls - a.calls);
 }
 
 /** "+5.2 pts" / "-1.0 pts" / "–". */

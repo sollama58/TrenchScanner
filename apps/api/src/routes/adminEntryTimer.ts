@@ -22,7 +22,7 @@ const querySchema = z.object({ days: z.coerce.number().int().min(1).max(90).defa
 const Z95 = 1.96;
 const round = (x: number, digits = 3) => Math.round(x * 10 ** digits) / 10 ** digits;
 
-export interface Side {
+interface Side {
   n: number;
   wins: number;
   hitRate: number | null;

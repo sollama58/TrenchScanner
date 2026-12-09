@@ -135,8 +135,8 @@ export function mixRates(board: Leaderboard): { mix: FeedMixRecord; rates: MixRa
     mark: clamp(goal),
     onGoal: value !== null && value >= goal,
   });
-  // Profit on the trading models (tradingProfit.ts): a trade of the alerts the entry model bought.
-  const ret = mix.stackReturnPct ?? null;
+  // Profit on the exit model (tradingProfit.ts), each alert bought when it fired.
+  const ret = mix.exitReturnPct ?? null;
   // Profit is centred on break-even: the fill grows right for a gain and left for a loss.
   const profitAt = (n: number) => clamp(50 + (n / PROFIT_SPAN_PCT) * 50);
   return {
@@ -191,7 +191,7 @@ function MixRates({ board }: { board: Leaderboard }) {
               className={`cov-mix-value num small${early ? " early" : ""}`}
               role="meter"
               aria-label={
-                profit ? "Combined profit a trade on the trading models" : `Combined ${r.label} hit rate`
+                profit ? "Combined profit per alert on the exit model" : `Combined ${r.label} hit rate`
               }
               aria-valuemin={profit ? -PROFIT_SPAN_PCT : 0}
               aria-valuemax={profit ? PROFIT_SPAN_PCT : 100}

@@ -1,39 +1,18 @@
 // Must precede the @trenchscanner/core import - constructing PrismaClient reads DATABASE_URL.
 import "../bootstrap-env.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  BOOSTED_MODEL_KIND,
-  CURRENT_FEATURE_TRANSFORM,
-  ENTRY_TIMER_FEATURE_NAMES,
-  FDSA_DEFAULT_EXIT_PLAN,
-  prisma,
-  type EntryTimerParams,
-} from "@trenchscanner/core";
-import { runAlertStackPricingJob, servedAt } from "./alertStackPricing.js";
+import { FDSA_DEFAULT_EXIT_PLAN, prisma } from "@trenchscanner/core";
+import { runAlertExitPricingJob, servedAt } from "./alertExitPricing.js";
 import { packPath, type PathSecond } from "./pricePathRecorder.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
 if (!dbAvailable && process.env.REQUIRE_TEST_DB === "1")
   throw new Error("REQUIRE_TEST_DB=1 but Postgres is unreachable");
 
-const TAG = `stack-price-${Date.now()}`;
+const TAG = `exit-price-${Date.now()}`;
 // Far from every other suite's rows, so the job's window holds only these calls.
 const NOW = Date.UTC(2027, 6, 1, 0, 0, 0);
 const HOUR = 3_600_000;
-
-/** A model that scores every checkpoint 0.5 (no trees): a cutoff under it buys at the alert, over it never. */
-function flatModel(threshold: number): EntryTimerParams {
-  return {
-    model: {
-      kind: BOOSTED_MODEL_KIND,
-      featureNames: [...ENTRY_TIMER_FEATURE_NAMES],
-      transform: CURRENT_FEATURE_TRANSFORM,
-      baseScore: 0,
-      trees: [],
-    },
-    threshold,
-  };
-}
 
 /** Doubles over two minutes, then fades to 1.2x by half an hour. */
 function doubleThenFade(): PathSecond[] {
@@ -91,26 +70,10 @@ describe("servedAt", () => {
   });
 });
 
-describe.skipIf(!dbAvailable)("alert stack pricing", () => {
+describe.skipIf(!dbAvailable)("alert exit pricing", () => {
   const ids: Record<string, string> = {};
   beforeAll(async () => {
-    await prisma.entryTimerModel.deleteMany({});
     await prisma.exitModel.deleteMany({});
-    // A buying timer from a day back, then a skipping one from 2.5 hours back.
-    for (const [threshold, at] of [
-      [0.1, NOW - 24 * HOUR],
-      [0.99, NOW - 2.5 * HOUR],
-    ] as const)
-      await prisma.entryTimerModel.create({
-        data: {
-          coins: 0,
-          rows: 0,
-          threshold,
-          params: flatModel(threshold) as never,
-          exam: {},
-          trainedAt: new Date(at),
-        },
-      });
     await prisma.exitModel.create({
       data: {
         trainTrades: 0,
@@ -120,9 +83,9 @@ describe.skipIf(!dbAvailable)("alert stack pricing", () => {
         trainedAt: new Date(NOW - 24 * HOUR),
       },
     });
-    ids.bought = await call("bought", 3 * HOUR, true);
-    ids.skipped = await call("skipped", 2 * HOUR, true);
-    ids.beforeModels = await call("before", 48 * HOUR, true);
+    ids.priced = await call("priced", 3 * HOUR, true);
+    ids.later = await call("later", 2 * HOUR, true);
+    ids.beforeModel = await call("before", 48 * HOUR, true);
     ids.waiting = await call("waiting", 1 * HOUR, false);
     ids.noPath = await call("nopath", 7 * HOUR, false);
     ids.young = await call("young", 10 * 60_000, true);
@@ -131,44 +94,38 @@ describe.skipIf(!dbAvailable)("alert stack pricing", () => {
     if (!dbAvailable) return;
     await prisma.pricePathRecord.deleteMany({ where: { mint: { startsWith: TAG } } });
     await prisma.token.deleteMany({ where: { mintAddress: { startsWith: TAG } } });
-    await prisma.entryTimerModel.deleteMany({});
     await prisma.exitModel.deleteMany({});
   });
 
   const row = (id: string) =>
     prisma.curatedAlert.findUniqueOrThrow({
       where: { id },
-      select: { stackPricedAt: true, stackBought: true, stackBuySec: true, stackReturnPct: true },
+      select: { exitPricedAt: true, exitReturnPct: true },
     });
 
-  it("prices each call on the models serving at its alert, out of sample", async () => {
-    const meta = await runAlertStackPricingJob({ now: () => NOW });
-    expect(meta).toMatchObject({ priced: 2, bought: 1, skipped: 1, noModel: 1, noPath: 1, waiting: 1 });
+  it("prices every call bought at its own alert, on the exit model serving then", async () => {
+    const meta = await runAlertExitPricingJob({ now: () => NOW });
+    expect(meta).toMatchObject({ priced: 2, noModel: 1, noPath: 1, waiting: 1 });
 
-    // Alerted under the buying timer: bought at the alert, sold on the exit model, 1% paid each way.
-    const bought = await row(ids.bought!);
-    expect(bought).toMatchObject({ stackBought: true, stackBuySec: 0 });
-    expect(bought.stackReturnPct).toBeGreaterThan(0);
-    expect(bought.stackPricedAt?.getTime()).toBe(NOW);
-    // Alerted after the skipping timer was trained: no trade.
-    expect(await row(ids.skipped!)).toMatchObject({
-      stackBought: false,
-      stackBuySec: null,
-      stackReturnPct: null,
-    });
-    // Before any model: decided, never priced.
-    expect(await row(ids.beforeModels!)).toMatchObject({ stackBought: null, stackReturnPct: null });
-    expect((await row(ids.beforeModels!)).stackPricedAt).not.toBeNull();
+    // Bought at its alert, sold on the exit model after a double, 1% paid each way.
+    const priced = await row(ids.priced!);
+    expect(priced.exitReturnPct).toBeGreaterThan(0);
+    expect(priced.exitPricedAt?.getTime()).toBe(NOW);
+    // A later alert on its own tape is bought at its own moment, whatever any entry model would say.
+    expect((await row(ids.later!)).exitReturnPct).toBe(priced.exitReturnPct);
+    // Before any exit model: decided, never priced.
+    expect(await row(ids.beforeModel!)).toMatchObject({ exitReturnPct: null });
+    expect((await row(ids.beforeModel!)).exitPricedAt).not.toBeNull();
     // No path yet, an hour on: tried again next run. Seven hours on: given up.
-    expect((await row(ids.waiting!)).stackPricedAt).toBeNull();
-    expect(await row(ids.noPath!)).toMatchObject({ stackBought: null });
-    expect((await row(ids.noPath!)).stackPricedAt).not.toBeNull();
+    expect((await row(ids.waiting!)).exitPricedAt).toBeNull();
+    expect(await row(ids.noPath!)).toMatchObject({ exitReturnPct: null });
+    expect((await row(ids.noPath!)).exitPricedAt).not.toBeNull();
     // Too young for its half hour to be replayed.
-    expect((await row(ids.young!)).stackPricedAt).toBeNull();
+    expect((await row(ids.young!)).exitPricedAt).toBeNull();
   });
 
   it("leaves a priced call alone on the next run", async () => {
-    const meta = await runAlertStackPricingJob({ now: () => NOW });
+    const meta = await runAlertExitPricingJob({ now: () => NOW });
     expect(meta).toMatchObject({ priced: 0, waiting: 1 });
   });
 });

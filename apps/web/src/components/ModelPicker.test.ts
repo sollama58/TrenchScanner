@@ -10,7 +10,7 @@ const entry = (id: string, rank: number, graded: number, rate: number | null): L
       graded,
       hitRate2xPct: rate,
       avgReturnPct: null,
-      stackReturnPct: null,
+      exitReturnPct: null,
       qualifies: graded >= 30,
     },
   }) as never;

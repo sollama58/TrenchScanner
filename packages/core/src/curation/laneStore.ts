@@ -52,20 +52,16 @@ export async function loadCurrentLanes(): Promise<Lane[]> {
 }
 
 /**
- * The calls' record on the trading models (CuratedAlert.stack*, worker jobs/alertStackPricing.ts),
- * over the \`calls\` CTE's stack_bought and stack_ret: priced calls, the ones the entry timer
- * bought, and the sum of those trades' returns. Shown as Profit; no score reads it.
+ * The calls' record on the exit model (CuratedAlert.exitReturnPct, worker jobs/alertExitPricing.ts),
+ * over the \`calls\` CTE's exit_ret: the calls priced, bought at their alert and sold by the exit
+ * model serving then, and the sum of their net returns. The alert model pages' Profit; no score
+ * reads it.
  */
-const STACK_AGGREGATES = Prisma.sql`count(stack_bought) AS stack_priced,
-           count(*) FILTER (WHERE stack_bought) AS stack_bought,
-           sum(stack_ret) FILTER (WHERE stack_bought)::float8 AS stack_sum`;
+const EXIT_AGGREGATES = Prisma.sql`count(exit_ret) AS exit_priced,
+           sum(exit_ret)::float8 AS exit_sum`;
 
-function stackOf(r: LiveRow | undefined): NonNullable<CallRecord["stack"]> {
-  return {
-    priced: Number(r?.stack_priced ?? 0),
-    bought: Number(r?.stack_bought ?? 0),
-    sumReturnPct: r?.stack_sum ?? 0,
-  };
+function exitOf(r: LiveRow | undefined): NonNullable<CallRecord["exit"]> {
+  return { priced: Number(r?.exit_priced ?? 0), sumReturnPct: r?.exit_sum ?? 0 };
 }
 
 interface LiveRow {
@@ -82,9 +78,8 @@ interface LiveRow {
   fill_graded?: bigint;
   fill_wins?: bigint;
   fill_sum?: number | null;
-  stack_priced?: bigint;
-  stack_bought?: bigint;
-  stack_sum?: number | null;
+  exit_priced?: bigint;
+  exit_sum?: number | null;
 }
 
 /**
@@ -123,7 +118,7 @@ export async function liveCallRecord(model: string, since: Date): Promise<CallRe
              COALESCE(a."peak24hReturnPct", co."peak24hReturnPct") AS run,
              COALESCE(a."maxDrawdown1hPct", co."maxDrawdown1hPct") AS dd,
              COALESCE(a."simReturnPct", co."simReturnPct") AS sim,
-             a."stackBought" AS stack_bought, a."stackReturnPct" AS stack_ret
+             a."exitReturnPct" AS exit_ret
       FROM "CuratedAlert" a
       LEFT JOIN "CandidateOutcome" co ON co."id" = a."candidateOutcomeId"
       WHERE a."model" = ${model} AND a."createdAt" >= ${since}
@@ -140,7 +135,7 @@ export async function liveCallRecord(model: string, since: Date): Promise<CallRe
            count(sim) FILTER (WHERE hit2x IS NOT NULL) AS sim_calls,
            sum(sim) FILTER (WHERE hit2x IS NOT NULL)::float8 AS sum_sim,
            sum(${RUN_DOUBLINGS}) FILTER (WHERE hit2x IS NOT NULL)::float8 AS sum_run,
-           ${STACK_AGGREGATES}
+           ${EXIT_AGGREGATES}
     FROM calls`;
   return {
     calls: Number(r?.calls ?? 0),
@@ -153,7 +148,7 @@ export async function liveCallRecord(model: string, since: Date): Promise<CallRe
     simCalls: Number(r?.sim_calls ?? 0),
     sumSimReturnPct: r?.sum_sim ?? 0,
     sumRun: r?.sum_run ?? 0,
-    stack: stackOf(r),
+    exit: exitOf(r),
   };
 }
 
@@ -209,7 +204,7 @@ export async function liveCallRecords(
              COALESCE(a."simReturnPct", co."simReturnPct") AS sim,
              COALESCE(a."fillWin", co."fillWin") AS fill_win,
              COALESCE(a."fillReturnPct", co."fillReturnPct") AS fill_ret,
-             a."stackBought" AS stack_bought, a."stackReturnPct" AS stack_ret
+             a."exitReturnPct" AS exit_ret
       FROM "CuratedAlert" a
       -- A seat's record is its current lane's calls only: after a takeover the emitter's cached
       -- roster can still call a few minutes under the retired lane's name and recipe. ('-' = a seat
@@ -237,7 +232,7 @@ export async function liveCallRecords(
            count(*) FILTER (WHERE fill_win IS NOT NULL) AS fill_graded,
            count(*) FILTER (WHERE fill_win) AS fill_wins,
            sum(fill_ret) FILTER (WHERE fill_win IS NOT NULL)::float8 AS fill_sum,
-           ${STACK_AGGREGATES}
+           ${EXIT_AGGREGATES}
     FROM calls
     GROUP BY model`;
   const byModel = new Map(rows.map((r) => [r.model, r]));
@@ -254,7 +249,7 @@ export async function liveCallRecords(
       simCalls: Number(r?.sim_calls ?? 0),
       sumSimReturnPct: r?.sum_sim ?? 0,
       sumRun: r?.sum_run ?? 0,
-      stack: stackOf(r),
+      exit: exitOf(r),
       ...(opts.fill
         ? {
             fill: {

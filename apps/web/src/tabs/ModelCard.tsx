@@ -10,8 +10,8 @@ import {
   TRADING_MODELS_HREF,
   TRADING_MODELS_TITLE,
   TradingModelsGlyph,
-  stackProfit,
-  stackProfitNote,
+  exitProfit,
+  exitProfitNote,
 } from "../tradingProfit";
 
 /**
@@ -45,13 +45,13 @@ export function verdictOf(
     parts.push(`hits 2x on ${pct(live.winRatePct)} of its alerts`);
   }
   let text = parts.length > 0 ? parts.join(" and ") : `${live.graded.toLocaleString()} graded alerts`;
-  // Profit on the trading models (tradingProfit.ts), a trade of the alerts the entry model bought.
-  const ret = live.avgStackReturnPct ?? null;
+  // Profit on the exit model (tradingProfit.ts), each alert bought when it fired.
+  const ret = live.avgExitReturnPct ?? null;
   if (ret !== null) {
     text +=
       ret >= 0
-        ? `, and its trades make ${pct(ret)} on average`
-        : `, but its trades lose ${pct(-ret)} on average`;
+        ? `, and its alerts make ${pct(ret)} on average`
+        : `, but its alerts lose ${pct(-ret)} on average`;
   }
   text = text.charAt(0).toUpperCase() + text.slice(1);
   return `${text}.`;
@@ -76,8 +76,8 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
   const lift = e.vsMarket?.lift ?? null;
   const market = e.vsMarket?.marketRatePct ?? null;
-  const stack = stackProfit(live);
-  const ret = stack.value;
+  const exit = exitProfit(live);
+  const ret = exit.value;
   const c = e.liveCatch;
   return [
     {
@@ -105,7 +105,7 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
     {
       label: "Profit",
       value: signedPct(ret, 1),
-      sub: `a trade on Entry + Exit · ${stackProfitNote(stack)}`,
+      sub: `per alert on the exit model · ${exitProfitNote(exit)}`,
       href: TRADING_MODELS_HREF,
       // 50% either way fills the ring.
       fill: clamp(Math.abs(ret ?? 0) / 50),

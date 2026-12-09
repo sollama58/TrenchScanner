@@ -147,19 +147,14 @@ describe.skipIf(!dbAvailable)("guest feed", () => {
     expect(res.body).not.toContain("secret reasoning");
   });
 
-  it("serves the Trading Models page: the entry and exit models, aggregates only", async () => {
+  it("serves the Trading Models page: the exit model, aggregates only", async () => {
     const res = await app.inject({ method: "GET", url: "/guest/trading-models" });
     expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      days: number;
-      entry: { model: unknown; live: { graded: number }; liveStack: unknown };
-      exit: unknown;
-      runs: unknown[];
-    };
+    const body = res.json() as { days: number; live: { priced: number }; exit: unknown; runs: unknown[] };
     expect(body.days).toBe(7);
-    expect(typeof body.entry.live.graded).toBe("number");
+    expect(typeof body.live.priced).toBe("number");
     expect(Array.isArray(body.runs)).toBe(true);
-    // No trees, no call ids: the trained models' insides stay in Admin.
+    // No trees, no call ids: the trained model's insides stay in Admin.
     expect(res.body).not.toMatch(/"trees"|"mint"|"curatedAlertId"/);
   });
 
@@ -296,8 +291,8 @@ describe.skipIf(!dbAvailable)("top-models default feed", () => {
       graded: TOP_MODELS_RANK_MIN_GRADED,
       hitRate2xPct: 50,
       avgReturnPct: -10,
-      // Not priced on the trading models: Profit shows a dash, the pick is unchanged.
-      stackReturnPct: null,
+      // Not priced on the exit model: Profit shows a dash, the pick is unchanged.
+      exitReturnPct: null,
       qualifies: true,
     });
     expect(picked.last24h.get(lucky)).toMatchObject({ graded: 2, hitRate2xPct: 100, qualifies: false });

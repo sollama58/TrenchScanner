@@ -13,7 +13,7 @@ import { STYLES, styleOf, type StyleKind, type TradingStyle } from "../modelStyl
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
-import { TradingModelsLink, stackProfit, stackProfitNote } from "../tradingProfit";
+import { TradingModelsLink, exitProfit, exitProfitNote } from "../tradingProfit";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -34,9 +34,9 @@ export function cardFigures(e: LeaderboardEntry) {
     r4: live.goalRatePct,
     r10: live.tenXRatePct ?? null,
     catches: e.liveCatch?.pct ?? null,
-    // Profit on the trading models, a trade (tradingProfit.ts; display only, ranking stays on the ladder).
-    ret: live.avgStackReturnPct ?? null,
-    stack: stackProfit(live),
+    // Profit on the exit model, per alert (tradingProfit.ts; display only, ranking stays on the ladder).
+    ret: live.avgExitReturnPct ?? null,
+    exit: exitProfit(live),
     graded: live.graded,
   };
 }
@@ -246,7 +246,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                   <button
                     type="button"
                     className="tb-who col"
-                    title={`2x ${pct(f.r2, 1)} · ${signedPct(f.ret, 1)} a trade`}
+                    title={`2x ${pct(f.r2, 1)} · ${signedPct(f.ret, 1)} per alert`}
                     onClick={() => openDetail(e.id)}
                   >
                     <span
@@ -293,8 +293,8 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <span className="muted">
               adds {best.adds.toLocaleString()} runner{best.adds === 1 ? "" : "s"}
               {best.winRatePct !== null ? `, hits 2x on ${pct(best.winRatePct)}` : ""}
-              {bestEntry.composite.live.avgStackReturnPct != null
-                ? `, ${signedPct(bestEntry.composite.live.avgStackReturnPct)} a trade`
+              {bestEntry.composite.live.avgExitReturnPct != null
+                ? `, ${signedPct(bestEntry.composite.live.avgExitReturnPct)} per alert`
                 : ""}
             </span>
           </span>
@@ -342,7 +342,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                     <dt>
                       <TradingModelsLink compact>Profit</TradingModelsLink>
                     </dt>
-                    <dd className="num" title={stackProfitNote(f.stack)}>
+                    <dd className="num" title={exitProfitNote(f.exit)}>
                       <Profit value={f.ret} />
                     </dd>
                   </div>
@@ -441,8 +441,8 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                         ))}
                       </div>
                       <div className="tb-card-foot small">
-                        <span className="muted" title={stackProfitNote(f.stack)}>
-                          <TradingModelsLink compact>Profit a trade</TradingModelsLink>{" "}
+                        <span className="muted" title={exitProfitNote(f.exit)}>
+                          <TradingModelsLink compact>Profit per alert</TradingModelsLink>{" "}
                           <Profit value={f.ret} />
                         </span>
                         {add?.adds && !on ? (
@@ -575,7 +575,7 @@ const RATE_LABEL: Record<MixRate["id"], string> = {
   "2x": "2x in 15 min",
   "4x": "4x in 30 min",
   "10x": "10x in 1 hour",
-  profit: "Profit a trade",
+  profit: "Profit per alert",
 };
 
 function RateTile({ r }: { r: MixRate }) {

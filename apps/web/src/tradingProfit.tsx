@@ -1,50 +1,41 @@
 import type { ReactNode } from "react";
 
 /**
- * Profit on the trading models (user ask 2026-12-09: switch the "Profit" stat "to instead use the
- * best Entry and Exit models, with hotlinks … to the Entry/Exit Models page"). Every alert is priced
- * on the entry timer and exit model that were serving when it fired (the worker's
- * alertStackPricing.ts): the timer decides whether and when to buy, the exit model when to sell,
- * 1% paid each way. Profit is the average net return a trade of the alerts the timer bought.
- * Display only: scores and ranking stay on the fixed exit plan (owner decision 2026-12-09).
+ * Profit on the exit model (user asks 2026-12-09: Profit from the best trading models, then "Exit
+ * model only, every alert"). Every alert is bought at its own alert time and sold by the exit model
+ * that was serving when it fired (the worker's alertExitPricing.ts), 1% paid each way. Profit is the
+ * average net return of the priced alerts. Display only: scores and ranking stay on the fixed exit
+ * plan (owner decision 2026-12-09).
  */
 
 /** The page the Profit figures link to. */
 export const TRADING_MODELS_HREF = "#tradingmodels";
 
-/** A record's stack figures, as the leaderboard and the feed's mix send them (absent on older builds). */
-export interface StackFields {
-  avgStackReturnPct?: number | null;
-  stackPriced?: number;
-  stackBought?: number;
+/** A record's exit-model figures, as the leaderboard sends them (absent on older builds). */
+export interface ExitFields {
+  avgExitReturnPct?: number | null;
+  exitPriced?: number;
 }
 
-export interface StackProfit {
-  /** Average net return a trade, in percent; null when none of its alerts was bought yet. */
+export interface ExitProfit {
+  /** Average net return per priced alert, in percent; null with none priced. */
   value: number | null;
-  /** Alerts the entry timer bought, of the ones priced. */
-  bought: number;
   priced: number;
 }
 
-export function stackProfit(r: StackFields | null | undefined): StackProfit {
-  return {
-    value: r?.avgStackReturnPct ?? null,
-    bought: r?.stackBought ?? 0,
-    priced: r?.stackPriced ?? 0,
-  };
+export function exitProfit(r: ExitFields | null | undefined): ExitProfit {
+  return { value: r?.avgExitReturnPct ?? null, priced: r?.exitPriced ?? 0 };
 }
 
 /** The figure's small print: how many alerts it stands on. */
-export function stackProfitNote(p: StackProfit): string {
+export function exitProfitNote(p: ExitProfit): string {
   if (p.priced === 0) return "no alerts priced yet";
-  if (p.bought === 0) return `none of ${p.priced.toLocaleString()} alerts bought`;
-  return `${p.bought.toLocaleString()} of ${p.priced.toLocaleString()} alerts traded`;
+  return `${p.priced.toLocaleString()} alert${p.priced === 1 ? "" : "s"} priced`;
 }
 
 /** The hover text every Profit link carries. */
 export const TRADING_MODELS_TITLE =
-  "Profit a trade on the trading models: the entry model picks when to buy, the exit model when to sell, 1% paid each way. Open the Trading Models page.";
+  "Profit per alert on the exit model: each alert bought when it fired and sold by the exit model, 1% paid each way. Open the Trading Models page.";
 
 /** The chip's mark: a rising line out to an arrow (a trade, bought then sold). */
 export function TradingModelsGlyph() {
@@ -72,9 +63,9 @@ export function TradingModelsLink({
       {children}
       <span className={`trm-chip${compact ? " compact" : ""}`} aria-hidden={compact || undefined}>
         <TradingModelsGlyph />
-        {!compact && <span>Entry + Exit</span>}
+        {!compact && <span>Exit model</span>}
       </span>
-      {compact && <span className="sr-only"> (on the trading models)</span>}
+      {compact && <span className="sr-only"> (on the exit model)</span>}
     </a>
   );
 }

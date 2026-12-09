@@ -87,8 +87,8 @@ export const MANUAL_RUN_JOBS: readonly ManualRunJob[] = [
     heavy: false,
   },
   {
-    job: "alert-stack-pricing",
-    does: "Prices the newest calls on the entry and exit models served at each alert (the Profit stat).",
+    job: "alert-exit-pricing",
+    does: "Prices the newest calls on the exit model served at each alert, bought at the alert (the Profit stat).",
     heavy: false,
   },
   {

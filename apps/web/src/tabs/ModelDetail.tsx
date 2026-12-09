@@ -13,7 +13,7 @@ import type {
 import { IN_SAMPLE_LABEL, runExamRates } from "../api";
 import { CutoffCurve, HBarChart } from "../components/Charts";
 import { ExitPlanInfo } from "../components/ExitPlanInfo";
-import { TradingModelsLink, stackProfit, stackProfitNote } from "../tradingProfit";
+import { TradingModelsLink, exitProfit, exitProfitNote } from "../tradingProfit";
 import { cutoffPoints, perHourText } from "../cutoffCurve";
 import { toggledModels } from "../components/ModelPicker";
 import { ScoreBar } from "../components/ScoreBar";
@@ -288,13 +288,13 @@ function ModelDetail({
               />
               <div className="model-fig">
                 <label>
-                  <TradingModelsLink>Profit a trade</TradingModelsLink>
+                  <TradingModelsLink>Profit per alert</TradingModelsLink>
                 </label>
-                <span className={`num ${profitTone(live.avgStackReturnPct ?? null)}`}>
-                  {signedPct(live.avgStackReturnPct ?? null)}
+                <span className={`num ${profitTone(live.avgExitReturnPct ?? null)}`}>
+                  {signedPct(live.avgExitReturnPct ?? null)}
                 </span>
                 <small className="faint">
-                  {stackProfitNote(stackProfit(live))}
+                  {exitProfitNote(exitProfit(live))}
                   {live.avgSimReturnPct != null ? ` · fixed plan ${signedPct(live.avgSimReturnPct)}` : ""}
                 </small>
               </div>
@@ -315,10 +315,9 @@ function ModelDetail({
               the random-pick rate over the window. {RULE_NOTE}
             </p>
             <p className="faint small">
-              Profit is a trade on the <a href="#tradingmodels">trading models</a>: the entry model picks when
-              to buy each alert and the exit model when to sell, the ones serving when it fired, 1% paid each
-              way. The score and the board still grade every alert on one fixed{" "}
-              <ExitPlanInfo text="exit plan" />
+              Profit is per alert on the <a href="#tradingmodels">exit model</a>: each alert bought when it
+              fired and sold by the exit model serving then, 1% paid each way. The score and the board still
+              grade every alert on one fixed <ExitPlanInfo text="exit plan" />
               {board.exitPlan ? `: ${board.exitPlan}` : "."}
             </p>
           </section>
@@ -827,11 +826,8 @@ function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: Leaderbo
       </td>
       <td className={`r num ${rateTone(r.goalRatePct, t.hitRate4xPct, r.graded)}`}>{pct(r.goalRatePct)}</td>
       <td className="r num">{pct(r.tenXRatePct, 1)}</td>
-      <td
-        className={`r num ${profitTone(r.avgStackReturnPct ?? null)}`}
-        title={stackProfitNote(stackProfit(r))}
-      >
-        {signedPct(r.avgStackReturnPct ?? null)}
+      <td className={`r num ${profitTone(r.avgExitReturnPct ?? null)}`} title={exitProfitNote(exitProfit(r))}>
+        {signedPct(r.avgExitReturnPct ?? null)}
       </td>
       <td className={`r num faint ${profitTone(r.avgSimReturnPct)}`}>{signedPct(r.avgSimReturnPct)}</td>
     </tr>
@@ -908,10 +904,10 @@ function PerfBreakdown({
                 </span>
                 <span
                   role="cell"
-                  className={`num ${profitTone(r.avgStackReturnPct ?? null)}`}
-                  title={stackProfitNote(stackProfit(r))}
+                  className={`num ${profitTone(r.avgExitReturnPct ?? null)}`}
+                  title={exitProfitNote(exitProfit(r))}
                 >
-                  {signedPct(r.avgStackReturnPct ?? null)}
+                  {signedPct(r.avgExitReturnPct ?? null)}
                 </span>
                 <span role="cell" className="num pc-perf-graded">
                   {r.graded.toLocaleString()}
