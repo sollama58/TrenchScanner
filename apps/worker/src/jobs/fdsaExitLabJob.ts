@@ -11,6 +11,7 @@ import {
   Prisma,
   prisma,
   readFdsaExitPlan,
+  labSplit,
   rollingExitLab,
   runExitLab,
   type ExitLabReport,
@@ -31,8 +32,9 @@ const logger = createLogger("fdsa-exit-lab");
 
 /**
  * The FDSA exit lab's run (core's fdsa/exitLab.ts; owner decision 2026-11-07, "Lab, tuned rule,
- * then learned"): every curated coin of the last LAB_DAYS with a recorded price path covering its
- * first alert, replayed under FDSA's default plan, the ladder and the tuned-rule grid. Database
+ * then learned"): every curated call of the last LAB_DAYS with a recorded price path covering it,
+ * each at its own alert (every call since 2026-12-09, not just each coin's first: user ask "make
+ * sure the Exit models truly operate independently of the Alert Models"), replayed under FDSA's default plan, the ladder and the tuned-rule grid. Database
  * reads only, no outside call and no write but the heartbeat: the report is the run's heartbeat
  * meta (Admin > Worker, /stats/ops/worker, /fdsa/lab) and the log line. It also trains and grades
  * the learned trader (core's fdsa/learnedTrader.ts) on the tuned plan, in shadow: nothing here
@@ -62,38 +64,137 @@ interface AlertRow {
   tokenId: string;
   mint: string;
   alertAt: Date;
-  confidence: number | null;
-  calibratedPct: number | null;
   mcapUsd: number | null;
 }
 
-/** The first alert's call, for the learned trader's context inputs (core's learnedTrader.ts). */
-export function labCallContext(a: {
-  confidence: number | null;
-  calibratedPct: number | null;
-  mcapUsd: number | null;
-}): LabCallContext {
-  return { confidence: a.confidence, calibratedPct: a.calibratedPct, mcapUsd: a.mcapUsd };
+/** The coin at the buy, for the learned trader's context inputs (core's learnedTrader.ts). */
+export function labCallContext(a: { mcapUsd: number | null }): LabCallContext {
+  return { mcapUsd: a.mcapUsd };
 }
 
-export async function loadLabTrades(
-  now = new Date(),
-): Promise<{ trades: LabTrade[]; alerts: number; outageAlerts: number }> {
+/** A stored price path as the lab reads it. */
+export interface StoredPath {
+  mint: string;
+  startAt: Date;
+  endAt: Date;
+  reason: string;
+  data: Uint8Array;
+}
+
+/** The PricePathRecord columns StoredPath reads. */
+export const STORED_PATH_SELECT = {
+  mint: true,
+  startAt: true,
+  endAt: true,
+  reason: true,
+  data: true,
+} as const;
+
+/** Each mint's stored paths. */
+export function pathsByMint(paths: readonly StoredPath[]): Map<string, StoredPath[]> {
+  const byMint = new Map<string, StoredPath[]>();
+  for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
+  return byMint;
+}
+
+/**
+ * One call as a lab trade on the stored path covering its alert: the half hour after it, the
+ * minute before it and how far the recording reaches. `unpacked` keeps each path's seconds, since a
+ * coin's several calls share one. "no-path" when nothing covers the alert or it doesn't read;
+ * "cut-short" when only a path rebuilt from the trade tape covers it and its window (half an hour
+ * from the coin's first call) ends inside this call's half hour, so the replay would sell at the
+ * window's edge rather than where the coin went. `reachSec` is how far the path reaches past the
+ * alert, uncapped.
+ */
+export function callLabTrade(
+  c: { id: string; mint: string; alertAt: Date; mcapUsd: number | null },
+  byMint: ReadonlyMap<string, readonly StoredPath[]>,
+  unpacked: Map<StoredPath, ReturnType<typeof unpackPath> | null>,
+): { trade: LabTrade; reachSec: number } | "no-path" | "cut-short" {
+  const covering = (byMint.get(c.mint) ?? []).find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
+  if (!covering) return "no-path";
+  const reachSec = Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000);
+  if (covering.reason === "tape" && reachSec < LAB_MAX_SEC_AFTER_ALERT) return "cut-short";
+  if (!unpacked.has(covering)) {
+    try {
+      unpacked.set(covering, unpackPath(Buffer.from(covering.data)));
+    } catch (err) {
+      logger.warn("unreadable price path", { mint: c.mint, error: String(err) });
+      unpacked.set(covering, null);
+    }
+  }
+  const rows = unpacked.get(covering);
+  if (!rows) return "no-path";
+  const points = labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
+    (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
+  );
+  if (!points || points.length < 2) return "no-path";
+  return {
+    reachSec,
+    trade: {
+      id: c.id,
+      mint: c.mint,
+      alertAt: c.alertAt,
+      points,
+      // The learned trader's run-in inputs (the seconds before the call) and how far the recording reaches.
+      pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
+      coveredSec: Math.min(LAB_MAX_SEC_AFTER_ALERT, reachSec),
+      context: labCallContext(c),
+    },
+  };
+}
+
+/**
+ * How far the replayed calls' paths reach past their alerts (uncapped), so the half-hour replay
+ * window (LAB_MAX_SEC_AFTER_ALERT) can be weighed against what is recorded (user ask 2026-12-09).
+ * Minutes at the quartiles, and the share reaching an hour and two hours.
+ */
+export function pathReach(reachSec: readonly number[]): {
+  calls: number;
+  p25Min: number | null;
+  p50Min: number | null;
+  p75Min: number | null;
+  reach1h: number | null;
+  reach2h: number | null;
+} {
+  const s = [...reachSec].sort((a, b) => a - b);
+  const q = (f: number) =>
+    s.length ? Math.round(s[Math.min(s.length - 1, Math.floor(f * s.length))]! / 6) / 10 : null;
+  const share = (sec: number) =>
+    s.length ? Math.round((s.filter((v) => v >= sec).length / s.length) * 1000) / 1000 : null;
+  return {
+    calls: s.length,
+    p25Min: q(0.25),
+    p50Min: q(0.5),
+    p75Min: q(0.75),
+    reach1h: share(3_600),
+    reach2h: share(7_200),
+  };
+}
+
+export async function loadLabTrades(now = new Date()): Promise<{
+  trades: LabTrade[];
+  alerts: number;
+  outageAlerts: number;
+  cutShort: number;
+  reach: ReturnType<typeof pathReach>;
+}> {
   const since = new Date(now.getTime() - LAB_DAYS * 86_400_000);
   // An alert whose replayed half hour a Helius data gap touched (core's dataOutages.ts): the
   // path recorder's tape went quiet or thin through it, so the replay would trade on holes.
   const outages = await loadDataOutages(now.getTime());
   let outageAlerts = 0;
-  // Each coin's first curated alert in the window: the moment FDSA would have first seen it.
-  const alerts = await prisma.$queryRaw<AlertRow[]>`
-    SELECT * FROM (
-      SELECT DISTINCT ON (a."tokenId") a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt",
-        a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
-      FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
-      WHERE a."createdAt" >= ${since}
-      ORDER BY a."tokenId", a."createdAt" ASC
-    ) first
-    ORDER BY "alertAt" DESC`;
+  let cutShort = 0;
+  // Every curated call in the window, each at its own alert (user ask 2026-12-09): a coin called
+  // by several models, or again later, is bought at each call. Before, only each coin's first
+  // alert, which tied the exit model to whichever alert model tends to call first.
+  const alerts = await prisma.$queryRaw<(AlertRow & { first: boolean })[]>`
+    SELECT a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt",
+      a."anchorMcapUsd" AS "mcapUsd",
+      a."createdAt" = MIN(a."createdAt") OVER (PARTITION BY a."tokenId") AS first
+    FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
+    WHERE a."createdAt" >= ${since}
+    ORDER BY a."createdAt" DESC`;
   const shortlistedRows = await prisma.$queryRaw<{ tokenId: string }[]>`
     SELECT DISTINCT "tokenId" FROM "FdsaReview"
     WHERE stage = 'screen' AND decision = 'shortlist' AND "createdAt" >= ${since}`;
@@ -105,51 +206,42 @@ export async function loadLabTrades(
   const claudePlans = new Map(planRows.map((r) => [r.tokenId, readFdsaExitPlan(r.exitPlan)]));
 
   const trades: LabTrade[] = [];
-  for (let i = 0; i < alerts.length && trades.length < LAB_MAX_TRADES; i += MINT_BATCH) {
-    const batch = alerts.slice(i, i + MINT_BATCH);
-    const paths = await prisma.pricePathRecord.findMany({
-      where: { mint: { in: batch.map((a) => a.mint) } },
-      select: { mint: true, startAt: true, endAt: true, data: true },
-    });
-    const byMint = new Map<string, typeof paths>();
-    for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
-    for (const a of batch) {
-      if (trades.length >= LAB_MAX_TRADES) break;
-      if (outages.overlaps(a.alertAt, a.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) {
-        outageAlerts += 1;
-        continue;
+  const reachSec: number[] = [];
+  // Batched by coin, so a coin's calls share one read of its paths.
+  const mints = [...new Set(alerts.map((a) => a.mint))];
+  const byCoin = new Map<string, typeof alerts>();
+  for (const a of alerts) byCoin.set(a.mint, [...(byCoin.get(a.mint) ?? []), a]);
+  for (let i = 0; i < mints.length && trades.length < LAB_MAX_TRADES; i += MINT_BATCH) {
+    const batchMints = mints.slice(i, i + MINT_BATCH);
+    const byMint = pathsByMint(
+      await prisma.pricePathRecord.findMany({
+        where: { mint: { in: batchMints } },
+        select: STORED_PATH_SELECT,
+      }),
+    );
+    const unpacked = new Map<StoredPath, ReturnType<typeof unpackPath> | null>();
+    for (const mint of batchMints) {
+      for (const a of byCoin.get(mint) ?? []) {
+        if (trades.length >= LAB_MAX_TRADES) break;
+        if (outages.overlaps(a.alertAt, a.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) {
+          outageAlerts += 1;
+          continue;
+        }
+        const got = callLabTrade(a, byMint, unpacked);
+        if (got === "cut-short") cutShort += 1;
+        if (typeof got === "string") continue;
+        reachSec.push(got.reachSec);
+        trades.push({
+          ...got.trade,
+          shortlisted: shortlisted.has(a.tokenId),
+          // Claude planned the coin once, at FDSA's first look: its plan goes with the first call.
+          claudePlan: a.first ? (claudePlans.get(a.tokenId) ?? null) : null,
+        });
       }
-      const covering = (byMint.get(a.mint) ?? []).find((p) => p.startAt <= a.alertAt && p.endAt > a.alertAt);
-      if (!covering) continue;
-      let rows;
-      try {
-        rows = unpackPath(Buffer.from(covering.data));
-      } catch (err) {
-        logger.warn("unreadable price path", { mint: a.mint, error: String(err) });
-        continue;
-      }
-      const points = labPointsFromPath(rows, covering.startAt, a.alertAt)?.filter(
-        (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
-      );
-      if (!points || points.length < 2) continue;
-      trades.push({
-        id: a.id,
-        mint: a.mint,
-        alertAt: a.alertAt,
-        points,
-        // The learned trader's run-in inputs (the seconds before the call) and how far the recording reaches.
-        pre: labPrePointsFromPath(rows, covering.startAt, a.alertAt, LAB_PRE_SEC),
-        coveredSec: Math.min(
-          LAB_MAX_SEC_AFTER_ALERT,
-          Math.floor((covering.endAt.getTime() - a.alertAt.getTime()) / 1_000),
-        ),
-        context: labCallContext(a),
-        shortlisted: shortlisted.has(a.tokenId),
-        claudePlan: claudePlans.get(a.tokenId) ?? null,
-      });
     }
+    await yieldLoop();
   }
-  return { trades, alerts: alerts.length, outageAlerts };
+  return { trades, alerts: alerts.length, outageAlerts, cutShort, reach: pathReach(reachSec) };
 }
 
 const roundPct = (x: number | null | undefined) => (x == null ? null : Math.round(x * 100) / 100);
@@ -215,7 +307,7 @@ export function exitLabMeta(report: ExitLabReport, alerts: number): JobRunMeta {
 }
 
 export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
-  const { trades, alerts, outageAlerts } = await loadLabTrades(now);
+  const { trades, alerts, outageAlerts, cutShort, reach } = await loadLabTrades(now);
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
@@ -223,12 +315,7 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
   const stackRun = await runStackExam(trades, lab, learnedModel ?? null);
   const stack = stackRun?.exam ?? null;
   // Each seat's own calls on the same models, from the split on (user ask 2026-12-09).
-  const trainMints = new Set(
-    [...trades]
-      .sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime())
-      .slice(0, lab.trades.train)
-      .map((t) => t.mint),
-  );
+  const { trainMints } = labSplit(trades);
   const seatRun =
     stackRun && lab.testFrom
       ? await runSeatExam(
@@ -257,6 +344,8 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     rollingLadderMeanPct: roundPct(rolling?.pooled.ladderMeanPct),
     rollingPlanChanges: rolling?.pooled.planChanges ?? null,
     outageAlerts,
+    cutShortAlerts: cutShort,
+    pathReach: reach,
     exitModelId,
   };
 }
@@ -273,8 +362,7 @@ export async function runStackExam(
   learnedModel: LearnedTraderModel | null,
 ): Promise<{ exam: StackExam; models: StackModels } | null> {
   if (!lab.tuned) return null;
-  const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
-  const test = sorted.slice(lab.trades.train);
+  const { test } = labSplit(trades);
   const learned: LearnedTrader | null =
     learnedModel && lab.learned
       ? {
@@ -304,7 +392,7 @@ export const SEAT_EXAM_MAX_CALLS = 40_000;
 /**
  * Every seat's calls since the lab's split on the ladder and the exit model (core's StackSeatExam):
  * each call at its own alert, on the recorded path covering it. Calls on a coin the lab trained on
- * (its first alert before the split) are left out, so every figure is on coins the model never saw.
+ * (a call before the split) are left out, so every figure is on coins the model never saw.
  */
 export async function runSeatExam(
   testFrom: Date,
@@ -316,7 +404,7 @@ export async function runSeatExam(
   const outages = await loadDataOutages(until.getTime());
   const calls = await prisma.$queryRaw<(AlertRow & { model: string; modelName: string | null })[]>`
     SELECT a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt", a.model, a."modelName",
-      a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
+      a."anchorMcapUsd" AS "mcapUsd"
     FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
     WHERE a."createdAt" >= ${testFrom} AND a."createdAt" <= ${until} AND a.model IS NOT NULL
     ORDER BY a."createdAt" DESC
@@ -325,50 +413,21 @@ export async function runSeatExam(
   let noPath = 0;
   for (let i = 0; i < calls.length; i += MINT_BATCH) {
     const batch = calls.slice(i, i + MINT_BATCH).filter((c) => !trainMints.has(c.mint));
-    const paths = await prisma.pricePathRecord.findMany({
-      where: { mint: { in: [...new Set(batch.map((c) => c.mint))] } },
-      select: { mint: true, startAt: true, endAt: true, data: true },
-    });
-    const byMint = new Map<string, typeof paths>();
-    for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
-    const unpacked = new Map<(typeof paths)[number], ReturnType<typeof unpackPath> | null>();
+    const byMint = pathsByMint(
+      await prisma.pricePathRecord.findMany({
+        where: { mint: { in: [...new Set(batch.map((c) => c.mint))] } },
+        select: STORED_PATH_SELECT,
+      }),
+    );
+    const unpacked = new Map<StoredPath, ReturnType<typeof unpackPath> | null>();
     for (const c of batch) {
       if (outages.overlaps(c.alertAt, c.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) continue;
-      const covering = (byMint.get(c.mint) ?? []).find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
-      if (!covering) {
+      const got = callLabTrade(c, byMint, unpacked);
+      if (typeof got === "string") {
         noPath += 1;
         continue;
       }
-      if (!unpacked.has(covering)) {
-        try {
-          unpacked.set(covering, unpackPath(Buffer.from(covering.data)));
-        } catch {
-          unpacked.set(covering, null);
-        }
-      }
-      const rows = unpacked.get(covering);
-      const points = rows
-        ? labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
-            (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
-          )
-        : null;
-      if (!rows || !points || points.length < 2) {
-        noPath += 1;
-        continue;
-      }
-      const added = exam.add(c.model, c.modelName, {
-        id: c.id,
-        mint: c.mint,
-        alertAt: c.alertAt,
-        points,
-        pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
-        coveredSec: Math.min(
-          LAB_MAX_SEC_AFTER_ALERT,
-          Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000),
-        ),
-        context: labCallContext(c),
-      });
-      if (added) replayed += 1;
+      if (exam.add(c.model, c.modelName, got.trade)) replayed += 1;
     }
     await yieldLoop();
   }

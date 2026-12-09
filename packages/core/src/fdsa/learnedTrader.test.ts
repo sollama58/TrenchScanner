@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FDSA_LAB_FRICTIONS, replayExitPlan, runExitLab, type LabPoint, type LabTrade } from "./exitLab.js";
 import { FDSA_DEFAULT_EXIT_PLAN } from "./exitPlan.js";
 import {
+  LEARNED_TRADER_FEATURES,
   learnedContextFeatures,
   learnedTraderFeatures,
   replayLearned,
@@ -98,7 +99,7 @@ describe("learned trader", () => {
 });
 
 describe("learned trader's call context", () => {
-  it("reads the seat's call, the cap at the alert and the run into the alert", () => {
+  it("reads the cap at the buy and the run into it, and nothing the calling seat said", () => {
     const t: LabTrade = {
       ...coin(1, true),
       // Doubled over the two minutes before the alert: 0.5 then 0.8 of the alert's price.
@@ -107,11 +108,14 @@ describe("learned trader's call context", () => {
         { sec: -60, rel: 0.8, netSol: 2, changes: 6 },
         { sec: -10, rel: 0.95 },
       ],
-      context: { confidence: 0.7, calibratedPct: 31, mcapUsd: 100_000 },
+      context: { mcapUsd: 100_000 },
     };
     const c = learnedContextFeatures(t);
-    expect(c.callConfidence).toBe(0.7);
-    expect(c.callCalibratedPct).toBe(31);
+    // Independent of the alert models (user ask 2026-12-09): no seat confidence or odds.
+    expect(c).not.toHaveProperty("callConfidence");
+    expect(c).not.toHaveProperty("callCalibratedPct");
+    expect(LEARNED_TRADER_FEATURES).not.toContain("callConfidence");
+    expect(LEARNED_TRADER_FEATURES).not.toContain("callCalibratedPct");
     expect(c.callMcapLog).toBeCloseTo(5, 9);
     expect(c.preRet60).toBeCloseTo(0.25, 9);
     expect(c.preRet120).toBeCloseTo(1, 9);
@@ -131,8 +135,6 @@ describe("learned trader's call context", () => {
 
   it("is missing, not zero, where the trade has no call or pre-call tape", () => {
     expect(learnedContextFeatures(coin(2, false))).toEqual({
-      callConfidence: null,
-      callCalibratedPct: null,
       callMcapLog: null,
       preRet60: null,
       preRet120: null,

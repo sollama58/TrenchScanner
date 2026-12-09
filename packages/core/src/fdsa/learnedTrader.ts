@@ -33,8 +33,10 @@ import type { FdsaExitPlan } from "./exitPlan.js";
  * return. The label is whether selling then beat holding. The model (the curator's gradient-boosted
  * trees, logistic) reads only what the desk could see at that tick: the position (multiple, peak,
  * floor, time held), the last two minutes of the coin's tape (returns, range, trade count, net
- * SOL in), and, since 2026-12-09, the call's context (the seat's confidence and calibrated odds, the
- * market cap at the alert, the run into the alert). Its cut, the odds at which it sells, is picked on the training coins, with "never" among
+ * SOL in), and the coin at the buy (its market cap and its run into the buy). Nothing an alert
+ * model said: the seat's confidence and calibrated odds were inputs for part of 2026-12-09 and were
+ * taken out so the exit model judges every position the same way whichever model called it (user
+ * ask 2026-12-09). Its only clock is the position's own (time held). Its cut, the odds at which it sells, is picked on the training coins, with "never" among
  * the choices, so on the coins it trained on it can't do worse than the plan it rides on.
  *
  * Shadow only: the lab reports it beside the plans on the later coins it never saw. Nothing here
@@ -58,10 +60,10 @@ export const LEARNED_TRADER_FEATURES = [
   "changes120",
   "netSol30",
   "netSol120",
-  // The call's context (user ask 2026-12-09: "give the exit model the call's context"): what the
-  // calling seat said, the coin's size at the alert, and its last two minutes before the alert.
-  "callConfidence",
-  "callCalibratedPct",
+  // The coin at the buy (user ask 2026-12-09: "give the exit model the call's context"): its size
+  // and its last two minutes before the buy. Nothing the calling seat said (taken out the same
+  // day, user ask: "make sure the Exit models truly operate independently of the Alert Models").
+  // The names keep "call" so runs saved before still score the same inputs.
   "callMcapLog",
   "preRet60",
   "preRet120",
@@ -90,8 +92,8 @@ function indexAt(points: readonly LabPoint[], sec: number): number {
 }
 
 /**
- * The call's context inputs, the same on every tick of a trade: the seat's confidence and
- * calibrated odds, log10 of the market cap at the alert, and the coin's run into the alert from
+ * The coin-at-the-buy inputs, the same on every tick of a trade: log10 of the market cap at the
+ * buy (the alert), and the coin's run into it from
  * the recorded seconds before it (LabTrade.pre, on the alert's scale: 1 at the alert). Null where
  * the trade doesn't carry it.
  */
@@ -118,8 +120,6 @@ export function learnedContextFeatures(trade: LabTrade): Record<string, number |
     if (p.netSol !== undefined) preNetSol120 = (preNetSol120 ?? 0) + p.netSol;
   }
   return {
-    callConfidence: ctx?.confidence ?? null,
-    callCalibratedPct: ctx?.calibratedPct ?? null,
     callMcapLog: ctx?.mcapUsd && ctx.mcapUsd > 0 ? Math.log10(ctx.mcapUsd) : null,
     preRet60: preRet(60),
     preRet120: preRet(120),
@@ -277,7 +277,9 @@ export async function trainLearnedTrader(
     for (const k of t.ticks) {
       const sell = k.exitPct > t.plan.returnPct ? 1 : 0;
       sells += sell;
-      rows.push({ anchorAt: t.trade.alertAt, tokenId: t.trade.id, features: k.features, labelValue: sell });
+      // Grouped by coin: a coin's several calls (one trade each) share a tape, so they must fall on
+      // the same side of the trees' own early-stopping split.
+      rows.push({ anchorAt: t.trade.alertAt, tokenId: t.trade.mint, features: k.features, labelValue: sell });
     }
   }
   if (rows.length < (opts.minRows ?? 500) || sells === 0 || sells === rows.length) return null;
