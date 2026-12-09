@@ -4,6 +4,7 @@ import type { ContestantSpec } from "./contestants.js";
 import {
   loadBenchedSeats,
   loadPassMarkRecords,
+  loadPassMarks,
   PASS_MARK_MIN_GRADED,
   passMarkSeats,
   passMarkVerdict,
@@ -157,6 +158,11 @@ describe.skipIf(!dbAvailable)("rejudgePassMarks", () => {
     const benched = await loadBenchedSeats();
     expect(benched.has(seats[0]!)).toBe(true);
     expect(benched.has(seats[1]!)).toBe(false);
+    // The verdicts the ops reads show beside a quiet seat: benched, with the reason why.
+    const marks = await loadPassMarks();
+    expect(marks.get(seats[0]!)).toMatchObject({ calling: false, graded: 400, wins: 50 });
+    expect(marks.get(seats[0]!)?.reason).toMatch(/^Tracking only: its live lift lower bound/);
+    expect(marks.get(seats[1]!)?.calling).toBe(true);
 
     // The weak seat's would-be calls keep banking while it is benched; once they clear, it calls again.
     await prisma.candidateOutcome.updateMany({
