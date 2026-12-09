@@ -32,8 +32,9 @@ import type { FdsaExitPlan } from "./exitPlan.js";
  * what selling everything right then would have returned, and what holding on under the plan did
  * return. The label is whether selling then beat holding. The model (the curator's gradient-boosted
  * trees, logistic) reads only what the desk could see at that tick: the position (multiple, peak,
- * floor, time held) and the last two minutes of the coin's tape (returns, range, trade count, net
- * SOL in). Its cut, the odds at which it sells, is picked on the training coins, with "never" among
+ * floor, time held), the last two minutes of the coin's tape (returns, range, trade count, net
+ * SOL in), and, since 2026-12-09, the call's context (the seat's confidence and calibrated odds, the
+ * market cap at the alert, the run into the alert). Its cut, the odds at which it sells, is picked on the training coins, with "never" among
  * the choices, so on the coins it trained on it can't do worse than the plan it rides on.
  *
  * Shadow only: the lab reports it beside the plans on the later coins it never saw. Nothing here
@@ -57,6 +58,15 @@ export const LEARNED_TRADER_FEATURES = [
   "changes120",
   "netSol30",
   "netSol120",
+  // The call's context (user ask 2026-12-09: "give the exit model the call's context"): what the
+  // calling seat said, the coin's size at the alert, and its last two minutes before the alert.
+  "callConfidence",
+  "callCalibratedPct",
+  "callMcapLog",
+  "preRet60",
+  "preRet120",
+  "preChanges120",
+  "preNetSol120",
 ] as const;
 
 /** The odds cuts tried. */
@@ -79,8 +89,51 @@ function indexAt(points: readonly LabPoint[], sec: number): number {
   return ans;
 }
 
+/**
+ * The call's context inputs, the same on every tick of a trade: the seat's confidence and
+ * calibrated odds, log10 of the market cap at the alert, and the coin's run into the alert from
+ * the recorded seconds before it (LabTrade.pre, on the alert's scale: 1 at the alert). Null where
+ * the trade doesn't carry it.
+ */
+export function learnedContextFeatures(trade: LabTrade): Record<string, number | null> {
+  const ctx = trade.context;
+  const pre = trade.pre ?? [];
+  const relBefore = (back: number) => {
+    let rel: number | null = null;
+    for (const p of pre) {
+      if (p.sec > -back) break;
+      rel = p.rel;
+    }
+    return rel;
+  };
+  const preRet = (back: number) => {
+    const then = relBefore(back);
+    return then !== null && then > 0 ? 1 / then - 1 : null;
+  };
+  let preChanges120: number | null = null;
+  let preNetSol120: number | null = null;
+  for (const p of pre) {
+    if (p.sec < -120) continue;
+    preChanges120 = (preChanges120 ?? 0) + (p.changes ?? 1);
+    if (p.netSol !== undefined) preNetSol120 = (preNetSol120 ?? 0) + p.netSol;
+  }
+  return {
+    callConfidence: ctx?.confidence ?? null,
+    callCalibratedPct: ctx?.calibratedPct ?? null,
+    callMcapLog: ctx?.mcapUsd && ctx.mcapUsd > 0 ? Math.log10(ctx.mcapUsd) : null,
+    preRet60: preRet(60),
+    preRet120: preRet(120),
+    preChanges120,
+    preNetSol120,
+  };
+}
+
 /** The model's inputs at a tick: the position and the tape up to that second, nothing later. */
-export function learnedTraderFeatures(trade: LabTrade, tick: LabTick): Record<string, number | null> {
+export function learnedTraderFeatures(
+  trade: LabTrade,
+  tick: LabTick,
+  context: Record<string, number | null> = learnedContextFeatures(trade),
+): Record<string, number | null> {
   const pts = trade.points;
   const i = indexAt(pts, tick.sec);
   const now = i >= 0 ? pts[i]!.rel : null;
@@ -130,6 +183,7 @@ export function learnedTraderFeatures(trade: LabTrade, tick: LabTick): Record<st
     changes120,
     netSol30,
     netSol120,
+    ...context,
   };
 }
 
@@ -158,9 +212,10 @@ export function traceTrades(
   for (const trade of trades) {
     const ticks: TracedTick[] = [];
     const last = trade.points.at(-1)?.sec ?? 0;
+    const context = learnedContextFeatures(trade);
     const result = replayExitPlan(trade, plan, fr, (tick) => {
       ticks.push({
-        features: learnedTraderFeatures(trade, tick),
+        features: learnedTraderFeatures(trade, tick, context),
         exitPct: (tick.exitValue - 1) * 100,
         holdSec: Math.min(tick.sec + fr.sellDelaySec, last) - fr.entryDelaySec,
       });
@@ -267,10 +322,11 @@ export function scoreLearnedTrader(
 
 /** The trader on one trade by a full replay, the model asked on each tick the plan holds. */
 export function replayLearned(trader: LearnedTrader, trade: LabTrade, fr: LabFrictions): LabResult | null {
+  const context = learnedContextFeatures(trade);
   return replayExitPlan(
     trade,
     trader.plan,
     fr,
-    (tick) => scoreBoosted(trader.model, learnedTraderFeatures(trade, tick)) >= trader.cut,
+    (tick) => scoreBoosted(trader.model, learnedTraderFeatures(trade, tick, context)) >= trader.cut,
   );
 }

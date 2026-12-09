@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FDSA_LAB_FRICTIONS, replayExitPlan, runExitLab, type LabPoint, type LabTrade } from "./exitLab.js";
 import { FDSA_DEFAULT_EXIT_PLAN } from "./exitPlan.js";
 import {
+  learnedContextFeatures,
   learnedTraderFeatures,
   replayLearned,
   scoreLearnedTrader,
@@ -93,5 +94,50 @@ describe("learned trader", () => {
 
   it("does nothing with too little to learn from", async () => {
     expect(await trainLearnedTrader(coins.slice(0, 3), FDSA_DEFAULT_EXIT_PLAN, FR)).toBeNull();
+  });
+});
+
+describe("learned trader's call context", () => {
+  it("reads the seat's call, the cap at the alert and the run into the alert", () => {
+    const t: LabTrade = {
+      ...coin(1, true),
+      // Doubled over the two minutes before the alert: 0.5 then 0.8 of the alert's price.
+      pre: [
+        { sec: -120, rel: 0.5, netSol: 1, changes: 4 },
+        { sec: -60, rel: 0.8, netSol: 2, changes: 6 },
+        { sec: -10, rel: 0.95 },
+      ],
+      context: { confidence: 0.7, calibratedPct: 31, mcapUsd: 100_000 },
+    };
+    const c = learnedContextFeatures(t);
+    expect(c.callConfidence).toBe(0.7);
+    expect(c.callCalibratedPct).toBe(31);
+    expect(c.callMcapLog).toBeCloseTo(5, 9);
+    expect(c.preRet60).toBeCloseTo(0.25, 9);
+    expect(c.preRet120).toBeCloseTo(1, 9);
+    expect(c.preChanges120).toBe(11);
+    expect(c.preNetSol120).toBe(3);
+    // The same on every tick, beside the tape's own inputs.
+    const tick = {
+      sec: 100,
+      multiple: 1.2,
+      peakMultiple: 1.3,
+      floorMultiple: 0.8,
+      heldSec: 84,
+      soldFraction: 0,
+    };
+    expect(learnedTraderFeatures(t, tick as never)).toMatchObject(c);
+  });
+
+  it("is missing, not zero, where the trade has no call or pre-call tape", () => {
+    expect(learnedContextFeatures(coin(2, false))).toEqual({
+      callConfidence: null,
+      callCalibratedPct: null,
+      callMcapLog: null,
+      preRet60: null,
+      preRet120: null,
+      preChanges120: null,
+      preNetSol120: null,
+    });
   });
 });

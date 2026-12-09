@@ -62,6 +62,18 @@ export interface LabTrade {
    * the stack exam's entry grading. Absent: the last point's second.
    */
   coveredSec?: number;
+  /** The call that alerted it, for the learned trader's context inputs (learnedTrader.ts). */
+  context?: LabCallContext;
+}
+
+/** What the call said about the coin at its alert (CuratedAlert). */
+export interface LabCallContext {
+  /** The calling seat's confidence. */
+  confidence: number | null;
+  /** The seat's calibrated odds of a win for this call, percent. */
+  calibratedPct: number | null;
+  /** Market cap at the alert, USD. */
+  mcapUsd: number | null;
 }
 
 export interface LabFrictions {

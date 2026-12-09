@@ -16,6 +16,7 @@ import {
   runExitLab,
   type ExitLabReport,
   type ExitRollingExam,
+  type LabCallContext,
   type LabSummary,
   type LabTrade,
   type LearnedTrader,
@@ -60,6 +61,18 @@ interface AlertRow {
   tokenId: string;
   mint: string;
   alertAt: Date;
+  confidence: number | null;
+  calibratedPct: number | null;
+  mcapUsd: number | null;
+}
+
+/** The first alert's call, for the learned trader's context inputs (core's learnedTrader.ts). */
+export function labCallContext(a: {
+  confidence: number | null;
+  calibratedPct: number | null;
+  mcapUsd: number | null;
+}): LabCallContext {
+  return { confidence: a.confidence, calibratedPct: a.calibratedPct, mcapUsd: a.mcapUsd };
 }
 
 export async function loadLabTrades(
@@ -73,7 +86,8 @@ export async function loadLabTrades(
   // Each coin's first curated alert in the window: the moment FDSA would have first seen it.
   const alerts = await prisma.$queryRaw<AlertRow[]>`
     SELECT * FROM (
-      SELECT DISTINCT ON (a."tokenId") a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt"
+      SELECT DISTINCT ON (a."tokenId") a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt",
+        a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
       FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
       WHERE a."createdAt" >= ${since}
       ORDER BY a."tokenId", a."createdAt" ASC
@@ -128,6 +142,7 @@ export async function loadLabTrades(
           LAB_MAX_SEC_AFTER_ALERT,
           Math.floor((covering.endAt.getTime() - a.alertAt.getTime()) / 1_000),
         ),
+        context: labCallContext(a),
         shortlisted: shortlisted.has(a.tokenId),
         claudePlan: claudePlans.get(a.tokenId) ?? null,
       });

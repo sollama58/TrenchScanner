@@ -20,7 +20,7 @@ import {
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 import { loadExitSeller } from "./exitModelSeller.js";
-import { LAB_MAX_SEC_AFTER_ALERT } from "./fdsaExitLabJob.js";
+import { labCallContext, LAB_MAX_SEC_AFTER_ALERT } from "./fdsaExitLabJob.js";
 import { unpackPath, type PathSecond } from "./pricePathRecorder.js";
 
 const logger = createLogger("entry-timer-training");
@@ -54,6 +54,9 @@ interface AlertRow {
   tokenId: string;
   mint: string;
   alertAt: Date;
+  confidence: number | null;
+  calibratedPct: number | null;
+  mcapUsd: number | null;
 }
 
 /** A recorded path as the timer's tape seconds (the recorder stores offsets from its start). */
@@ -80,7 +83,8 @@ export async function loadEntryTimerCoins(
   const outages = await loadDataOutages(now.getTime());
   const alerts = await prisma.$queryRaw<AlertRow[]>`
     SELECT * FROM (
-      SELECT DISTINCT ON (a."tokenId") a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt"
+      SELECT DISTINCT ON (a."tokenId") a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt",
+        a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
       FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
       WHERE a."createdAt" >= ${since} AND a."createdAt" <= ${until}
       ORDER BY a."tokenId", a."createdAt" ASC
@@ -133,6 +137,8 @@ export async function loadEntryTimerCoins(
             LAB_MAX_SEC_AFTER_ALERT,
             Math.floor((covering.endAt.getTime() - alertMs) / 1_000),
           ),
+          // The exit model's learned trader reads the call's context (learnedTrader.ts).
+          context: labCallContext(a),
         };
         const checkpoints = entryExitCheckpoints(trade, series, seller, FDSA_LAB_FRICTIONS);
         if (checkpoints.length > 0) coins.push({ tokenId: a.tokenId, alertAt: a.alertAt, checkpoints });
