@@ -13,6 +13,8 @@ import {
   entryExitRows,
   examEntryOnExit,
   fitEntryOnExit,
+  poolEntryExams,
+  rollingEntryOnExit,
   type EntryExitCoin,
   type ExitSeller,
 } from "./entryOnExit.js";
@@ -100,4 +102,52 @@ describe("exam on the exit model", () => {
     expect(fit.exam.buyReturnPct).toBeGreaterThan(fit.exam.baseReturnPct);
     await expect(fitEntryOnExit(coins.slice(0, 3))).rejects.toThrow(/too few/);
   }, 60_000);
+});
+
+describe("rolling exam", () => {
+  it("refits each day on every coin before it and grades that day's coins", async () => {
+    const coins: EntryExitCoin[] = [];
+    // 30 coins a day for 14 days: the first day with 300 coins before it is day 11.
+    for (let i = 0; i < 30 * 14; i++) {
+      const at = new Date(ALERT.getTime() + Math.floor(i / 30) * 86_400_000 + (i % 30) * 60_000);
+      coins.push(coinOf(i % 3 === 0 ? runner(`r${i}`, at) : dud(`d${i}`, at)));
+    }
+    const rolling = (await rollingEntryOnExit(coins, { days: 14 }))!;
+    expect(rolling.days.map((d) => d.day)).toEqual(["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14"]);
+    expect(rolling.days.map((d) => d.trainCoins)).toEqual([300, 330, 360, 390]);
+    expect(rolling.days.every((d) => d.exam.coins === 30)).toBe(true);
+    expect(rolling.pooled.coins).toBe(120);
+    expect(rolling.pooled.buyReturnPct).toBeGreaterThan(rolling.pooled.baseReturnPct);
+    expect(await rollingEntryOnExit(coins.slice(0, 200))).toBeNull();
+  }, 60_000);
+
+  it("pools exams with the returns weighted by their trades", () => {
+    const a = {
+      coins: 1,
+      baseWins: 1,
+      baseReturnPct: 10,
+      buys: 1,
+      buyWins: 1,
+      buyReturnPct: 10,
+      buysBySec: { "16": 1 },
+    };
+    const b = {
+      coins: 3,
+      baseWins: 0,
+      baseReturnPct: -10,
+      buys: 0,
+      buyWins: 0,
+      buyReturnPct: 0,
+      buysBySec: {},
+    };
+    expect(poolEntryExams([a, b])).toEqual({
+      coins: 4,
+      baseWins: 1,
+      baseReturnPct: -5,
+      buys: 1,
+      buyWins: 1,
+      buyReturnPct: 10,
+      buysBySec: { "16": 1 },
+    });
+  });
 });

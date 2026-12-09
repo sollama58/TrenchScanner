@@ -4,6 +4,7 @@ import {
   describePlan,
   describeSavedPlan,
   entryExamRows,
+  entryRollingRows,
   entryExitTabFromHash,
   exitMixText,
   exitRunFigures,
@@ -210,5 +211,39 @@ describe("stack exam view", () => {
     expect(stackLayerReturn(got?.stack, "entry")).toBeNull();
     expect(latestStack([run("x", undefined)])).toBeNull();
     expect(STACK_LAYER_LABEL.stack.label).toBe("Full stack");
+  });
+});
+
+describe("entry rolling rows", () => {
+  const exam = (coins: number, buys: number, buyWins: number) => ({
+    coins,
+    baseWins: 0,
+    baseReturnPct: -4,
+    buys,
+    buyWins,
+    buyReturnPct: 6,
+    buysBySec: {},
+  });
+
+  it("lists the days newest first, then the pooled total", () => {
+    const rows = entryRollingRows({
+      ...exam(40, 8, 2),
+      rolling: {
+        days: [
+          { day: "2026-12-07", trainCoins: 300, exam: exam(20, 4, 1) },
+          { day: "2026-12-08", trainCoins: 320, exam: exam(20, 0, 0) },
+        ],
+        pooled: exam(40, 4, 1),
+      },
+    });
+    expect(rows.map((r) => r.day)).toEqual(["2026-12-08", "2026-12-07", "All days"]);
+    expect(rows[0]).toMatchObject({ trainCoins: 320, buys: 0, buyHitRate: null, buyReturnPct: null });
+    expect(rows[1]).toMatchObject({ coins: 20, baseReturnPct: -4, buyHitRate: 0.25, buyReturnPct: 6 });
+    expect(rows[2]!.trainCoins).toBeNull();
+  });
+
+  it("is empty on a model without one", () => {
+    expect(entryRollingRows(exam(1, 0, 0))).toEqual([]);
+    expect(entryRollingRows(null)).toEqual([]);
   });
 });

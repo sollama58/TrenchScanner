@@ -12,6 +12,7 @@ import {
   labPrePointsFromPath,
   loadDataOutages,
   prisma,
+  rollingEntryOnExit,
   type EntryExitCoin,
   type EntryTapeSecond,
   type EntryTimerExam,
@@ -163,6 +164,13 @@ export function examMeta(exam: EntryTimerExam): JobRunMeta {
   };
 }
 
+/** The rolling exam's pooled figures as heartbeat meta, beside the held-out quarter's. */
+function rollingMeta(exam: EntryTimerExam): JobRunMeta {
+  return Object.fromEntries(
+    Object.entries(examMeta(exam)).map(([k, v]) => [k.replace(/^exam/, "rolling"), v]),
+  );
+}
+
 export async function runEntryTimerTrainingJob(opts: { now?: () => number } = {}): Promise<JobRunMeta> {
   const now = new Date((opts.now ?? Date.now)());
   const started = Date.now();
@@ -176,6 +184,8 @@ export async function runEntryTimerTrainingJob(opts: { now?: () => number } = {}
   if (coins.length < ENTRY_TIMER_MIN_COINS)
     return { skipped: "too few called coins with a recorded path", coins: coins.length, alerts, noPath };
   const fit = await fitEntryOnExit(coins);
+  // A timer refitted each day of the last two weeks, run on that day's calls (entryOnExit.ts).
+  const rolling = await rollingEntryOnExit(coins, { pause: () => yieldLoop().then(() => undefined) });
   const stored = await prisma.entryTimerModel.create({
     data: {
       coins: fit.coins,
@@ -183,7 +193,7 @@ export async function runEntryTimerTrainingJob(opts: { now?: () => number } = {}
       threshold: fit.params.threshold,
       params: fit.params as never,
       // Which exit the labels and the exam's returns were sold on (null: the ladder).
-      exam: { ...fit.exam, exitModelId: exitModel?.id ?? null } as never,
+      exam: { ...fit.exam, exitModelId: exitModel?.id ?? null, rolling } as never,
     },
     select: { id: true },
   });
@@ -205,6 +215,8 @@ export async function runEntryTimerTrainingJob(opts: { now?: () => number } = {}
     threshold: round3(fit.params.threshold),
     trees: fit.params.model.trees.length,
     ...examMeta(fit.exam),
+    rollingDays: rolling?.days.length ?? 0,
+    ...(rolling ? rollingMeta(rolling.pooled) : {}),
     readMs,
     totalMs: Date.now() - started,
   };

@@ -167,3 +167,85 @@ export async function fitEntryOnExit(coins: readonly EntryExitCoin[]): Promise<E
   const params = await fitEntryTimerRows(rows);
   return { params, exam, coins: sorted.length, rows: rows.length };
 }
+
+/** Days the rolling exam walks forward over, each refitted on every coin before it. */
+export const ENTRY_ROLLING_DAYS = 14;
+
+/** One day of the rolling exam: the timer fitted on every coin before the day, run on the day's. */
+export interface EntryRollingDay {
+  /** The UTC day, YYYY-MM-DD. */
+  day: string;
+  /** Coins the day's timer was fitted on. */
+  trainCoins: number;
+  exam: EntryTimerExam;
+}
+
+export interface EntryRollingExam {
+  days: EntryRollingDay[];
+  /** Every day's exam pooled: each coin graded by a timer that never saw it or anything after it. */
+  pooled: EntryTimerExam;
+}
+
+const DAY_MS = 86_400_000;
+
+/** Exams added together, the returns weighted by their trades. */
+export function poolEntryExams(exams: readonly EntryTimerExam[]): EntryTimerExam {
+  const out: EntryTimerExam = {
+    coins: 0,
+    baseWins: 0,
+    baseReturnPct: 0,
+    buys: 0,
+    buyWins: 0,
+    buyReturnPct: 0,
+    buysBySec: {},
+  };
+  let baseSum = 0;
+  let buySum = 0;
+  for (const e of exams) {
+    out.coins += e.coins;
+    out.baseWins += e.baseWins;
+    baseSum += e.baseReturnPct * e.coins;
+    out.buys += e.buys;
+    out.buyWins += e.buyWins;
+    buySum += e.buyReturnPct * e.buys;
+    for (const [sec, n] of Object.entries(e.buysBySec)) out.buysBySec[sec] = (out.buysBySec[sec] ?? 0) + n;
+  }
+  out.baseReturnPct = out.coins > 0 ? baseSum / out.coins : 0;
+  out.buyReturnPct = out.buys > 0 ? buySum / out.buys : 0;
+  return out;
+}
+
+/**
+ * The rolling exam (user ask 2026-12-09, "rolling day-by-day folds"): for each of the last `days`
+ * UTC days with calls, a timer fitted on every coin alerted before that day, run on the day's
+ * coins, as the trainer would have served it that morning. One held-out quarter grades a single
+ * fit on one stretch of the market; this grades a fit a day for two weeks, so a run of good or bad
+ * days shows. A day with fewer than ENTRY_TIMER_MIN_COINS coins before it is left out. Null with
+ * no day to grade.
+ */
+export async function rollingEntryOnExit(
+  coins: readonly EntryExitCoin[],
+  opts: { days?: number; pause?: () => Promise<void> } = {},
+): Promise<EntryRollingExam | null> {
+  const sorted = [...coins].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
+  if (sorted.length === 0) return null;
+  const lastDay = Math.floor(sorted[sorted.length - 1]!.alertAt.getTime() / DAY_MS);
+  const days: EntryRollingDay[] = [];
+  let cut = 0;
+  for (let d = lastDay - (opts.days ?? ENTRY_ROLLING_DAYS) + 1; d <= lastDay; d++) {
+    const from = d * DAY_MS;
+    while (cut < sorted.length && sorted[cut]!.alertAt.getTime() < from) cut += 1;
+    let end = cut;
+    while (end < sorted.length && sorted[end]!.alertAt.getTime() < from + DAY_MS) end += 1;
+    if (end === cut || cut < ENTRY_TIMER_MIN_COINS) continue;
+    const params = await fitEntryTimerRows(sorted.slice(0, cut).flatMap(entryExitRows));
+    days.push({
+      day: new Date(from).toISOString().slice(0, 10),
+      trainCoins: cut,
+      exam: examEntryOnExit(params, sorted.slice(cut, end)),
+    });
+    await opts.pause?.();
+  }
+  if (days.length === 0) return null;
+  return { days, pooled: poolEntryExams(days.map((d) => d.exam)) };
+}

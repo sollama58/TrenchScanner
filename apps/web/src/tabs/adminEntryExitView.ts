@@ -26,6 +26,44 @@ export interface EntryTimerExam {
   buyWins: number;
   buyReturnPct: number;
   buysBySec: Record<string, number>;
+  /**
+   * The rolling exam (core's fdsa/entryOnExit.ts): a timer refitted each of the last two weeks'
+   * days on every coin before it, run on the day's. Absent on models before it.
+   */
+  rolling?: {
+    days: { day: string; trainCoins: number; exam: EntryTimerExam }[];
+    pooled: EntryTimerExam;
+  } | null;
+}
+
+/** One day of a rolling exam as a table row: every call at 16 s against the timer's buys. */
+export interface EntryRollingRow {
+  day: string;
+  trainCoins: number | null;
+  coins: number;
+  baseReturnPct: number | null;
+  buys: number;
+  buyHitRate: number | null;
+  buyReturnPct: number | null;
+}
+
+/** The rolling exam's days, newest first, with the pooled total last; empty without one. */
+export function entryRollingRows(exam: Partial<EntryTimerExam> | null | undefined): EntryRollingRow[] {
+  const rolling = exam?.rolling;
+  if (!rolling || !Array.isArray(rolling.days)) return [];
+  const row = (day: string, trainCoins: number | null, e: EntryTimerExam): EntryRollingRow => ({
+    day,
+    trainCoins,
+    coins: e.coins,
+    baseReturnPct: e.coins > 0 ? e.baseReturnPct : null,
+    buys: e.buys,
+    buyHitRate: e.buys > 0 ? e.buyWins / e.buys : null,
+    buyReturnPct: e.buys > 0 ? e.buyReturnPct : null,
+  });
+  return [
+    ...[...rolling.days].reverse().map((d) => row(d.day, d.trainCoins, d.exam)),
+    row("All days", null, rolling.pooled),
+  ];
 }
 
 export interface EntryTimerReport {
@@ -339,6 +377,21 @@ export interface ExitModelRun {
   test: { tuned: unknown; learned: unknown; ladder: unknown; fdsaDefault: unknown };
   /** The stack exam (core's fdsa/stackExam.ts); absent or null on runs before it. */
   stack?: StackExamView | null;
+  /** The rolling exam (core's fdsa/exitRolling.ts); absent or null on runs before it. */
+  rolling?: ExitRollingView | null;
+}
+
+/** The exit lab's rolling exam: a rule picked before each day, graded on the day. */
+export interface ExitRollingView {
+  days: {
+    day: string;
+    trainTrades: number;
+    plan: unknown;
+    trades: number;
+    meanReturnPct: number | null;
+    ladderMeanPct: number | null;
+  }[];
+  pooled: { trades: number; meanReturnPct: number | null; ladderMeanPct: number | null; planChanges: number };
 }
 
 /** One layer of the stack exam. */

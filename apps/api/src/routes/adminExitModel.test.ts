@@ -18,6 +18,19 @@ const exam = {
   ],
   learned: { cut: 0.7, trees: 12, rows: 900, sellShare: 0.3, test: summary(5) },
   stack: { coins: 50, entryModel: true, learnedTrader: true, layers: [{ name: "baseline", trades: 50 }] },
+  rolling: {
+    days: [
+      {
+        day: "2026-12-07",
+        trainTrades: 90,
+        plan: FDSA_DEFAULT_EXIT_PLAN,
+        trades: 10,
+        meanReturnPct: 3,
+        ladderMeanPct: -2,
+      },
+    ],
+    pooled: { trades: 10, meanReturnPct: 3, ladderMeanPct: -2, planChanges: 0 },
+  },
 };
 
 describe("exit model runs", () => {
@@ -39,10 +52,12 @@ describe("exit model runs", () => {
     expect(v.test.ladder).toEqual(summary(-9));
     expect(v.test.fdsaDefault).toEqual(summary(1));
     expect(v.stack).toEqual(exam.stack);
+    expect(v.rolling).toEqual(exam.rolling);
     const bare = exitRunView({ ...v, learnerCut: null, exam: { tuned: null, learned: null } });
     expect(bare.learner).toBeNull();
     expect(bare.test).toEqual({ tuned: null, learned: null, ladder: null, fdsaDefault: null });
     expect(bare.stack).toBeNull();
+    expect(bare.rolling).toBeNull();
   });
 
   describe.skipIf(!dbAvailable)("from the database", () => {
