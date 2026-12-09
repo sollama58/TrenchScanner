@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { adminWalletSet, createLogger, type Env } from "@trenchscanner/core";
-import { authenticateApiKey } from "../apiKeyAuth.js";
+import { authenticateAccessToken, authenticateApiKey } from "../apiKeyAuth.js";
 import { ipRateLimitKey } from "../clientIp.js";
 import { isModelAlertKeyShape } from "../modelAlertKey.js";
 import { handleMcpPost, JSONRPC } from "../mcp/protocol.js";
+import { isAccessTokenShape, MCP_SCOPE } from "../oauth/tokens.js";
 import { buildMcpServer } from "../mcp/server.js";
 import type { ReportCaches } from "./curated.js";
+import { mcpResourceOf, resourceMetadataUrl } from "./oauth.js";
 
 const logger = createLogger("mcp");
 
@@ -35,7 +37,7 @@ export function presentedKey(request: FastifyRequest): string | null {
  */
 function mcpRateLimitKey(request: FastifyRequest): string {
   const key = presentedKey(request);
-  if (key && isModelAlertKeyShape(key)) {
+  if (key && (isModelAlertKeyShape(key) || isAccessTokenShape(key))) {
     return `mcp:${createHash("sha256").update(key).digest("hex").slice(0, 24)}`;
   }
   return `mcp-${ipRateLimitKey(request)}`;
@@ -70,10 +72,12 @@ export async function registerMcpRoutes(app: FastifyInstance, opts: { env: Env; 
     async (request, reply) => {
       reply.header("cache-control", "no-store");
       const key = presentedKey(request);
+      // Points an OAuth client at the sign-in (RFC 9728), so claude.ai and ChatGPT can start it.
+      const challenge = `Bearer resource_metadata="${resourceMetadataUrl(request)}", scope="${MCP_SCOPE}"`;
       if (!key) {
         return reply
           .code(401)
-          .header("www-authenticate", 'Bearer realm="TrenchScanner"')
+          .header("www-authenticate", challenge)
           .send({
             jsonrpc: "2.0",
             id: null,
@@ -84,16 +88,18 @@ export async function registerMcpRoutes(app: FastifyInstance, opts: { env: Env; 
             },
           });
       }
-      const auth = await authenticateApiKey(key, admins, opts.env.JWT_SECRET);
+      // An OAuth access token (claude.ai, ChatGPT) or a pasted API key (Settings > API keys).
+      const auth = isAccessTokenShape(key)
+        ? await authenticateAccessToken(key, admins, opts.env.JWT_SECRET, mcpResourceOf(request))
+        : await authenticateApiKey(key, admins, opts.env.JWT_SECRET);
       if (!auth.ok) {
-        if (auth.status === 401)
-          reply.header("www-authenticate", 'Bearer realm="TrenchScanner", error="invalid_token"');
+        if (auth.status === 401) reply.header("www-authenticate", `${challenge}, error="invalid_token"`);
         return reply.code(auth.status).send({
           jsonrpc: "2.0",
           id: null,
           error: {
             code: JSONRPC.INVALID_REQUEST,
-            message: auth.status === 401 ? "Invalid or revoked API key." : auth.error,
+            message: auth.status === 401 ? "Invalid, expired or revoked credential." : auth.error,
           },
         });
       }

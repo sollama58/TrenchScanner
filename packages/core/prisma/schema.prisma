@@ -175,6 +175,7 @@ model User {
   webPushSubscriptions WebPushSubscription[]
   /// Keys for the Model Alert websocket. The secret is shown once and stored only as a hash.
   apiKeys           UserApiKey[]
+  oauthGrants       OAuthGrant[]
   /// Read-only keys for the browser extension overlay. The secret is shown once and stored only as a hash.
   extensionKeys     ExtensionKey[]
   buddyWallets      BuddyWallet[]
@@ -2450,6 +2451,83 @@ model UserApiKey {
   revokedAt  DateTime?
 
   @@index([userId, revokedAt])
+}
+
+/// An app that may ask users to connect it to the MCP server (routes/oauth.ts, owner decision
+/// 2026-12-09 "OAuth from the start"). `id` is the OAuth client_id: a `tsc_` id this server issued
+/// at dynamic registration, or the https URL of a Client ID Metadata Document.
+model OAuthClient {
+  id                String    @id
+  /// "registered" (dynamic registration) or "metadata" (a Client ID Metadata Document).
+  kind              String
+  name              String
+  clientUri         String?
+  redirectUris      String[]
+  createdAt         DateTime  @default(now())
+  /// When a metadata document was last read; it is read again after a day.
+  metadataFetchedAt DateTime?
+
+  requests OAuthAuthRequest[]
+  grants   OAuthGrant[]
+}
+
+/// One authorization request, from /oauth/authorize to the code's redemption. Short-lived.
+model OAuthAuthRequest {
+  /// Random, unguessable: the consent page's link carries it.
+  id            String      @id
+  clientId      String
+  client        OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  state         String?
+  scope         String
+  resource      String
+  createdAt     DateTime    @default(now())
+  expiresAt     DateTime
+  userId        String?
+  decidedAt     DateTime?
+  /// HMAC of the authorization code, set when the user allows the app.
+  codeHash      String?     @unique
+  codeExpiresAt DateTime?
+  consumedAt    DateTime?
+  grantId       String?
+
+  @@index([expiresAt])
+}
+
+/// An app a user connected: what Settings lists and revokes. Its tokens die with it.
+model OAuthGrant {
+  id         String      @id @default(cuid())
+  userId     String
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId   String
+  client     OAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  scope      String
+  /// The MCP server's canonical URL the tokens are bound to (RFC 8707).
+  resource   String
+  createdAt  DateTime    @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  tokens OAuthToken[]
+
+  @@index([userId, revokedAt])
+}
+
+/// An access or refresh token, stored only as an HMAC. Refresh tokens rotate on use.
+model OAuthToken {
+  id        String     @id @default(cuid())
+  grantId   String
+  grant     OAuthGrant @relation(fields: [grantId], references: [id], onDelete: Cascade)
+  /// "access" or "refresh".
+  kind      String
+  tokenHash String     @unique
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+  revokedAt DateTime?
+
+  @@index([grantId])
+  @@index([expiresAt])
 }
 
 /// A browser extension overlay key: read-only access to the owner's alerts, token stats and overlay

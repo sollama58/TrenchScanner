@@ -47,6 +47,7 @@ import {
   loadSimulatorTab,
   loadHackathonTab,
   loadTradingModelsTab,
+  loadConnectTab,
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
@@ -111,6 +112,7 @@ const LazyHackathonTab = lazy(() => loadHackathonTab().then((m) => ({ default: m
 const LazyTradingModelsTab = lazy(() =>
   loadTradingModelsTab().then((m) => ({ default: m.TradingModelsTab })),
 );
+const LazyConnectTab = lazy(() => loadConnectTab().then((m) => ({ default: m.ConnectTab })));
 const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.Landing })));
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
 const SageHost = lazy(() => import("./components/SageView").then((m) => ({ default: m.SageHost })));
@@ -170,6 +172,11 @@ const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
  * figure, view-only, off the tab bar; each Profit links to #tradingmodels.
  */
 const TRADING_MODELS_TAB = { id: "tradingmodels" as Tab, label: "Trading models" };
+/**
+ * Approving an AI app's connection to the MCP server (Agentic Trading, 2026-12-09), at
+ * #connect?request=<id>, off the tab bar. Signed in only: a signed-out visitor signs in first.
+ */
+const CONNECT_TAB = { id: "connect" as Tab, label: "Connect an app" };
 /** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar leaves it out for now). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
@@ -489,6 +496,7 @@ export function App() {
   const SimulatorTab = loaded.simulator?.SimulatorTab ?? LazySimulatorTab;
   const HackathonTab = loaded.hackathon?.HackathonTab ?? LazyHackathonTab;
   const TradingModelsTab = loaded.tradingmodels?.TradingModelsTab ?? LazyTradingModelsTab;
+  const ConnectTab = loaded.connect?.ConnectTab ?? LazyConnectTab;
   const Landing = loaded.signin?.Landing ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
@@ -586,6 +594,7 @@ export function App() {
       LIGHTHOUSE_TAB,
       HACKATHON_TAB,
       TRADING_MODELS_TAB,
+      CONNECT_TAB,
     ].find((t) => t.id === tab)?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
@@ -773,8 +782,8 @@ export function App() {
               ) : (
                 <GuestLocked
                   label={
-                    [...TABS, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB].find((t) => t.id === tab)?.label ??
-                    "this"
+                    [...TABS, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB, CONNECT_TAB].find((t) => t.id === tab)
+                      ?.label ?? "this"
                   }
                   onConnect={connectWallet}
                 />
@@ -825,6 +834,7 @@ export function App() {
                   {tab === "simulator" && <SimulatorTab />}
                   {tab === "hackathon" && <HackathonTab />}
                   {tab === "tradingmodels" && <TradingModelsTab />}
+                  {tab === "connect" && <ConnectTab />}
                 </Suspense>
               </SectionBoundary>
             </div>
