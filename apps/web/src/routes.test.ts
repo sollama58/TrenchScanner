@@ -58,3 +58,19 @@ describe("#login", () => {
     expect(isLoginHash()).toBe(false);
   });
 });
+
+describe("the Trading Models page", () => {
+  it("is what #tradingmodels asks for, drawn for every reader and never warmed", () => {
+    at("#tradingmodels");
+    expect(tabFromHash()).toBe("tradingmodels");
+    expect(resolveTab("tradingmodels", { isAdmin: false, portfolioOn: false })).toBe("tradingmodels");
+    expect(TAB_DATA.tradingmodels).toEqual([]);
+  });
+
+  it("reads the readers' API and changes nothing", () => {
+    const page = readFileSync(resolve(import.meta.dirname, "tabs/TradingModelsTab.tsx"), "utf8");
+    expect(page).toMatch(/\/trading-models`/);
+    expect(page).not.toMatch(/\/admin\//);
+    expect(page).not.toMatch(/method: "POST"|<button/);
+  });
+});

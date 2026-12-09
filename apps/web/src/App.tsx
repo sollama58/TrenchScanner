@@ -46,6 +46,7 @@ import {
   loadFdsaTab,
   loadSimulatorTab,
   loadHackathonTab,
+  loadTradingModelsTab,
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
@@ -107,6 +108,9 @@ const LazyAdminTab = lazy(() => loadAdminTab().then((m) => ({ default: m.AdminTa
 const LazyFdsaTab = lazy(() => loadFdsaTab().then((m) => ({ default: m.FdsaTab })));
 const LazySimulatorTab = lazy(() => loadSimulatorTab().then((m) => ({ default: m.SimulatorTab })));
 const LazyHackathonTab = lazy(() => loadHackathonTab().then((m) => ({ default: m.HackathonTab })));
+const LazyTradingModelsTab = lazy(() =>
+  loadTradingModelsTab().then((m) => ({ default: m.TradingModelsTab })),
+);
 const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.Landing })));
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
 const SageHost = lazy(() => import("./components/SageView").then((m) => ({ default: m.SageHost })));
@@ -161,6 +165,11 @@ const LIGHTHOUSE_TAB = { id: "lighthouse" as Tab, label: "Lighthouse" };
  * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
  */
 const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
+/**
+ * The Trading Models page (user ask 2026-12-09): the entry and exit models behind every Profit
+ * figure, view-only, off the tab bar; each Profit links to #tradingmodels.
+ */
+const TRADING_MODELS_TAB = { id: "tradingmodels" as Tab, label: "Trading models" };
 /** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar leaves it out for now). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
@@ -479,6 +488,7 @@ export function App() {
   const FdsaTab = loaded.fdsa?.FdsaTab ?? LazyFdsaTab;
   const SimulatorTab = loaded.simulator?.SimulatorTab ?? LazySimulatorTab;
   const HackathonTab = loaded.hackathon?.HackathonTab ?? LazyHackathonTab;
+  const TradingModelsTab = loaded.tradingmodels?.TradingModelsTab ?? LazyTradingModelsTab;
   const Landing = loaded.signin?.Landing ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
@@ -567,9 +577,16 @@ export function App() {
   // A new tab, or signing in or out, is a new page: its load gets the full loader.
   useEffect(markNavigation, [tab, session.state]);
   const tabLabel =
-    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB, HACKATHON_TAB].find(
-      (t) => t.id === tab,
-    )?.label ?? "";
+    [
+      ...TABS,
+      ADMIN_TAB,
+      PORTFOLIO_TAB,
+      FDSA_TAB,
+      SIMULATOR_TAB,
+      LIGHTHOUSE_TAB,
+      HACKATHON_TAB,
+      TRADING_MODELS_TAB,
+    ].find((t) => t.id === tab)?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
       ? `Loading ${tabLabel || "TrenchScanner"}`
@@ -749,6 +766,10 @@ export function App() {
                 <Suspense fallback={<Boot />}>
                   <HackathonTab />
                 </Suspense>
+              ) : tab === "tradingmodels" ? (
+                <Suspense fallback={<Boot />}>
+                  <TradingModelsTab guest />
+                </Suspense>
               ) : (
                 <GuestLocked
                   label={
@@ -803,6 +824,7 @@ export function App() {
                   {tab === "fdsa" && <FdsaTab />}
                   {tab === "simulator" && <SimulatorTab />}
                   {tab === "hackathon" && <HackathonTab />}
+                  {tab === "tradingmodels" && <TradingModelsTab />}
                 </Suspense>
               </SectionBoundary>
             </div>

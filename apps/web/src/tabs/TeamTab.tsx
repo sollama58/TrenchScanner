@@ -13,6 +13,7 @@ import { STYLES, styleOf, type StyleKind, type TradingStyle } from "../modelStyl
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
+import { TradingModelsLink, exitProfit, exitProfitNote } from "../tradingProfit";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -33,7 +34,9 @@ export function cardFigures(e: LeaderboardEntry) {
     r4: live.goalRatePct,
     r10: live.tenXRatePct ?? null,
     catches: e.liveCatch?.pct ?? null,
-    ret: live.avgSimReturnPct ?? null,
+    // Profit on the exit model, per alert (tradingProfit.ts; display only, ranking stays on the ladder).
+    ret: live.avgExitReturnPct ?? null,
+    exit: exitProfit(live),
     graded: live.graded,
   };
 }
@@ -290,7 +293,9 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <span className="muted">
               adds {best.adds.toLocaleString()} runner{best.adds === 1 ? "" : "s"}
               {best.winRatePct !== null ? `, hits 2x on ${pct(best.winRatePct)}` : ""}
-              {best.avgReturnPct !== null ? `, ${signedPct(best.avgReturnPct)} per alert` : ""}
+              {bestEntry.composite.live.avgExitReturnPct != null
+                ? `, ${signedPct(bestEntry.composite.live.avgExitReturnPct)} per alert`
+                : ""}
             </span>
           </span>
           <button type="button" disabled={busy} onClick={() => toggle(best.id)}>
@@ -334,8 +339,10 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                     <dd className="num">{pct(f.catches, 1)}</dd>
                   </div>
                   <div>
-                    <dt>Profit</dt>
-                    <dd className="num">
+                    <dt>
+                      <TradingModelsLink compact>Profit</TradingModelsLink>
+                    </dt>
+                    <dd className="num" title={exitProfitNote(f.exit)}>
                       <Profit value={f.ret} />
                     </dd>
                   </div>
@@ -434,8 +441,9 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                         ))}
                       </div>
                       <div className="tb-card-foot small">
-                        <span className="muted">
-                          Profit per alert <Profit value={f.ret} />
+                        <span className="muted" title={exitProfitNote(f.exit)}>
+                          <TradingModelsLink compact>Profit per alert</TradingModelsLink>{" "}
+                          <Profit value={f.ret} />
                         </span>
                         {add?.adds && !on ? (
                           <span className="tb-gain">
@@ -577,7 +585,9 @@ function RateTile({ r }: { r: MixRate }) {
   return (
     <div className={`tb-rate r-${r.id}`}>
       <div className="tb-row">
-        <span className="small muted">{RATE_LABEL[r.id]}</span>
+        <span className="small muted">
+          {profit ? <TradingModelsLink>{RATE_LABEL[r.id]}</TradingModelsLink> : RATE_LABEL[r.id]}
+        </span>
         <span
           className={`num${profit && r.value !== null ? (r.value < 0 ? " tone-loss" : " tone-gain") : ""}`}
         >

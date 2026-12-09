@@ -2,6 +2,7 @@ import type { FeedMixRecord, Leaderboard, MixCoverage } from "../api";
 import { pct, signedPct } from "../format";
 import { intervalText, wilsonOfRate } from "../rates";
 import { CheckIcon, TargetIcon } from "./Icons";
+import { TradingModelsLink } from "../tradingProfit";
 
 /** Runners below which the meter's share reads as early rather than as a verdict. */
 export const MIN_RUNNERS_FOR_COVERAGE = 10;
@@ -134,7 +135,8 @@ export function mixRates(board: Leaderboard): { mix: FeedMixRecord; rates: MixRa
     mark: clamp(goal),
     onGoal: value !== null && value >= goal,
   });
-  const ret = mix.avgReturnPct;
+  // Profit on the exit model (tradingProfit.ts), each alert bought when it fired.
+  const ret = mix.exitReturnPct ?? null;
   // Profit is centred on break-even: the fill grows right for a gain and left for a loss.
   const profitAt = (n: number) => clamp(50 + (n / PROFIT_SPAN_PCT) * 50);
   return {
@@ -173,7 +175,9 @@ function MixRates({ board }: { board: Leaderboard }) {
         const width = profit ? Math.abs(r.fill - 50) : r.fill;
         return (
           <div className="cov-mix-row" key={r.id}>
-            <span className="cov-mix-label muted small">{r.label}</span>
+            <span className="cov-mix-label muted small">
+              {profit ? <TradingModelsLink compact>{r.label}</TradingModelsLink> : r.label}
+            </span>
             <span className="cov-track sm" aria-hidden>
               <span
                 className={`cov-fill${early ? " early" : ""}${r.onGoal ? " on-goal" : ""}${
@@ -186,7 +190,9 @@ function MixRates({ board }: { board: Leaderboard }) {
             <span
               className={`cov-mix-value num small${early ? " early" : ""}`}
               role="meter"
-              aria-label={profit ? "Combined average return per alert" : `Combined ${r.label} hit rate`}
+              aria-label={
+                profit ? "Combined profit per alert on the exit model" : `Combined ${r.label} hit rate`
+              }
               aria-valuemin={profit ? -PROFIT_SPAN_PCT : 0}
               aria-valuemax={profit ? PROFIT_SPAN_PCT : 100}
               aria-valuenow={r.value ?? 0}

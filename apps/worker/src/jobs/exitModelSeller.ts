@@ -17,25 +17,32 @@ export async function loadExitSeller(): Promise<{ id: string; seller: ExitSeller
     orderBy: { trainedAt: "desc" },
     select: { id: true, plan: true, learner: true, learnerCut: true },
   });
-  const plan = row ? readFdsaExitPlan(row.plan) : null;
-  if (!row || !plan) return null;
+  const seller = row ? exitSellerOf(row) : null;
+  return row && seller ? { id: row.id, seller } : null;
+}
+
+/** A saved ExitModel row as a seller; null when its plan doesn't read. */
+export function exitSellerOf(row: {
+  plan: unknown;
+  learner: unknown;
+  learnerCut: number | null;
+}): ExitSeller | null {
+  const plan = readFdsaExitPlan(row.plan);
+  if (!plan) return null;
   return {
-    id: row.id,
-    seller: {
-      plan,
-      // A trader whose cut is "never" sells as the rule alone does.
-      learned:
-        row.learner && row.learnerCut !== null
-          ? {
-              model: row.learner as unknown as Omit<BoostedCuratorParams, "threshold">,
-              cut: row.learnerCut,
-              plan,
-              // Only the replay reads it (model, cut, plan); the fit-time figures stay on ExitModel.
-              rows: 0,
-              sellShare: 0,
-              train: summarizeLab([]),
-            }
-          : null,
-    },
+    plan,
+    // A trader whose cut is "never" sells as the rule alone does.
+    learned:
+      row.learner && row.learnerCut !== null
+        ? {
+            model: row.learner as unknown as Omit<BoostedCuratorParams, "threshold">,
+            cut: row.learnerCut,
+            plan,
+            // Only the replay reads it (model, cut, plan); the fit-time figures stay on ExitModel.
+            rows: 0,
+            sellShare: 0,
+            train: summarizeLab([]),
+          }
+        : null,
   };
 }

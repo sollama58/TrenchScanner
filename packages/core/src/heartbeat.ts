@@ -50,7 +50,8 @@ export type HeartbeatJob =
   | "newpairs-holders"
   | "entry-timer"
   | "entry-timer-training"
-  | "price-path-backfill";
+  | "price-path-backfill"
+  | "alert-exit-pricing";
 
 /**
  * Which worker process runs a job. The worker is deployed as two processes (render.yaml): the
@@ -146,6 +147,8 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   "entry-timer-training": "trainer",
   // Rebuilds called coins' price paths from their trade tapes (pricePathBackfill.ts): database only.
   "price-path-backfill": "trainer",
+  // Prices each call on the exit model from its recorded path (alertExitPricing.ts): database only.
+  "alert-exit-pricing": "trainer",
 };
 
 /** Whether a process in `role` schedules `job`. */
@@ -303,6 +306,7 @@ export const JOB_LOCKED_JOBS: readonly HeartbeatJob[] = [
   "newpairs-holders",
   "entry-timer-training",
   "price-path-backfill",
+  "alert-exit-pricing",
 ];
 
 /**

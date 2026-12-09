@@ -105,7 +105,8 @@ describe("mixRates", () => {
     hitRate2xPct: 80,
     hitRate4xPct: 30.5,
     hitRate10xPct: 8.3,
-    avgReturnPct: -12.5,
+    avgReturnPct: -30,
+    exitReturnPct: -12.5,
     avgRunDoublings: 1.4,
     catch: { runners: 50, caught: 30, pct: 60 },
   };
@@ -121,7 +122,7 @@ describe("mixRates", () => {
     const profit = rates[3]!;
     expect(profit.mark).toBe(50);
     expect(profit.fill).toBe(37.5);
-    expect(mixRates(withMix({ ...record, avgReturnPct: 400 }))!.rates[3]!.fill).toBe(100);
+    expect(mixRates(withMix({ ...record, exitReturnPct: 400 }))!.rates[3]!.fill).toBe(100);
   });
 
   it("shows nothing without a record or with no models", () => {

@@ -2,12 +2,20 @@ import { Worker } from "node:worker_threads";
 import { createLogger } from "@trenchscanner/core";
 import { runEntryTimerTrainingJob } from "../jobs/entryTimerTrainingJob.js";
 import { runFdsaExitLabJob } from "../jobs/fdsaExitLabJob.js";
+import { runAlertExitPricingJob } from "../jobs/alertExitPricing.js";
 import type { JobRunMeta } from "../scheduler.js";
 
 const logger = createLogger("stack-training");
 
 /** The entry and exit models' training jobs, each run on a thread of its own. */
-export type StackJob = "fdsa-exit-lab" | "entry-timer-training";
+export type StackJob = "fdsa-exit-lab" | "entry-timer-training" | "alert-exit-pricing";
+
+/** Each stack job's run, as the thread (stackJobThread.ts) and the inline path call it. */
+export const STACK_JOBS: Record<StackJob, () => Promise<JobRunMeta>> = {
+  "fdsa-exit-lab": () => runFdsaExitLabJob(),
+  "entry-timer-training": () => runEntryTimerTrainingJob(),
+  "alert-exit-pricing": () => runAlertExitPricingJob(),
+};
 
 type ThreadMessage = { ok: true; meta: JobRunMeta } | { ok: false; error: string };
 
@@ -31,7 +39,7 @@ const THREAD_MAX_HEAP_MB = 1024;
  */
 export async function runStackJobOffThread(job: StackJob): Promise<JobRunMeta> {
   if (import.meta.url.endsWith(".ts")) {
-    return job === "fdsa-exit-lab" ? runFdsaExitLabJob() : runEntryTimerTrainingJob();
+    return STACK_JOBS[job]();
   }
   const threadUrl = new URL("./stackJobThread.js", import.meta.url);
   return new Promise<JobRunMeta>((resolve, reject) => {

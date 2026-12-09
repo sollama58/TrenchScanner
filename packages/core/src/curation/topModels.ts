@@ -74,6 +74,9 @@ export interface TopModelStanding {
   /** Graded calls with a simulated exit-plan return, and their sum in percent. */
   simCalls?: number;
   sumSimReturnPct?: number;
+  /** Calls priced on the exit model (bought at the alert) and their net returns' sum: Profit, display only. */
+  exitPriced?: number;
+  sumExitReturnPct?: number;
   /** The record's composite score (recordScore, live catch included), 0-100; null with nothing graded. */
   score?: number | null;
 }
@@ -85,6 +88,12 @@ export interface Last24h {
   hitRate2xPct: number | null;
   /** Average exit-plan return in percent; null with no simulated returns. */
   avgReturnPct: number | null;
+  /**
+   * Average net return on the exit model, each call bought at its alert (CuratedAlert.exitReturnPct):
+   * what the model picker's Profit shows (user picks 2026-12-09). Display only: "best" still reads
+   * avgReturnPct.
+   */
+  exitReturnPct: number | null;
   /** Has the graded calls (and can call) to be ranked for the top models and "best". */
   qualifies: boolean;
 }
@@ -94,6 +103,7 @@ export function last24hOf(s: TopModelStanding, minGraded = TOP_MODELS_MIN_GRADED
     graded: s.graded,
     hitRate2xPct: s.graded > 0 ? (100 * s.wins) / s.graded : null,
     avgReturnPct: (s.simCalls ?? 0) > 0 ? (s.sumSimReturnPct ?? 0) / s.simCalls! : null,
+    exitReturnPct: (s.exitPriced ?? 0) > 0 ? (s.sumExitReturnPct ?? 0) / s.exitPriced! : null,
     qualifies: s.calling && s.graded >= minGraded,
   };
 }
@@ -249,6 +259,8 @@ export function loadTopModels(
           wins: r?.wins ?? 0,
           simCalls: r?.simCalls ?? 0,
           sumSimReturnPct: r?.sumSimReturnPct ?? 0,
+          exitPriced: r?.exit?.priced ?? 0,
+          sumExitReturnPct: r?.exit?.sumReturnPct ?? 0,
         };
       });
     const daily = standingsOf(day, dayCatch);
