@@ -1,24 +1,21 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { AboutDetails } from "./AboutDetails";
 import { BrainIcon, CloseIcon, SlidersIcon } from "./Icons";
-import { HoldersScene, RosterScene, ScanScene, TourBot, YoursScene } from "./TourScenes";
+import { HoldersScene, RosterScene, ScanScene, YoursScene } from "./TourScenes";
 import { GUEST_DELAY_MINUTES } from "../session";
 import { useWinTarget, winWindowShort } from "../winTarget";
 import { type MeasuredGoals, useMeasuredGoals } from "../measuredGoals";
 import type { WinTargetView } from "../api";
-import type { StyleKind } from "../modelStyle";
 import { pct } from "../format";
 import { PRO_MODE_PERKS } from "./ProModeCard";
 import "./tour.css";
 
 type Targets = { hitRate2xPct: number; hitRate4xPct: number };
 
-/** The tour's three candidate looks (user ask 2026-12-09: "show me 3 different possible styles"). */
-export type TourLook = "arcade" | "spotlight" | "guide";
-
 /**
  * The Live tab's "how this works": a four-page tour in plain words starring the models' pixel bots
- * (user ask 2026-12-09: remake it in four pages, with the new model sprites and animation), with
+ * (user ask 2026-12-09: remake it in four pages, with the new model sprites and animation; the
+ * owner picked the "Arcade cabinet" look of three: a CRT screen, stage tabs, pixel buttons), with
  * the full fine print one tap away (AboutDetails). A native modal dialog, so Escape, focus and the
  * backdrop come with it; the arrow keys page the tour. It opens by itself the first time a wallet
  * (or a guest) lands on the Live tab (see intro.ts) and from the info button by the feed heading
@@ -29,26 +26,16 @@ export function AboutModal({
   onClose,
   targets,
   guest = false,
-  look = "arcade",
 }: {
   open: boolean;
   onClose: () => void;
   targets: Targets;
   guest?: boolean;
-  look?: TourLook;
 }) {
   const win = useWinTarget();
   const measured = useMeasuredGoals(guest);
   return (
-    <TourDialog
-      open={open}
-      onClose={onClose}
-      targets={targets}
-      guest={guest}
-      win={win}
-      measured={measured}
-      look={look}
-    />
+    <TourDialog open={open} onClose={onClose} targets={targets} guest={guest} win={win} measured={measured} />
   );
 }
 
@@ -60,7 +47,6 @@ export function TourDialog({
   guest,
   win,
   measured,
-  look,
 }: {
   open: boolean;
   onClose: () => void;
@@ -68,7 +54,6 @@ export function TourDialog({
   guest: boolean;
   win: WinTargetView;
   measured: MeasuredGoals | null;
-  look: TourLook;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0);
@@ -108,7 +93,7 @@ export function TourDialog({
   return (
     <dialog
       ref={ref}
-      className={`about-modal tour-modal tour-${look}`}
+      className="about-modal tour-modal"
       aria-labelledby="about-title"
       onClose={(e) => {
         // Only this dialog's own close: a nested dialog's close bubbles up through React.
@@ -142,11 +127,11 @@ export function TourDialog({
               <h2 id="about-title" className="tour-brand">
                 {title}
               </h2>
-              <Progress pages={pages} at={at} go={go} look={look} />
+              <Progress pages={pages} at={at} go={go} />
               {close}
             </header>
             <div className="tour-page" key={at} aria-live="polite">
-              {look === "guide" ? <GuidePage page={page} /> : <StagePage page={page} look={look} />}
+              <StagePage page={page} />
             </div>
             <footer className="tour-foot">
               <button type="button" className="ghost tour-fine" onClick={() => setDetails(true)}>
@@ -163,11 +148,11 @@ export function TourDialog({
                 </button>
                 {at < last ? (
                   <button type="button" className="button primary tour-next" onClick={() => go(at + 1)}>
-                    {look === "arcade" ? "Next ▶" : "Next"}
+                    Next ▶
                   </button>
                 ) : (
                   <button type="button" className="button primary tour-next" onClick={onClose}>
-                    {look === "arcade" ? "Start ▶" : "Let's go"}
+                    Start ▶
                   </button>
                 )}
               </div>
@@ -180,17 +165,7 @@ export function TourDialog({
 }
 
 /** Where you are in the tour: a tab per page, so any page is one tap away. */
-function Progress({
-  pages,
-  at,
-  go,
-  look,
-}: {
-  pages: TourPage[];
-  at: number;
-  go: (n: number) => void;
-  look: TourLook;
-}) {
+function Progress({ pages, at, go }: { pages: TourPage[]; at: number; go: (n: number) => void }) {
   return (
     <div className="tour-progress" role="tablist" aria-label="Tour pages">
       {pages.map((p, i) => (
@@ -203,8 +178,7 @@ function Progress({
           className={i === at ? "on" : i < at ? "done" : ""}
           onClick={() => go(i)}
         >
-          {look === "guide" && <TourBot kind={p.guide} />}
-          <span className="tour-tab-label">{p.tab}</span>
+          {p.tab}
         </button>
       ))}
     </div>
@@ -213,13 +187,13 @@ function Progress({
 
 const n = (i: number) => ({ "--n": i }) as CSSProperties;
 
-/** Arcade and Spotlight: the page's scene up top, then its words. */
-function StagePage({ page, look }: { page: TourPage; look: TourLook }) {
+/** The page's scene on the CRT screen up top, then its words. */
+function StagePage({ page }: { page: TourPage }) {
   return (
     <>
       <div className="tour-stage">
         {page.scene}
-        {look === "arcade" && <span className="tour-crt" aria-hidden />}
+        <span className="tour-crt" aria-hidden />
       </div>
       <span className="eyebrow tour-kicker num">{page.kicker}</span>
       <h3 className="tour-title">{page.title}</h3>
@@ -234,45 +208,12 @@ function StagePage({ page, look }: { page: TourPage; look: TourLook }) {
   );
 }
 
-/** Guide: the page's bot says the gist, then hands over the scene and the words as messages. */
-function GuidePage({ page }: { page: TourPage }) {
-  return (
-    <div className="tour-chat">
-      <div className="tour-host">
-        <span className="tour-guide-pad">
-          <TourBot kind={page.guide} />
-        </span>
-        <span className="tour-guide-name">{page.guideName}</span>
-      </div>
-      <div className="tour-thread">
-        <span className="eyebrow tour-kicker num">{page.kicker}</span>
-        <h3 className="tour-title">{page.title}</h3>
-        <p className="tour-said" style={n(0)}>
-          {page.gist}
-        </p>
-        <div className="tour-stage tour-block" style={n(1)}>
-          {page.scene}
-        </div>
-        {page.blocks.map((b, i) => (
-          <div key={i} className="tour-block tour-bubble" style={n(i + 2)}>
-            {b}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 interface TourPage {
   key: string;
   /** The short name on its tab. */
   tab: string;
   kicker: string;
   title: string;
-  /** The bot that hosts it (Guide look), and what it says first. */
-  guide: StyleKind;
-  guideName: string;
-  gist: string;
   scene: React.ReactNode;
   blocks: React.ReactNode[];
 }
@@ -304,9 +245,6 @@ function tourPages(
       tab: "Scan",
       kicker: "1 · Scan",
       title: "We find the few coins worth a look",
-      guide: "safe",
-      guideName: "Safe Play",
-      gist: "I check every new coin at the door. Most of them don't get in.",
       scene: <ScanScene />,
       blocks: [
         <p key="lead" className="tour-lead">
@@ -332,9 +270,6 @@ function tourPages(
       tab: "Call",
       kicker: "2 · Call",
       title: "Your filters and the models call the alerts",
-      guide: "sniper",
-      guideName: "Sharpshooter",
-      gist: "We're the models. Twelve trading styles, and each of us calls coins our own way.",
       scene: <RosterScene />,
       blocks: [
         <div key="pair" className="tour-pair">
@@ -402,9 +337,6 @@ function tourPages(
       tab: "Holders",
       kicker: "3 · Holders",
       title: "See who really holds the coin",
-      guide: "pattern",
-      guideName: "Pattern Finder",
-      gist: "One buyer can hide behind a dozen wallets. I follow the money back to who paid for them.",
       scene: <HoldersScene />,
       blocks: [
         <p key="lead" className="tour-lead">
@@ -441,11 +373,6 @@ function tourPages(
       tab: guest ? "Join" : "Yours",
       kicker: guest ? "4 · Join" : "4 · Yours",
       title: guest ? "You're looking around as a guest" : "Make the feed yours",
-      guide: "team",
-      guideName: "Team Pick",
-      gist: guest
-        ? `You see our calls ${GUEST_DELAY_MINUTES} minutes late. Connect a wallet and we call them to you live.`
-        : "Set us up how you like. We'll be watching the trenches.",
       scene: <YoursScene guest={guest} />,
       blocks: [
         guest ? (

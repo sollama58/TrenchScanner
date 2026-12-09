@@ -1,5 +1,5 @@
-/* The Live tab's tour (AboutModal) and its moving pictures (TourScenes), in three looks:
-   .tour-arcade, .tour-spotlight and .tour-guide (user ask 2026-12-09). */
+/* The Live tab's tour (AboutModal) and its moving pictures (TourScenes), in the "Arcade cabinet"
+   look the owner picked of three (2026-12-09): a CRT screen in either theme, stage tabs, pixel buttons. */
 
 /* ---------- Shared frame ---------- */
 dialog.tour-modal {
@@ -918,8 +918,8 @@ dialog.tour-modal {
   }
 }
 
-/* ---------- Look 1: Arcade cabinet ---------- */
-dialog.tour-arcade {
+/* ---------- The look: an arcade cabinet (owner pick 2026-12-09, of three) ---------- */
+dialog.tour-modal {
   /* A game screen in either theme. */
   --ink: #eef1f8;
   --ink-2: #b9c0d4;
@@ -939,23 +939,23 @@ dialog.tour-arcade {
     0 0 0 4px #000,
     0 0 48px -6px rgba(255, 106, 31, 0.55);
 }
-.tour-arcade .tour-brand,
-.tour-arcade .tour-kicker,
-.tour-arcade .tour-title,
-.tour-arcade .tour-progress button,
-.tour-arcade .tour-foot button {
+.tour-modal .tour-brand,
+.tour-modal .tour-kicker,
+.tour-modal .tour-title,
+.tour-modal .tour-progress button,
+.tour-modal .tour-foot button {
   font-family: var(--mono);
   text-transform: uppercase;
 }
-.tour-arcade .tour-brand {
+.tour-modal .tour-brand {
   color: var(--tour-px);
   letter-spacing: 0.12em;
   font-size: 12px;
 }
-.tour-arcade .tour-progress {
+.tour-modal .tour-progress {
   gap: 4px;
 }
-.tour-arcade .tour-progress button {
+.tour-modal .tour-progress button {
   height: 22px;
   font-size: 10px;
   letter-spacing: 0.1em;
@@ -964,17 +964,17 @@ dialog.tour-arcade {
   border: 2px solid #252b48;
   border-radius: 2px;
 }
-.tour-arcade .tour-progress button.done {
+.tour-modal .tour-progress button.done {
   color: #c2c8da;
   background: #1d2340;
 }
-.tour-arcade .tour-progress button.on {
+.tour-modal .tour-progress button.on {
   color: #0a0c18;
   background: var(--tour-px);
   border-color: #ffb08a;
   box-shadow: 0 0 12px rgba(255, 106, 31, 0.6);
 }
-.tour-arcade .tour-stage {
+.tour-modal .tour-stage {
   border-radius: 10px;
   border: 3px solid #1f2547;
   background: radial-gradient(80% 90% at 50% 40%, #151a3a, #070914 85%), #070914;
@@ -1000,14 +1000,14 @@ dialog.tour-arcade {
     opacity: 0.7;
   }
 }
-.tour-arcade .tour-kicker {
+.tour-modal .tour-kicker {
   color: #ffd36b;
   letter-spacing: 0.14em;
 }
-.tour-arcade .tour-kicker::before {
+.tour-modal .tour-kicker::before {
   content: "Stage ";
 }
-.tour-arcade .about-body h3.tour-title {
+.tour-modal .about-body h3.tour-title {
   font-size: 19px;
   letter-spacing: 0.02em;
   color: #fff;
@@ -1024,13 +1024,13 @@ dialog.tour-arcade {
     clip-path: inset(0 0 0 0);
   }
 }
-.tour-arcade .tour-pair > div,
-.tour-arcade .tour-duo > div,
-.tour-arcade .tour-goal {
+.tour-modal .tour-pair > div,
+.tour-modal .tour-duo > div,
+.tour-modal .tour-goal {
   border-radius: 4px;
   border-width: 2px;
 }
-.tour-arcade .tour-checks li::before {
+.tour-modal .tour-checks li::before {
   content: "";
   width: 12px;
   height: 12px;
@@ -1043,18 +1043,18 @@ dialog.tour-arcade {
     0 0 8px rgba(74, 222, 128, 0.6);
   animation-timing-function: steps(2);
 }
-.tour-arcade .tour-keys li::before {
+.tour-modal .tour-keys li::before {
   border-radius: 0;
   background: var(--tour-px);
 }
-.tour-arcade .tour-foot {
+.tour-modal .tour-foot {
   border-top: 2px dashed #252b48;
 }
-.tour-arcade .tour-foot button {
+.tour-modal .tour-foot button {
   font-size: 12px;
   letter-spacing: 0.08em;
 }
-.tour-arcade .tour-foot .tour-next {
+.tour-modal .tour-foot .tour-next {
   border-radius: 3px;
   background: var(--tour-px);
   color: #140700;
@@ -1064,11 +1064,11 @@ dialog.tour-arcade {
     0 0 18px rgba(255, 106, 31, 0.45);
   transition: transform 0.06s;
 }
-.tour-arcade .tour-foot .tour-next:active {
+.tour-modal .tour-foot .tour-next:active {
   transform: translateY(3px);
   box-shadow: 0 1px 0 #8a2e00;
 }
-.tour-arcade .tour-foot .tour-next:not(:hover) {
+.tour-modal .tour-foot .tour-next:not(:hover) {
   animation: tour-press 1.2s steps(1) infinite;
 }
 @keyframes tour-press {
@@ -1079,262 +1079,9 @@ dialog.tour-arcade {
   }
 }
 
-/* ---------- Look 2: Spotlight ---------- */
-dialog.tour-spotlight {
-  width: min(640px, calc(100vw - 32px));
-  border-radius: 22px;
-  background:
-    radial-gradient(90% 40% at 50% 0%, color-mix(in srgb, var(--brand-a) 16%, transparent), transparent 70%),
-    var(--surface-solid);
-  box-shadow:
-    0 30px 80px -30px rgba(0, 0, 0, 0.8),
-    0 0 0 1px color-mix(in srgb, var(--brand-a) 25%, transparent);
-}
-.tour-spotlight .tour-progress {
-  gap: 8px;
-  align-items: stretch;
-}
-.tour-spotlight .tour-progress button {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 600;
-  text-align: left;
-}
-.tour-spotlight .tour-progress button::before {
-  content: "";
-  order: 2;
-  height: 3px;
-  border-radius: 3px;
-  background:
-    linear-gradient(var(--brand-a), var(--brand-a)) 0 0 / var(--fill, 0%) 100% no-repeat,
-    var(--surface-3);
-}
-.tour-spotlight .tour-progress button.done {
-  --fill: 100%;
-}
-.tour-spotlight .tour-progress button.on {
-  --fill: 100%;
-  color: var(--ink);
-}
-.tour-spotlight .tour-progress button.on::before {
-  animation: tour-fill 0.5s ease-out both;
-}
-@keyframes tour-fill {
-  from {
-    background-size:
-      0% 100%,
-      auto;
-  }
-}
-.tour-spotlight .tour-stage {
-  margin: 0 -24px 16px;
-  border-radius: 0;
-  background:
-    radial-gradient(
-      60% 90% at 50% 100%,
-      color-mix(in srgb, var(--brand-a) 34%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(180deg, #0c0d12, #050507);
-  mask-image: linear-gradient(180deg, #000 82%, transparent);
-}
-.tour-spotlight .tour-stage .ts-scene {
-  animation: tour-zoom 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@keyframes tour-zoom {
-  from {
-    transform: scale(1.08);
-    filter: blur(3px);
-    opacity: 0;
-  }
-}
-.tour-spotlight .about-body h3.tour-title {
-  font-size: 26px;
-  font-weight: 750;
-  letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--ink) 40%, var(--brand-a));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.tour-spotlight .tour-pair > div,
-.tour-spotlight .tour-duo > div {
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
-  backdrop-filter: blur(8px);
-}
-.tour-spotlight .tour-goal {
-  border-radius: 14px;
-}
-.tour-spotlight .tour-foot {
-  border-top: 0;
-  background: linear-gradient(180deg, transparent, var(--surface-solid) 30%);
-}
-.tour-spotlight .tour-foot button {
-  border-radius: 999px;
-}
-.tour-spotlight .tour-foot .tour-next {
-  padding-inline: 22px;
-  background: linear-gradient(135deg, #ff8a3d, var(--brand-a));
-  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--brand-a) 80%, transparent);
-}
-
-/* ---------- Look 3: Bot guide ---------- */
-dialog.tour-guide {
-  width: min(700px, calc(100vw - 32px));
-  border-radius: 18px;
-}
-.tour-guide .tour-progress {
-  gap: 4px;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--surface-2);
-}
-.tour-guide .tour-progress button {
-  padding: 4px 6px;
-  border-radius: 9px;
-  font-weight: 600;
-  transition:
-    background 0.2s,
-    color 0.2s;
-}
-.tour-guide .tour-progress .ts-bot {
-  position: static;
-  width: 22px;
-  filter: grayscale(0.8) brightness(0.8);
-}
-.tour-guide .tour-progress button.on {
-  color: var(--ink);
-  background: var(--surface-solid);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
-}
-.tour-guide .tour-progress button.on .ts-bot,
-.tour-guide .tour-progress button.done .ts-bot {
-  filter: none;
-}
-.tour-chat {
-  display: grid;
-  grid-template-columns: 132px 1fr;
-  gap: 18px;
-}
-.tour-guide-pad {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 132px;
-  height: 132px;
-  border-radius: 28px;
-}
-.tour-guide-pad .ts-bot {
-  position: relative;
-  width: 104px;
-  z-index: 1;
-  animation:
-    tour-guide-in 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both,
-    ts-bob 1.6s steps(2) 0.6s infinite;
-}
-.tour-guide-pad::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background:
-    radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--brand-a) 30%, transparent), transparent 65%),
-    var(--surface-2);
-  border: 1px solid color-mix(in srgb, var(--brand-a) 35%, transparent);
-}
-.tour-guide-pad::after {
-  content: "";
-  position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: 14px;
-  height: 8px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.45);
-  filter: blur(2px);
-}
-@keyframes tour-guide-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px) scale(0.6);
-  }
-}
-.tour-guide-name {
-  display: block;
-  margin-top: 8px;
-  text-align: center;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.tour-chat > .tour-host {
-  position: sticky;
-  top: 0;
-  align-self: start;
-}
-.tour-thread {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-.tour-thread .tour-title {
-  margin-bottom: 0 !important;
-}
-.about-body p.tour-said {
-  position: relative;
-  margin: 0;
-  padding: 12px 14px;
-  border-radius: 4px 16px 16px 16px;
-  font-size: 15px;
-  line-height: 1.5;
-  color: var(--ink);
-  background: color-mix(in srgb, var(--brand-a) 14%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--brand-a) 35%, transparent);
-  animation: tour-said 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) 0.25s both;
-  transform-origin: 0 0;
-}
-@keyframes tour-said {
-  from {
-    opacity: 0;
-    transform: scale(0.7);
-  }
-}
-.tour-guide .tour-stage {
-  margin: 0;
-  border-radius: 4px 16px 16px 16px;
-  background: linear-gradient(180deg, #0f1222, #07080f);
-  border: 1px solid var(--border);
-}
-.tour-bubble {
-  padding: 12px 14px;
-  border-radius: 4px 16px 16px 16px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-}
-.tour-bubble:has(> .tour-pair, > .tour-duo, > .tour-goal) {
-  padding: 0;
-  background: none;
-  border: 0;
-}
-.tour-bubble > p {
-  margin: 0;
-}
-.tour-guide .tour-block {
-  animation-delay: calc(var(--n, 0) * 220ms + 300ms);
-}
-.tour-guide .about-body h3.tour-title {
-  margin-top: 2px;
-}
-
 /* ---------- Phones ---------- */
 @media (max-width: 640px) {
-  .tour-modal {
+  dialog.tour-modal {
     width: calc(100vw - 16px);
   }
   .about-body h2.tour-brand {
@@ -1351,37 +1098,6 @@ dialog.tour-guide {
   .tour-foot {
     margin: 12px -16px 0;
     padding: 10px 16px 14px;
-  }
-  .tour-spotlight .tour-stage {
-    margin: 0 -16px 14px;
-  }
-  .tour-chat {
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-  .tour-chat > .tour-host {
-    position: static;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .tour-guide-pad {
-    width: 64px;
-    height: 64px;
-    border-radius: 18px;
-  }
-  .tour-guide-pad .ts-bot {
-    width: 50px;
-  }
-  .tour-guide-pad::after {
-    bottom: 6px;
-    height: 5px;
-  }
-  .tour-guide-name {
-    margin: 0;
-  }
-  .tour-guide .tour-progress .tour-tab-label {
-    display: none;
   }
 }
 
