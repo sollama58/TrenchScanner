@@ -1459,6 +1459,14 @@ export interface RecordSummary {
   simCalls?: number;
   avgSimReturnPct?: number | null;
   totalSimReturnPct?: number | null;
+  /**
+   * The same calls on the trading models (the entry timer and exit model serving at each alert,
+   * #tradingmodels): calls priced, the ones the timer bought, and their average net return a trade.
+   * What Profit shows (owner decision 2026-12-09, display only). Absent from older API builds.
+   */
+  stackPriced?: number;
+  stackBought?: number;
+  avgStackReturnPct?: number | null;
   score: number | null;
 }
 
@@ -1623,6 +1631,8 @@ export interface LeaderboardEntry {
     graded: number;
     hitRate2xPct: number | null;
     avgReturnPct: number | null;
+    /** A trade on the trading models (Entry + Exit), what Profit shows; absent from older API builds. */
+    stackReturnPct?: number | null;
     qualifies: boolean;
   } | null;
   status: "calling" | "silent" | "untrained";
@@ -1882,6 +1892,10 @@ export interface FeedMixRecord {
   hitRate10xPct: number | null;
   /** Average simulated return per graded call under the exit plan, in percent. */
   avgReturnPct: number | null;
+  /** The same calls on the trading models: average net return a trade of the bought ones (Profit). */
+  stackReturnPct?: number | null;
+  stackPriced?: number;
+  stackBought?: number;
   avgRunDoublings: number | null;
   /** The share of the window's runners the mix called at a winning moment. */
   catch: LiveCatch;

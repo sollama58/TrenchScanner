@@ -147,6 +147,22 @@ describe.skipIf(!dbAvailable)("guest feed", () => {
     expect(res.body).not.toContain("secret reasoning");
   });
 
+  it("serves the Trading Models page: the entry and exit models, aggregates only", async () => {
+    const res = await app.inject({ method: "GET", url: "/guest/trading-models" });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      days: number;
+      entry: { model: unknown; live: { graded: number }; liveStack: unknown };
+      exit: unknown;
+      runs: unknown[];
+    };
+    expect(body.days).toBe(7);
+    expect(typeof body.entry.live.graded).toBe("number");
+    expect(Array.isArray(body.runs)).toBe(true);
+    // No trees, no call ids: the trained models' insides stay in Admin.
+    expect(res.body).not.toMatch(/"trees"|"mint"|"curatedAlertId"/);
+  });
+
   it("serves the top models beside the typical KOL, a window per column", async () => {
     const res = await app.inject({ method: "GET", url: "/guest/models/vs-kols" });
     expect(res.statusCode).toBe(200);
@@ -280,6 +296,8 @@ describe.skipIf(!dbAvailable)("top-models default feed", () => {
       graded: TOP_MODELS_RANK_MIN_GRADED,
       hitRate2xPct: 50,
       avgReturnPct: -10,
+      // Not priced on the trading models: Profit shows a dash, the pick is unchanged.
+      stackReturnPct: null,
       qualifies: true,
     });
     expect(picked.last24h.get(lucky)).toMatchObject({ graded: 2, hitRate2xPct: 100, qualifies: false });

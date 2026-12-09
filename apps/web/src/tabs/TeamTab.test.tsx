@@ -23,6 +23,9 @@ const entry = (
         goalRatePct: 7,
         tenXRatePct: 1.5,
         avgSimReturnPct: -4,
+        avgStackReturnPct: 3.5,
+        stackBought: 12,
+        stackPriced: 40,
       },
     },
   }) as unknown as LeaderboardEntry;
@@ -57,13 +60,14 @@ describe("shelvesOf", () => {
 });
 
 describe("cardFigures", () => {
-  it("reads the live record and the live catch", () => {
+  it("reads the live record and the live catch, Profit on the trading models", () => {
     expect(cardFigures(entry("a", "catch", "trees"))).toEqual({
       r2: 22.5,
       r4: 7,
       r10: 1.5,
       catches: 40,
-      ret: -4,
+      ret: 3.5,
+      stack: { value: 3.5, bought: 12, priced: 40 },
       graded: 50,
     });
   });

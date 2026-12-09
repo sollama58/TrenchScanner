@@ -6,7 +6,13 @@ const entry = (id: string, rank: number, graded: number, rate: number | null): L
   ({
     id,
     rank,
-    last24h: { graded, hitRate2xPct: rate, avgReturnPct: null, qualifies: graded >= 30 },
+    last24h: {
+      graded,
+      hitRate2xPct: rate,
+      avgReturnPct: null,
+      stackReturnPct: null,
+      qualifies: graded >= 30,
+    },
   }) as never;
 
 describe("byLast24h", () => {

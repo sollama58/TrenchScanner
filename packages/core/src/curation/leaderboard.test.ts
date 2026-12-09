@@ -16,6 +16,7 @@ import {
   recordScore,
   scoreBand,
   scoreParts,
+  summarizeRecord,
   tenXGradedOf,
   withLiveCatch,
   type CallRecord,
@@ -556,6 +557,26 @@ describe("feedCatch", () => {
       runners: 0,
       pct: null,
       since: null,
+    });
+  });
+});
+
+describe("summarizeRecord on the trading models", () => {
+  it("averages the trades the entry model bought, and scores nothing on them", () => {
+    const base = { ...emptyRecord(), calls: 4, graded: 4, wins: 2, simCalls: 4, sumSimReturnPct: -40 };
+    const priced = summarizeRecord({ ...base, stack: { priced: 4, bought: 3, sumReturnPct: 10 } }, targets);
+    expect(priced).toMatchObject({
+      stackPriced: 4,
+      stackBought: 3,
+      avgStackReturnPct: 3.3,
+      avgSimReturnPct: -10,
+    });
+    // Display only: the score is the same with or without the stack figures.
+    expect(priced.score).toBe(summarizeRecord(base, targets).score);
+    expect(summarizeRecord(base, targets)).toMatchObject({
+      stackPriced: 0,
+      stackBought: 0,
+      avgStackReturnPct: null,
     });
   });
 });

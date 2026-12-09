@@ -34,8 +34,16 @@ describe.skipIf(!dbAvailable)("liveCallRecords", () => {
     await prisma.curatedAlert.createMany({
       data: [
         // On the fill target the first lost (stopped out) and the second won: the reverse of the label.
-        { ...alert("a", 10, true, 400), simReturnPct: 191, fillWin: false, fillReturnPct: -32 },
-        { ...alert("a", 20, false), simReturnPct: -50, fillWin: true, fillReturnPct: 94 },
+        // On the trading models the first was bought (+40), the second skipped, the third not priced.
+        {
+          ...alert("a", 10, true, 400),
+          simReturnPct: 191,
+          fillWin: false,
+          fillReturnPct: -32,
+          stackBought: true,
+          stackReturnPct: 40,
+        },
+        { ...alert("a", 20, false), simReturnPct: -50, fillWin: true, fillReturnPct: 94, stackBought: false },
         alert("a", 30, null),
         alert("b", 5, true),
         alert("b", 50, true), // before b's lane was born - excluded
@@ -64,6 +72,7 @@ describe.skipIf(!dbAvailable)("liveCallRecords", () => {
       simCalls: 0,
       sumSimReturnPct: 0,
       sumRun: 0,
+      stack: { priced: 0, bought: 0, sumReturnPct: 0 },
     });
     expect(batched.get(`${TAG}-a`)).toMatchObject({
       calls: 3,
@@ -72,6 +81,7 @@ describe.skipIf(!dbAvailable)("liveCallRecords", () => {
       goals: 1,
       simCalls: 2,
       sumSimReturnPct: 141,
+      stack: { priced: 2, bought: 1, sumReturnPct: 40 },
     });
     // The 5x win runs log2(5) doublings; the 2.5x miss has no recorded drawdown, so it counts 0.
     expect(batched.get(`${TAG}-a`)!.sumRun).toBeCloseTo(Math.log2(5), 6);
@@ -87,6 +97,7 @@ describe.skipIf(!dbAvailable)("liveCallRecords", () => {
       simCalls: 0,
       sumSimReturnPct: 0,
       sumRun: expect.any(Number),
+      stack: { priced: 0, bought: 0, sumReturnPct: 0 },
     });
     // The fill target's count is read only when asked for, beside the same label record.
     const withFill = await liveCallRecords(models, since, lanes, { fill: true });

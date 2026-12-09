@@ -13,11 +13,12 @@ import type {
 import { IN_SAMPLE_LABEL, runExamRates } from "../api";
 import { CutoffCurve, HBarChart } from "../components/Charts";
 import { ExitPlanInfo } from "../components/ExitPlanInfo";
+import { TradingModelsLink, stackProfit, stackProfitNote } from "../tradingProfit";
 import { cutoffPoints, perHourText } from "../cutoffCurve";
 import { toggledModels } from "../components/ModelPicker";
 import { ScoreBar } from "../components/ScoreBar";
 import { usePolling } from "../hooks";
-import { ago, multiple, pct, signedPct, stakes, tokenLabel, usd } from "../format";
+import { ago, multiple, pct, signedPct, tokenLabel, usd } from "../format";
 import { outcomeAt, outcomeBadge } from "../outcome";
 import {
   LEARNER_NAME,
@@ -287,16 +288,14 @@ function ModelDetail({
               />
               <div className="model-fig">
                 <label>
-                  Avg return per alert
-                  <ExitPlanInfo />
+                  <TradingModelsLink>Profit a trade</TradingModelsLink>
                 </label>
-                <span className={`num ${profitTone(live.avgSimReturnPct)}`}>
-                  {signedPct(live.avgSimReturnPct)}
+                <span className={`num ${profitTone(live.avgStackReturnPct ?? null)}`}>
+                  {signedPct(live.avgStackReturnPct ?? null)}
                 </span>
                 <small className="faint">
-                  {live.totalSimReturnPct != null
-                    ? `${stakes(live.totalSimReturnPct)} over ${live.simCalls ?? live.graded} alerts`
-                    : "No settled alerts yet"}
+                  {stackProfitNote(stackProfit(live))}
+                  {live.avgSimReturnPct != null ? ` · fixed plan ${signedPct(live.avgSimReturnPct)}` : ""}
                 </small>
               </div>
             </div>
@@ -316,7 +315,10 @@ function ModelDetail({
               the random-pick rate over the window. {RULE_NOTE}
             </p>
             <p className="faint small">
-              Profit follows one fixed <ExitPlanInfo text="exit plan" />
+              Profit is a trade on the <a href="#tradingmodels">trading models</a>: the entry model picks when
+              to buy each alert and the exit model when to sell, the ones serving when it fired, 1% paid each
+              way. The score and the board still grade every alert on one fixed{" "}
+              <ExitPlanInfo text="exit plan" />
               {board.exitPlan ? `: ${board.exitPlan}` : "."}
             </p>
           </section>
@@ -337,7 +339,10 @@ function ModelDetail({
                     <th className="r">4x</th>
                     <th className="r">10x</th>
                     <th className="r">
-                      Avg profit
+                      <TradingModelsLink compact>Profit</TradingModelsLink>
+                    </th>
+                    <th className="r">
+                      Fixed plan
                       <ExitPlanInfo />
                     </th>
                   </tr>
@@ -822,7 +827,13 @@ function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: Leaderbo
       </td>
       <td className={`r num ${rateTone(r.goalRatePct, t.hitRate4xPct, r.graded)}`}>{pct(r.goalRatePct)}</td>
       <td className="r num">{pct(r.tenXRatePct, 1)}</td>
-      <td className={`r num ${profitTone(r.avgSimReturnPct)}`}>{signedPct(r.avgSimReturnPct)}</td>
+      <td
+        className={`r num ${profitTone(r.avgStackReturnPct ?? null)}`}
+        title={stackProfitNote(stackProfit(r))}
+      >
+        {signedPct(r.avgStackReturnPct ?? null)}
+      </td>
+      <td className={`r num faint ${profitTone(r.avgSimReturnPct)}`}>{signedPct(r.avgSimReturnPct)}</td>
     </tr>
   );
 }
@@ -861,7 +872,9 @@ function PerfBreakdown({
         <span role="columnheader">4x</span>
         <span role="columnheader">10x</span>
         <span role="columnheader">Catch</span>
-        <span role="columnheader">Profit</span>
+        <span role="columnheader">
+          <TradingModelsLink compact>Profit</TradingModelsLink>
+        </span>
         <span role="columnheader" className="pc-perf-graded">
           Graded
         </span>
@@ -893,8 +906,12 @@ function PerfBreakdown({
                 <span role="cell" className="num">
                   {pct(row.liveCatch?.pct ?? null)}
                 </span>
-                <span role="cell" className={`num ${profitTone(r.avgSimReturnPct)}`}>
-                  {signedPct(r.avgSimReturnPct)}
+                <span
+                  role="cell"
+                  className={`num ${profitTone(r.avgStackReturnPct ?? null)}`}
+                  title={stackProfitNote(stackProfit(r))}
+                >
+                  {signedPct(r.avgStackReturnPct ?? null)}
                 </span>
                 <span role="cell" className="num pc-perf-graded">
                   {r.graded.toLocaleString()}

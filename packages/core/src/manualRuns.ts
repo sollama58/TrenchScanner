@@ -87,6 +87,11 @@ export const MANUAL_RUN_JOBS: readonly ManualRunJob[] = [
     heavy: false,
   },
   {
+    job: "alert-stack-pricing",
+    does: "Prices the newest calls on the entry and exit models served at each alert (the Profit stat).",
+    heavy: false,
+  },
+  {
     job: "fdsa-exit-lab",
     does: "Replays FDSA exit plans over the recorded price paths and re-picks the tuned plan.",
     heavy: true,

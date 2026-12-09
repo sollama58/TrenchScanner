@@ -1490,6 +1490,18 @@ async function main() {
       { deadlineMinutes: 15, runEarly: onRunNow("price-path-backfill") },
     ),
   );
+  // The calls priced on the trading models (alertStackPricing.ts; user ask 2026-12-09, the Profit
+  // stat): every 15 minutes, on the stack's own thread like the models' fits.
+  schedule("alert-stack-pricing", () =>
+    scheduleInterval(
+      "alert-stack-pricing",
+      takingRunNow("alert-stack-pricing", () =>
+        withJobLock("alert-stack-pricing", () => runStackJobOffThread("alert-stack-pricing")),
+      ),
+      15,
+      { deadlineMinutes: 15, runEarly: onRunNow("alert-stack-pricing") },
+    ),
+  );
   // The dev launch scores (devLaunchRiskJob.ts), hourly, a quarter hour off wallet-risk's slot so
   // it never starts on the same minute as either whole-tape read.
   schedule("dev-launch-risk", () =>

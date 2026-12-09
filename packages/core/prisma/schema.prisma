@@ -1001,6 +1001,14 @@ model CuratedAlert {
   fillSource         String?
   fillWin            Boolean?
   fillReturnPct      Float?
+  /// The call on the trading models (worker jobs/alertStackPricing.ts; user ask 2026-12-09): bought
+  /// where the entry timer served at the alert would have (null buySec: it skipped), sold on the exit
+  /// model served then, from the alert's recorded price path, after 1% each way. stackPricedAt is
+  /// set once it is decided, priced or not (no models before the alert, no path).
+  stackPricedAt      DateTime?
+  stackBought        Boolean?
+  stackBuySec        Int?
+  stackReturnPct     Float?
   /// The market-cap high since the call, from the snapshots and live readings the app keeps -
   /// the same ATH Match.peakMcapUsd is for a filter alert (worker jobs/curatedPeaks.ts). Only ever
   /// rises; null until the token has traded above anchorMcapUsd since the call.

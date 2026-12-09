@@ -13,6 +13,7 @@ import { STYLES, styleOf, type StyleKind, type TradingStyle } from "../modelStyl
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
+import { TradingModelsLink, stackProfit, stackProfitNote } from "../tradingProfit";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -33,7 +34,9 @@ export function cardFigures(e: LeaderboardEntry) {
     r4: live.goalRatePct,
     r10: live.tenXRatePct ?? null,
     catches: e.liveCatch?.pct ?? null,
-    ret: live.avgSimReturnPct ?? null,
+    // Profit on the trading models, a trade (tradingProfit.ts; display only, ranking stays on the ladder).
+    ret: live.avgStackReturnPct ?? null,
+    stack: stackProfit(live),
     graded: live.graded,
   };
 }
@@ -243,7 +246,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                   <button
                     type="button"
                     className="tb-who col"
-                    title={`2x ${pct(f.r2, 1)} · ${signedPct(f.ret, 1)} per alert`}
+                    title={`2x ${pct(f.r2, 1)} · ${signedPct(f.ret, 1)} a trade`}
                     onClick={() => openDetail(e.id)}
                   >
                     <span
@@ -290,7 +293,9 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
             <span className="muted">
               adds {best.adds.toLocaleString()} runner{best.adds === 1 ? "" : "s"}
               {best.winRatePct !== null ? `, hits 2x on ${pct(best.winRatePct)}` : ""}
-              {best.avgReturnPct !== null ? `, ${signedPct(best.avgReturnPct)} per alert` : ""}
+              {bestEntry.composite.live.avgStackReturnPct != null
+                ? `, ${signedPct(bestEntry.composite.live.avgStackReturnPct)} a trade`
+                : ""}
             </span>
           </span>
           <button type="button" disabled={busy} onClick={() => toggle(best.id)}>
@@ -334,8 +339,10 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                     <dd className="num">{pct(f.catches, 1)}</dd>
                   </div>
                   <div>
-                    <dt>Profit</dt>
-                    <dd className="num">
+                    <dt>
+                      <TradingModelsLink compact>Profit</TradingModelsLink>
+                    </dt>
+                    <dd className="num" title={stackProfitNote(f.stack)}>
                       <Profit value={f.ret} />
                     </dd>
                   </div>
@@ -434,8 +441,9 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                         ))}
                       </div>
                       <div className="tb-card-foot small">
-                        <span className="muted">
-                          Profit per alert <Profit value={f.ret} />
+                        <span className="muted" title={stackProfitNote(f.stack)}>
+                          <TradingModelsLink compact>Profit a trade</TradingModelsLink>{" "}
+                          <Profit value={f.ret} />
                         </span>
                         {add?.adds && !on ? (
                           <span className="tb-gain">
@@ -567,7 +575,7 @@ const RATE_LABEL: Record<MixRate["id"], string> = {
   "2x": "2x in 15 min",
   "4x": "4x in 30 min",
   "10x": "10x in 1 hour",
-  profit: "Profit per alert",
+  profit: "Profit a trade",
 };
 
 function RateTile({ r }: { r: MixRate }) {
@@ -577,7 +585,9 @@ function RateTile({ r }: { r: MixRate }) {
   return (
     <div className={`tb-rate r-${r.id}`}>
       <div className="tb-row">
-        <span className="small muted">{RATE_LABEL[r.id]}</span>
+        <span className="small muted">
+          {profit ? <TradingModelsLink>{RATE_LABEL[r.id]}</TradingModelsLink> : RATE_LABEL[r.id]}
+        </span>
         <span
           className={`num${profit && r.value !== null ? (r.value < 0 ? " tone-loss" : " tone-gain") : ""}`}
         >

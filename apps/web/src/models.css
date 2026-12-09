@@ -1769,3 +1769,265 @@
     animation: none;
   }
 }
+
+/* ---------- Profit on the trading models (tradingProfit.tsx, user ask 2026-12-09) ----------
+   Every Profit label links to #tradingmodels: the label, then a small brand chip naming the
+   models behind the figure. */
+.trm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.trm-link:hover > :first-child,
+.trm-link:focus-visible > :first-child {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.trm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px 1px 5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--brand-a) 40%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 10%, transparent);
+  color: var(--brand-ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.trm-chip.compact {
+  padding: 2px;
+  width: 16px;
+  height: 16px;
+  justify-content: center;
+}
+.trm-link:hover .trm-chip,
+.trm-link:focus-visible .trm-chip {
+  background: color-mix(in srgb, var(--brand-a) 22%, transparent);
+  border-color: var(--brand-a);
+}
+
+/* ---------- The Trading Models page (tabs/TradingModelsTab.tsx) ---------- */
+.trm-hero {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr);
+  gap: 20px;
+  align-items: center;
+  padding: 20px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--brand-a) 30%, transparent);
+  background:
+    radial-gradient(
+      70% 120% at 0% 100%,
+      color-mix(in srgb, var(--brand-a) 16%, transparent),
+      transparent 70%
+    ),
+    var(--surface-solid);
+}
+.trm-hero-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.trm-big {
+  font-size: clamp(40px, 6vw, 56px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.trm-layers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.trm-layers li {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.2fr) minmax(120px, 2fr) 170px;
+  grid-template-areas:
+    "name track value"
+    "name track sub";
+  column-gap: 14px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.trm-layers li.on {
+  background: color-mix(in srgb, var(--brand-a) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-a) 35%, transparent);
+}
+.trm-layer-name {
+  grid-area: name;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.trm-track {
+  grid-area: track;
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+.trm-zero {
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.trm-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--good-ink);
+}
+.trm-fill.loss {
+  background: var(--bad-ink);
+}
+.trm-layer-value {
+  grid-area: value;
+  text-align: right;
+  font-weight: 700;
+}
+.trm-layer-sub {
+  grid-area: sub;
+  text-align: right;
+  white-space: nowrap;
+}
+.trm-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.trm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+}
+.trm-card header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.trm-card h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.trm-card header p {
+  margin: 2px 0 0;
+}
+.trm-card-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  color: var(--brand-ink);
+  background: color-mix(in srgb, var(--brand-a) 14%, transparent);
+}
+.trm-card-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.trm-card-icon.exit svg {
+  transform: scaleX(-1);
+}
+.trm-figs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.trm-figs > div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.trm-figs dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.trm-figs dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+.trm-card p {
+  margin: 0;
+}
+.trm-plan {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.trm-when {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  height: 72px;
+  align-items: end;
+}
+.trm-when > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 100%;
+}
+.trm-when i {
+  display: block;
+  width: 100%;
+  max-width: 22px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--ember-grad, var(--brand-a));
+}
+.trm-when b {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.trm-live {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.trm-body {
+  gap: 18px;
+}
+.trm-sec h3 {
+  margin: 0;
+}
+@media (max-width: 820px) {
+  .trm-hero,
+  .trm-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trm-layers li {
+    grid-template-columns: minmax(0, 1fr) 150px;
+    grid-template-areas:
+      "name value"
+      "track sub";
+    row-gap: 6px;
+  }
+}

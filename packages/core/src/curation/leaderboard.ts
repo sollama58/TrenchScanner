@@ -103,6 +103,12 @@ export interface CallRecord {
    * a page that reports that rule (liveCallRecords' `fill`); no score reads it.
    */
   fill?: { graded: number; wins: number; sumReturnPct: number };
+  /**
+   * The calls on the trading models (CuratedAlert.stack*, user ask 2026-12-09): calls priced, the
+   * ones the entry timer bought, and the sum of those trades' net returns in percent. Live records
+   * only; shown as Profit, no score reads it (owner decision 2026-12-09, display only).
+   */
+  stack?: { priced: number; bought: number; sumReturnPct: number };
 }
 
 /** labelValue is log2 of the peak multiple for clean wins: the 4x goal is labelValue >= 2. */
@@ -253,6 +259,11 @@ export interface RecordSummary {
   totalSimReturnPct: number | null;
   /** This record's score on its own, 0-100; null with nothing graded. */
   score: number | null;
+  /** Calls priced on the trading models, and how many of them the entry timer bought. */
+  stackPriced: number;
+  stackBought: number;
+  /** Average net return a trade on the trading models (the bought calls); null with none. */
+  avgStackReturnPct: number | null;
 }
 
 export function summarizeRecord(record: CallRecord, targets: PrecisionTargets): RecordSummary {
@@ -279,6 +290,12 @@ export function summarizeRecord(record: CallRecord, targets: PrecisionTargets): 
     avgSimReturnPct: simCalls > 0 ? round1((record.sumSimReturnPct ?? 0) / simCalls) : null,
     totalSimReturnPct: simCalls > 0 ? round1(record.sumSimReturnPct ?? 0) : null,
     score: recordScore(record, targets),
+    stackPriced: record.stack?.priced ?? 0,
+    stackBought: record.stack?.bought ?? 0,
+    avgStackReturnPct:
+      record.stack && record.stack.bought > 0
+        ? round1(record.stack.sumReturnPct / record.stack.bought)
+        : null,
   };
 }
 
