@@ -167,6 +167,7 @@ describe.skipIf(!dbAvailable)("runWebhookDispatch", () => {
   afterAll(async () => {
     await prisma.partnerWebhook.deleteMany({ where: { partner } });
     await prisma.token.deleteMany({ where: { mintAddress: { startsWith: TAG } } });
+    await prisma.user.deleteMany({ where: { walletAddress: { startsWith: TAG } } });
   });
   beforeEach(async () => {
     await prisma.partnerWebhook.deleteMany({ where: { partner } });
@@ -199,7 +200,11 @@ describe.skipIf(!dbAvailable)("runWebhookDispatch", () => {
       },
     });
 
-  const run = (results: WebhookSendResult[] = [], now = Date.now) => {
+  const run = (
+    results: WebhookSendResult[] = [],
+    now = Date.now,
+    paid?: (wallet: string) => Promise<boolean>,
+  ) => {
     const sent: Sent[] = [];
     const summary = runWebhookDispatch(env, {
       send: async (url, headers, body) => {
@@ -209,6 +214,7 @@ describe.skipIf(!dbAvailable)("runWebhookDispatch", () => {
       now,
       oldestOpenTransaction: async () => null,
       feedModelState: async () => state,
+      ...(paid ? { hasPaidAccess: paid } : {}),
     });
     return summary.then((s) => ({
       summary: s,
@@ -314,6 +320,41 @@ describe.skipIf(!dbAvailable)("runWebhookDispatch", () => {
       enabled: false,
       pausedReason: "failing",
     });
+  });
+
+  it("checks a subscriber's own webhook for paid access, pausing it when lapsed", async () => {
+    const user = await prisma.user.create({ data: { walletAddress: `${TAG}-owner` } });
+    await prisma.partnerWebhook.update({ where: { id: webhookId }, data: { userId: user.id } });
+    const asked: string[] = [];
+    const paid = (ok: boolean) => async (wallet: string) => {
+      asked.push(wallet);
+      return ok;
+    };
+    // Nothing to queue: no access check at all.
+    await run([], Date.now, paid(false));
+    expect(asked).toEqual([]);
+
+    await prisma.partnerWebhook.update({
+      where: { id: webhookId },
+      data: { sentThrough: new Date(Date.now() - 60_000) },
+    });
+    await call("wh-rules");
+    const lapsed = await run([], Date.now, paid(false));
+    expect(asked).toEqual([`${TAG}-owner`]);
+    expect(lapsed.sent).toHaveLength(0);
+    expect(lapsed.summary.paused).toBeGreaterThanOrEqual(1);
+    const hook = await prisma.partnerWebhook.findUniqueOrThrow({ where: { id: webhookId } });
+    expect(hook).toMatchObject({ enabled: false, pausedReason: "no_access" });
+
+    // Renewed and turned back on (the route resets the cursor): the next call is sent.
+    await prisma.partnerWebhook.update({
+      where: { id: webhookId },
+      data: { enabled: true, pausedReason: null, sentThrough: new Date(Date.now() - 60_000) },
+    });
+    await prisma.curatedAlert.deleteMany({ where: { tokenId } });
+    await call("wh-rules");
+    const renewed = await run([], Date.now, paid(true));
+    expect(renewed.sent).toHaveLength(1);
   });
 
   it("sends a queued ping", async () => {

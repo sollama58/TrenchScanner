@@ -13,6 +13,15 @@ export interface AccessState {
 }
 
 /**
+ * Paid access, which the developer APIs (Model Alert keys, the MCP server, a subscriber's own
+ * webhook) require: an admin wallet, a live whitelist entry or a live subscription. free_access
+ * passes the dashboard paywall and is deliberately not enough; `none` is not either.
+ */
+export function isPaidAccess(access: AccessState): boolean {
+  return access.reason === "admin" || access.reason === "whitelist" || access.reason === "subscription";
+}
+
+/**
  * The one place that answers "may this wallet use Trenches".
  *
  * Every gate calls this rather than assembling its own version from the same tables. Three
