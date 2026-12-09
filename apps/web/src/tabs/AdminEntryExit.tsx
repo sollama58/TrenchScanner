@@ -103,7 +103,7 @@ function ExitTab() {
 
             <Panel
               title="Exits side by side"
-              note="Each plan replayed over the same called coins' recorded price paths, as the desk would run it: filled at the alert, 1% paid each way, priced every 10 s. The figures are on the later coins no plan was picked on. Paths reach about 30 minutes, so a runner held past that is marked where its path ends."
+              note="Each plan replayed over every call's recorded price path, each bought at its own alert as the desk would run it: 1% paid each way, priced every 10 s. The figures are on the later coins no plan was picked on. Paths reach about 30 minutes, so a runner held past that is marked where its path ends."
             >
               <Table
                 head={[
@@ -146,7 +146,7 @@ function ExitTab() {
 
             <Panel
               title="Learned trader"
-              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It reads the position, the last two minutes of the tape and the call: the seat's confidence and odds, the market cap at the call and the coin's run into it. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
+              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It reads the position (time held is its only clock), the last two minutes of the tape, and the coin at the buy: its market cap and its run into it. Nothing an alert model said, so it sells the same way whichever model called the coin. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
             >
               {learned ? (
                 <Table
