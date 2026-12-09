@@ -183,7 +183,7 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     kind: "setting",
     on: { api: "optional", scanner: "optional", trainer: "optional" },
     same: true,
-    note: "Left empty until TokenSage's X-reuse counts are whole again, then that time plus a day, on all three.",
+    note: "Unset reads 2026-10-25 (measured when TokenSage's X-reuse counts were whole again). Set only to override, the same on all three.",
   },
   // ---- AI
   {

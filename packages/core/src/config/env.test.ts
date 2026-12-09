@@ -128,15 +128,17 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
-  it("reads TOKENSAGE_XREUSE_RESTORED_AT as a time, null while unset, and refuses one it can't read", () => {
+  it("reads TOKENSAGE_XREUSE_RESTORED_AT as a time, the measured default while unset, and refuses one it can't read", () => {
     resetEnvCacheForTests();
-    expect(loadEnv({ DATABASE_URL: "postgres://x" }).TOKENSAGE_XREUSE_RESTORED_AT).toBeNull();
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).TOKENSAGE_XREUSE_RESTORED_AT).toEqual(
+      new Date("2026-10-25T00:00:00Z"),
+    );
     resetEnvCacheForTests();
     // Empty is unset, as for every other key.
     expect(
       loadEnv({ DATABASE_URL: "postgres://x", TOKENSAGE_XREUSE_RESTORED_AT: " " })
         .TOKENSAGE_XREUSE_RESTORED_AT,
-    ).toBeNull();
+    ).toEqual(new Date("2026-10-25T00:00:00Z"));
     resetEnvCacheForTests();
     expect(
       loadEnv({ DATABASE_URL: "postgres://x", TOKENSAGE_XREUSE_RESTORED_AT: " 2026-10-24T12:00:00Z " })
