@@ -1,98 +1,20 @@
 /**
- * The Admin "Entry + Exit" section's reading of its two reports (user ask 2026-12-08, project
- * thread "Build a full stack of entry and exit models"): the entry timer's shadow record
- * (GET /admin/models/entry-timer, api's routes/adminEntryTimer.ts) and the exit lab's latest run
- * (GET /admin/fdsa/lab, the fdsa-exit-lab heartbeat's meta, worker's jobs/fdsaExitLabJob.ts
- * exitLabMeta). Pure, so the meta's flat keys are read in one tested place.
+ * The Admin "Exit model" section's reading of its reports (user ask 2026-12-08, project thread
+ * "Build a full stack of entry and exit models"; the entry timer was removed 2026-12-09, owner
+ * decision "Remove it entirely"): the exit lab's latest run (GET /admin/fdsa/lab, the
+ * fdsa-exit-lab heartbeat's meta, worker's jobs/fdsaExitLabJob.ts exitLabMeta) and its saved runs
+ * (GET /admin/models/exit). Pure, so the meta's flat keys are read in one tested place.
  */
 
-/** A side of the entry timer's record (adminEntryTimer.ts summarizeSide). */
-export interface EntrySide {
-  n: number;
-  wins: number;
+/** A hit rate with its 95% range, as the stack exam's layers carry it. */
+export interface HitShape {
   hitRate: number | null;
   hitLower: number | null;
   hitUpper: number | null;
-  meanReturnPct: number | null;
-  returnHalfWidthPct: number | null;
 }
-
-/** The entry timer's exam as the trainer stores it (core's curation/entryTimer.ts EntryTimerExam). */
-export interface EntryTimerExam {
-  coins: number;
-  baseWins: number;
-  baseReturnPct: number;
-  buys: number;
-  buyWins: number;
-  buyReturnPct: number;
-  buysBySec: Record<string, number>;
-  /**
-   * The rolling exam (core's fdsa/entryOnExit.ts): a timer refitted each of the last two weeks'
-   * days on every coin before it, run on the day's. Absent on models before it.
-   */
-  rolling?: {
-    days: { day: string; trainCoins: number; exam: EntryTimerExam }[];
-    pooled: EntryTimerExam;
-  } | null;
-}
-
-/** One day of a rolling exam as a table row: every call at the alert against the timer's buys. */
-export interface EntryRollingRow {
-  day: string;
-  trainCoins: number | null;
-  coins: number;
-  baseReturnPct: number | null;
-  buys: number;
-  buyHitRate: number | null;
-  buyReturnPct: number | null;
-}
-
-/** The rolling exam's days, newest first, with the pooled total last; empty without one. */
-export function entryRollingRows(exam: Partial<EntryTimerExam> | null | undefined): EntryRollingRow[] {
-  const rolling = exam?.rolling;
-  if (!rolling || !Array.isArray(rolling.days)) return [];
-  const row = (day: string, trainCoins: number | null, e: EntryTimerExam): EntryRollingRow => ({
-    day,
-    trainCoins,
-    coins: e.coins,
-    baseReturnPct: e.coins > 0 ? e.baseReturnPct : null,
-    buys: e.buys,
-    buyHitRate: e.buys > 0 ? e.buyWins / e.buys : null,
-    buyReturnPct: e.buys > 0 ? e.buyReturnPct : null,
-  });
-  return [
-    ...[...rolling.days].reverse().map((d) => row(d.day, d.trainCoins, d.exam)),
-    row("All days", null, rolling.pooled),
-  ];
-}
-
-export interface EntryTimerReport {
-  days: number;
-  calls: number;
-  byStatus: Record<string, number>;
-  graded: number;
-  allAtAlert: EntrySide;
-  timerBuys: EntrySide;
-  timerBuysAtAlert: EntrySide;
-  timerSkipsAtAlert: EntrySide;
-  buysBySec: Record<string, number>;
-  model: {
-    id: string;
-    trainedAt: string;
-    coins: number;
-    rows: number;
-    threshold: number;
-    exam: Partial<EntryTimerExam> | null;
-  } | null;
-  /** The stack's layers on the graded live calls (shadow exits); null before any; absent on old builds. */
-  liveStack?: { calls: number; layers: StackLayerView[] } | null;
-}
-
-/** The checkpoints the timer scores at, in seconds after the call (curation/entryTimer.ts). */
-export const ENTRY_CHECKPOINTS_SEC = [0, 15, 30, 45, 60, 90, 120, 180, 240, 300] as const;
 
 /** "33.7% (30.5-37.0%)", or a dash with no sample. */
-export function hitText(s: Pick<EntrySide, "hitRate" | "hitLower" | "hitUpper">): string {
+export function hitText(s: HitShape): string {
   if (s.hitRate === null) return "–";
   const pct = (v: number) => (v * 100).toFixed(1);
   const range = s.hitLower !== null && s.hitUpper !== null ? ` (${pct(s.hitLower)}-${pct(s.hitUpper)}%)` : "";
@@ -105,44 +27,6 @@ export function returnText(pctValue: number | null | undefined, halfWidth?: numb
   const sign = pctValue > 0 ? "+" : "";
   const hw = halfWidth !== null && halfWidth !== undefined ? ` ±${halfWidth.toFixed(1)}` : "";
   return `${sign}${pctValue.toFixed(1)}%${hw}`;
-}
-
-/** The newest model's exam as rows: the buy at the alert against the timer's buys, on held-out coins. */
-export function entryExamRows(
-  exam: Partial<EntryTimerExam> | null | undefined,
-): { label: string; trades: number; hitRate: number | null; returnPct: number | null }[] {
-  if (!exam || typeof exam.coins !== "number") return [];
-  const coins = exam.coins;
-  const buys = exam.buys ?? 0;
-  return [
-    {
-      label: "Every call, bought at the alert",
-      trades: coins,
-      hitRate: coins > 0 ? (exam.baseWins ?? 0) / coins : null,
-      returnPct: coins > 0 ? (exam.baseReturnPct ?? null) : null,
-    },
-    {
-      label: "The timer's buys",
-      trades: buys,
-      hitRate: buys > 0 ? (exam.buyWins ?? 0) / buys : null,
-      returnPct: buys > 0 ? (exam.buyReturnPct ?? null) : null,
-    },
-  ];
-}
-
-/** Buys per checkpoint in checkpoint order, each with its share of all buys. */
-export function buysByCheckpoint(
-  bySec: Record<string, number>,
-): { sec: number; buys: number; share: number }[] {
-  const total = Object.values(bySec).reduce((s, v) => s + v, 0);
-  const secs = new Set<number>([...ENTRY_CHECKPOINTS_SEC, ...Object.keys(bySec).map(Number)]);
-  return [...secs]
-    .filter((s) => Number.isFinite(s))
-    .sort((a, b) => a - b)
-    .map((sec) => {
-      const buys = bySec[String(sec)] ?? 0;
-      return { sec, buys, share: total > 0 ? buys / total : 0 };
-    });
 }
 
 /** One plan's summary as the lab's meta holds it (fdsaExitLabJob.ts flat()). */
@@ -350,11 +234,14 @@ export function exitMixText(exits: Record<string, number>): string {
     .join(" · ");
 }
 
-/** Sub-tabs of the section, read from `#admin/entryexit/<tab>`. Stack, the whole picture, opens first. */
+/**
+ * Sub-tabs of the section, read from `#admin/entryexit/<tab>` (the hash keeps its old name so
+ * saved links still open). Against the ladder, the whole picture, opens first; an old link to the
+ * removed Entry tab lands there too.
+ */
 export const ENTRY_EXIT_TABS = [
-  { id: "stack", label: "Stack" },
-  { id: "entry", label: "Entry" },
-  { id: "exit", label: "Exit" },
+  { id: "stack", label: "Against the ladder" },
+  { id: "exit", label: "Exit lab" },
 ] as const;
 export type EntryExitTab = (typeof ENTRY_EXIT_TABS)[number]["id"];
 
@@ -411,7 +298,10 @@ export interface ExitRollingView {
   pooled: { trades: number; meanReturnPct: number | null; ladderMeanPct: number | null; planChanges: number };
 }
 
-/** One layer of the stack exam. */
+/**
+ * One layer of the stack exam. Runs since the entry model's removal (2026-12-09) carry "baseline"
+ * and "exit" only; older saved runs also carry "entry" and "stack", which are still read.
+ */
 export interface StackLayerView {
   name: "baseline" | "entry" | "exit" | "stack";
   trades: number;
@@ -426,17 +316,18 @@ export interface StackLayerView {
 
 export interface StackExamView {
   coins: number;
-  entryModel: boolean;
+  /** Whether an entry timer was fitted: only on runs before its removal. */
+  entryModel?: boolean;
   learnedTrader: boolean;
   layers: StackLayerView[];
 }
 
-/** What each layer buys and how it sells, in the order the Stack tab lists them. */
+/** What each layer buys and how it sells; "entry" and "stack" only appear on runs before 2026-12-09. */
 export const STACK_LAYER_LABEL: Record<StackLayerView["name"], { label: string; note: string }> = {
   baseline: { label: "Baseline", note: "Every call bought at the alert, sold on the bot's ladder" },
-  entry: { label: "+ Entry model", note: "The entry timer's buys, sold on the bot's ladder" },
-  exit: { label: "+ Exit model", note: "Every call bought at the alert, sold on the exit model" },
-  stack: { label: "Full stack", note: "The entry timer's buys, sold on the exit model" },
+  entry: { label: "Entry model (removed)", note: "The old entry timer's buys, sold on the bot's ladder" },
+  exit: { label: "Exit model", note: "Every call bought at the alert, sold on the exit model" },
+  stack: { label: "Entry + exit (removed)", note: "The old entry timer's buys, sold on the exit model" },
 };
 
 /** The newest run that carries a stack exam, or null. */

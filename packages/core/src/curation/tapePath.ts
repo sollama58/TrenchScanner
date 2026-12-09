@@ -1,7 +1,7 @@
 /**
  * A called coin's second-by-second price path rebuilt from its trade tape (user decision
  * 2026-12-08, "Backfill and keep 90 days"; project thread "Build a full stack of entry and exit
- * models"). The entry timer and the exit lab train on recorded price paths (PricePathRecord),
+ * models"). The exit lab trains on recorded price paths (PricePathRecord),
  * which the curve tape has saved since 2026-10-18 and the cleanup kept 21 days. The trade tape
  * (TokenWalletActivity.trades, read for every called coin from its launch to 30 minutes after the
  * call, kept 90 days, stored since 2026-10-13) holds the same trades a wallet at a time, so a

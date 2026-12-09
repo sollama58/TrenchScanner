@@ -31,10 +31,9 @@ export const ADMIN_SECTIONS = [
   },
   {
     id: "entryexit",
-    label: "Entry + Exit",
+    label: "Exit model",
     group: "Models",
-    blurb:
-      "When to buy a called coin and when to sell it: the entry timer and the exit models, each in shadow.",
+    blurb: "When to sell a called coin: the exit model against the bot's ladder, in shadow.",
   },
   {
     id: "modelspage",

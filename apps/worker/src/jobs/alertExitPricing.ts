@@ -1,8 +1,8 @@
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import {
   createLogger,
-  ENTRY_TIMER_PRE_SEC,
   FDSA_LAB_FRICTIONS,
+  LAB_PRE_SEC,
   labPointsFromPath,
   labPrePointsFromPath,
   prisma,
@@ -20,7 +20,7 @@ const logger = createLogger("alert-exit-pricing");
 /**
  * Prices every call on the exit model (user picks 2026-12-09: Profit "Exit model only, every
  * alert"): bought at the call's own alert, so each alert model is judged from its own moment, and
- * sold by the exit model that was serving then (entryOnExit.ts sellOn), replayed on the call's
+ * sold by the exit model that was serving then (core fdsa/exitSeller.ts sellOn), replayed on the call's
  * recorded price path with no delay, 1% paid each way (FDSA_LAB_FRICTIONS). A model trained after
  * the call never prices it, so the figure is out of sample. Writes CuratedAlert.exitReturnPct, the
  * alert model pages' Profit. Display only: scores stay on the ladder (owner decision 2026-12-09).
@@ -118,7 +118,7 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
                 mint: c.mint,
                 alertAt: c.alertAt,
                 points,
-                pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, ENTRY_TIMER_PRE_SEC),
+                pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
                 coveredSec: Math.min(
                   LAB_MAX_SEC_AFTER_ALERT,
                   Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000),
