@@ -129,6 +129,7 @@ import { runWalletWebJob } from "./jobs/walletWebJob.js";
 import { runCoinSimJob } from "./jobs/coinSimJob.js";
 import { entryTimerDueAt, runEntryTimerPass } from "./jobs/entryTimerJob.js";
 import { runEntryTimerTrainingJob } from "./jobs/entryTimerTrainingJob.js";
+import { runPricePathBackfillJob } from "./jobs/pricePathBackfill.js";
 import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
@@ -1473,6 +1474,19 @@ async function main() {
           return Math.max(0, last.getTime() + ENTRY_TIMER_TRAINING_MINUTES * 60_000 - Date.now());
         },
       },
+    ),
+  );
+  // The price path backfill (pricePathBackfill.ts; owner decision 2026-12-08, "Backfill and keep 90
+  // days"): every 15 minutes, a batch of called coins' paths rebuilt from their trade tapes, until
+  // caught up to the recorder's own window; after that each run handles the day's leftovers.
+  schedule("price-path-backfill", () =>
+    scheduleInterval(
+      "price-path-backfill",
+      takingRunNow("price-path-backfill", () =>
+        withJobLock("price-path-backfill", () => runPricePathBackfillJob()),
+      ),
+      15,
+      { deadlineMinutes: 15, runEarly: onRunNow("price-path-backfill") },
     ),
   );
   // The dev launch scores (devLaunchRiskJob.ts), hourly, a quarter hour off wallet-risk's slot so

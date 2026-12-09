@@ -476,7 +476,10 @@ const envSchema = z.object({
   // While it is on, young coins are followed (and recorded) to PRICE_PATH_FOLLOW_MINUTES old
   // instead of CURVE_TAPE_MAX_AGE_MINUTES (user ask 2026-10-18).
   PRICE_PATH_FOLLOW_MINUTES: z.coerce.number().positive().default(30),
-  PRICE_PATH_RETENTION_DAYS: z.coerce.number().int().positive().default(21),
+  // 90 since 2026-12-09 (owner decision 2026-12-08, "Backfill and keep 90 days"): the entry and exit
+  // models train on them, and 21 days left their exams too few coins to tell a model from noise.
+  // A few KB a coin compressed, at most PRICE_PATH_RECORD_MAX_PER_DAY a day: about 1 GB at 90 days.
+  PRICE_PATH_RETENTION_DAYS: z.coerce.number().int().positive().default(90),
   // The closed-candle store (core's candles/, user decision 2026-10-22 "Store candles + backfill"):
   // the worker saves its curve tape's 1-second bars each minute, and the API saves the closed
   // Pump.fun pages it already reads, so a chart's history no longer ends at a source's newest
