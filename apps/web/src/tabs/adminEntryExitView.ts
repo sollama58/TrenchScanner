@@ -46,6 +46,8 @@ export interface EntryTimerReport {
     threshold: number;
     exam: Partial<EntryTimerExam> | null;
   } | null;
+  /** The stack's layers on the graded live calls (shadow exits); null before any; absent on old builds. */
+  liveStack?: { calls: number; layers: StackLayerView[] } | null;
 }
 
 /** The checkpoints the timer scores at, in seconds after the call (curation/entryTimer.ts). */
