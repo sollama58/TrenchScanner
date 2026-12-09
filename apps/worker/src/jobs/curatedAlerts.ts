@@ -89,6 +89,7 @@ import {
 } from "@trenchscanner/core";
 import { carryHolderReadingOntoAlertRow } from "./holderListWrites.js";
 import { noteRecentAlert } from "./walletPriority.js";
+import { inPostBondFlipHold } from "./postBondHold.js";
 import { recordCandidateSample, type CandidateSampleRef } from "./candidateOutcomeJob.js";
 import {
   aiGateQualified,
@@ -994,6 +995,9 @@ export async function collectCuratedContender(
     ([model, d]) => d.curate && (retry === undefined || retry.models.includes(model)),
   );
   if (calling.length === 0) return;
+  // A coin that failed the screen until it bonded waits a few minutes past its first passing look
+  // before any seat calls it (postBondHold.ts, owner ask 2026-12-09). The moment has banked above.
+  if (await inPostBondFlipHold(token.id, scored.graduatedAt)) return;
   // The per-token cooldown is per ledger: one contestant having called this token says nothing
   // about whether another may.
   const recent = await prisma.curatedAlert.findMany({
