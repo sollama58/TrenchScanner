@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
+  A_GRADE_MODEL,
+  A_GRADE_RULE,
+  A_GRADE_SAMPLE_KIND,
   KOL_MAINS,
   prisma,
   Prisma,
@@ -825,6 +828,14 @@ export async function buildHitRateReport(
     GROUP BY 1
     ORDER BY 1`;
 
+  // The A-grade tier in shadow (core curation/aGrade.ts): Top Slice's calls on fast-path rows,
+  // each decision row once. Graded here a week before it can replace the high-conviction tier.
+  const aGradeRows = prisma.$queryRaw<RawCounts[]>`
+    SELECT ${curatedCountCols}
+    ${curatedFrom}
+      AND a."model" = ${A_GRADE_MODEL} AND co."sampleKind" = ${A_GRADE_SAMPLE_KIND}
+      AND ${firstCallOnRowSql({ sameColumn: "model" })}`;
+
   // Data continuity: when the newest training sample was banked, and how many in the last hour.
   // A feed that has stopped banking samples has stopped learning.
   const continuityRows = prisma.$queryRaw<{ newest: Date | null; last_hour: bigint }[]>`
@@ -1078,6 +1089,7 @@ export async function buildHitRateReport(
     [shadowTotal],
     aiSwitch,
     workerConfig,
+    [aGradeTotal],
   ] = await Promise.all([
     curatedRows,
     modelRows,
@@ -1102,6 +1114,7 @@ export async function buildHitRateReport(
       .findUnique({ where: { job: "scan" }, select: { meta: true } })
       .then((b) => readWorkerConfig(b?.meta))
       .catch(() => null),
+    aGradeRows,
   ]);
   const aiRun = aiReviewerRunMode(aiSwitch, workerConfig, env);
 
@@ -1177,6 +1190,7 @@ export async function buildHitRateReport(
         const counts = toCounts(r);
         return { tier: r.tier, ...counts, ...rated(counts) };
       }),
+      aGrade: { rule: A_GRADE_RULE, ...rated(aGradeTotal ? toCounts(aGradeTotal) : sumCounts([])) },
     },
     shadowEmissions: {
       total: rated(shadowTotal ? toCounts(shadowTotal) : sumCounts([])),

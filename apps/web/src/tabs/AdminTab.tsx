@@ -889,6 +889,8 @@ interface HitRates {
     bySource: (Rated & { source: string })[];
     byModel: (Rated & { model: string | null })[];
     byTier: (Rated & { tier: string | null })[];
+    /** The A-grade tier in shadow (core curation/aGrade.ts); absent on an older api. */
+    aGrade?: Rated & { rule: string };
   };
   shadowEmissions: { total: Rated; bySource: (Rated & { source: string })[] };
   curatorConfidenceBands: (Rated & { side: string; band: number })[];
@@ -1012,6 +1014,14 @@ function Alerts() {
                 head={["Group", ...rateHead]}
                 rows={[
                   ...h.curatedAlerts.byTier.map((r) => [`tier: ${r.tier ?? "none"}`, ...rateCells(r)]),
+                  ...(h.curatedAlerts.aGrade
+                    ? [
+                        [
+                          <span title={h.curatedAlerts.aGrade.rule}>A-grade (shadow)</span>,
+                          ...rateCells(h.curatedAlerts.aGrade),
+                        ],
+                      ]
+                    : []),
                   ...h.curatedAlerts.bySource.map((r) => [`source: ${r.source}`, ...rateCells(r)]),
                   ...h.shadowEmissions.bySource.map((r) => [`shadow: ${r.source}`, ...rateCells(r)]),
                 ]}

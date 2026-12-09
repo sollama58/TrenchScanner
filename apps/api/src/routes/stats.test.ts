@@ -427,6 +427,12 @@ describe.skipIf(!dbAvailable)("GET /stats/hit-rates report", () => {
     expect(body.curatedAlerts.bySource).toEqual([
       expect.objectContaining({ source: HEURISTIC_CURATOR_SOURCE }),
     ]);
+    // The A-grade shadow tier is Top Slice on fast-path rows: none of these calls are.
+    expect(body.curatedAlerts.aGrade).toMatchObject({
+      calls: 0,
+      graded: 0,
+      rule: expect.stringContaining("Top Slice"),
+    });
 
     expect(body.shadowEmissions.bySource).toEqual([
       expect.objectContaining({ source: "model-abc", calls: 2, graded: 2, won2x: 1, hitRate2xPct: 50 }),
