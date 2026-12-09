@@ -1,4 +1,5 @@
 import { scoreLearnedTrader, trainLearnedTrader, type LearnedTraderModel } from "./learnedTrader.js";
+import { dayOf, emptyPlanDayStats, planScore, type ExitPickRule } from "./exitPick.js";
 import { decideAdaptiveExit, type FdsaExitReason, type FdsaPositionState } from "./adaptiveExit.js";
 import {
   FDSA_DEFAULT_EXIT_PLAN,
@@ -406,8 +407,10 @@ export interface ExitLabReport {
   testFrom: string | null;
   trades: { train: number; test: number; shortlisted: number };
   plansTried: number;
-  /** The tuned rule: the grid plan with the best mean return on the train days. */
+  /** The tuned rule: the grid plan `pickRule` scores best on the train days. */
   tuned: LabPlanReport | null;
+  /** How `tuned` was picked (exitPick.ts). */
+  pickRule: ExitPickRule;
   /** The next best on train, to show how flat the top is. */
   runnersUp: LabPlanReport[];
   baselines: LabPlanReport[];
@@ -446,6 +449,11 @@ export interface ExitLabOptions {
   pause?: () => Promise<void>;
   /** Train and grade the learned trader on the tuned plan (default true). */
   learned?: boolean;
+  /**
+   * How the tuned plan is picked on the train trades (exitPick.ts; default "all", the best mean
+   * over every train trade). The job passes the rule its rolling exam chose.
+   */
+  pickRule?: ExitPickRule;
 }
 
 /**
@@ -481,12 +489,34 @@ export async function runExitLab(
   const { train, test } = labSplit(sorted, opts.testShare);
   const testShort = test.filter((t) => t.shortlisted);
 
-  const scored: { plan: FdsaExitPlan; train: LabSummary }[] = [];
-  for (const plan of grid) {
-    scored.push({ plan, train: summarizeLab(replayAll(train, plan, fr)) });
+  const rule = opts.pickRule ?? "all";
+  // The default plan rides along as the last candidate, so the "default" rule can pick it.
+  const candidates = [...grid, FDSA_DEFAULT_EXIT_PLAN];
+  const defaultIndex = grid.length;
+  const day0 = train.length > 0 ? dayOf(train[0]!.alertAt) : 0;
+  const trainDays = train.length > 0 ? dayOf(train[train.length - 1]!.alertAt) - day0 + 1 : 0;
+  const stats = emptyPlanDayStats(trainDays, candidates.length);
+  const scored: { plan: FdsaExitPlan; train: LabSummary; score: number }[] = [];
+  for (let p = 0; p < candidates.length; p++) {
+    const results: LabResult[] = [];
+    for (const t of train) {
+      const r = replayExitPlan(t, candidates[p]!, fr);
+      if (!r) continue;
+      results.push(r);
+      const d = dayOf(t.alertAt) - day0;
+      stats.sums[d]![p]! += r.returnPct;
+      stats.counts[d]![p]! += 1;
+    }
+    // The default plan is a candidate only under the "default" rule: the grid is what is tuned.
+    if (p !== defaultIndex || rule === "default")
+      scored.push({
+        plan: candidates[p]!,
+        train: summarizeLab(results),
+        score: planScore(rule, stats, p, trainDays, defaultIndex) ?? -Infinity,
+      });
     await opts.pause?.();
   }
-  scored.sort((a, b) => (b.train.meanReturnPct ?? -Infinity) - (a.train.meanReturnPct ?? -Infinity));
+  scored.sort((a, b) => b.score - a.score);
   const report = (name: string, plan: FdsaExitPlan, trainSummary?: LabSummary): LabPlanReport => ({
     name,
     plan,
@@ -567,6 +597,7 @@ export async function runExitLab(
     },
     plansTried: grid.length,
     tuned,
+    pickRule: rule,
     runnersUp,
     baselines,
     shortlisted,
