@@ -7,6 +7,8 @@ import {
   pathReach,
   runFdsaExitLabJob,
   saveExitModel,
+  stitchPath,
+  type StoredPath,
 } from "./fdsaExitLabJob.js";
 import { packPath, type PathSecond } from "./pricePathRecorder.js";
 
@@ -89,6 +91,42 @@ async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?
   }
   return { token, alert };
 }
+
+describe("stitchPath", () => {
+  const T0 = Date.UTC(2026, 11, 9, 12, 0, 0);
+  const rows = (from: number, to: number, price = 1e-6): PathSecond[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({ sec: from + i, price, netSol: 0, changes: 1 }));
+  const stored = (startSec: number, r: PathSecond[], reason: string): StoredPath => ({
+    mint: "M",
+    startAt: new Date(T0 + startSec * 1_000),
+    endAt: new Date(T0 + (startSec + r[r.length - 1]!.sec) * 1_000),
+    reason,
+    data: packPath(r),
+  });
+
+  it("carries the covering path on through the segments that pick up where it ends", () => {
+    const young = stored(0, rows(0, 600), "aged");
+    // The first segment opens on the young path's last second; the next one two seconds on.
+    const seg1 = stored(600, rows(0, 1_200, 2e-6), "followed");
+    const seg2 = stored(1_802, rows(0, 300, 3e-6), "pool");
+    // One past a gap is not joined.
+    const late = stored(4_000, rows(0, 10), "followed");
+    const got = stitchPath(young, [late, seg2, young, seg1], new Map())!;
+    expect(got.endAt.getTime()).toBe(T0 + 2_102_000);
+    const secs = got.rows.map((r) => r.sec);
+    expect(secs[0]).toBe(0);
+    expect(secs.at(-1)).toBe(2_102);
+    // No second repeats where one path meets the next.
+    expect(new Set(secs).size).toBe(secs.length);
+    expect(got.rows.find((r) => r.sec === 601)!.price).toBeCloseTo(2e-6, 12);
+    expect(got.rows.find((r) => r.sec === 1_802)!.price).toBeCloseTo(3e-6, 12);
+  });
+
+  it("joins nothing to a path no segment follows", () => {
+    const only = stored(0, rows(0, 100), "aged");
+    expect(stitchPath(only, [only, stored(50, rows(0, 10), "tape")], new Map())!.rows).toHaveLength(101);
+  });
+});
 
 describe("path reach", () => {
   it("gives the quartiles in minutes and the share reaching an hour and two", () => {
