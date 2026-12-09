@@ -241,14 +241,15 @@ function bound(values: Float64Array, x: number, upper: boolean): number {
 
 /**
  * Learns a points table that ranks the rows the way the teacher did (see the module comment).
- * `teacherRanks` is aligned with `rows`. Null when there is nothing to learn from: too few rows,
+ * `teacherRanks` is aligned with `rows`. The checklist seats (curation/checklist.ts) pass each
+ * row's own worth toward their goal as the "teacher", so the same fit learns the outcomes. Null when there is nothing to learn from: too few rows,
  * a teacher that ranks every row alike, or no check that helps.
  */
 export function distillRuleSet(
   rows: readonly TrainingRow[],
   teacherRanks: ArrayLike<number>,
   featureNames: readonly CandidateFeatureName[],
-  opts: { maxConditions?: number } = {},
+  opts: { maxConditions?: number; minGainShare?: number } = {},
 ): RuleCondition[] | null {
   const n = rows.length;
   if (n === 0 || teacherRanks.length !== n) return null;
@@ -302,7 +303,7 @@ export function distillRuleSet(
         }
       }
     }
-    if (best === null || best.gain < sse0 * MIN_GAIN_SHARE) break;
+    if (best === null || best.gain < sse0 * (opts.minGainShare ?? MIN_GAIN_SHARE)) break;
     const condition = { feature: best.column.feature, op: best.op, value: best.value };
     let shift = 0;
     for (let i = 0; i < n; i++) {

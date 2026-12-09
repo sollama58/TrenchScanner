@@ -160,6 +160,41 @@ export interface ContestantSpec {
    * needs two or more (trainAgreementCurator). Sharp Agreement (model audit 2026-10-26, §15).
    */
   members?: readonly string[];
+  /**
+   * A checklist seat (role "rules", user ask 2026-12-08): a points table fitted straight to its
+   * own goal's outcomes each training run, not copied from a model (curation/checklist.ts). Two
+   * tables, one for the cycle's decision moments and one for the fast path's, each with the cutoff
+   * its walk-forward exam earned. Unlike Rules it is no fallback: with no table stored it calls
+   * nothing.
+   */
+  checklist?: ChecklistSettings;
+}
+
+/** What a checklist seat fits its table to, and how much of what it sees it calls. */
+export interface ChecklistSettings {
+  goal: ChecklistGoal;
+  /** The share of decision moments its cutoff aims to call (moved within HIGH_PRECISION_SHARE_BAND). */
+  cutoffShare: number;
+  /** Most checks its table holds. */
+  maxChecks: number;
+  /** Where its checks came from, in a few plain words ("past coins that doubled"). */
+  learnedFrom: string;
+}
+
+/** The goals a checklist is fitted to - see goalValue in trainer.ts. */
+export type ChecklistGoal = "2x" | "4x" | "10x" | "return";
+
+/** A checklist seat (ContestantSpec.checklist). */
+export function isChecklist(spec: ContestantSpec): boolean {
+  return spec.checklist !== undefined;
+}
+
+/**
+ * Whether a seat calls without a trained model: only Rules, whose hand-tuned gates are the
+ * fallback. A checklist seat needs its stored table.
+ */
+export function callsWithoutModel(spec: ContestantSpec): boolean {
+  return spec.role === "rules" && spec.checklist === undefined;
 }
 
 /** A seat deciding on a population of its own: a frozen filter (gate) or a reading it needs (requires). */
@@ -216,6 +251,36 @@ export const SHARP_AGREEMENT_MEMBERS: readonly string[] = [
 ];
 /** Catcher's cutoff anchor: a wider slice than the field's 20%, for the runners outside it. */
 export const CATCHER_CUTOFF_SHARE = 0.35;
+
+/**
+ * The second round of goal seats (user ask 2026-12-08: "more Wide Net, Moonshot, Checklist and
+ * Safe Play models"). Walk-forward stand-in, 11-24..12-08 (notes/more-models-2026-12-08): every
+ * test day scored by a fit on the 14 days before it, event rows, calls at the seat's share.
+ */
+export const WIDE_FOREST_CONTESTANT = "wide-forest";
+export const WIDE_FRESH_CONTESTANT = "wide-fresh";
+export const MOON_DEEP_CONTESTANT = "moon-deep";
+export const MOON_FRESH_CONTESTANT = "moon-fresh";
+export const MOON_SURVIVOR_CONTESTANT = "moon-survivor";
+export const SAFE_SURVIVOR_CONTESTANT = "safe-survivor";
+export const SAFE_FOREST_CONTESTANT = "safe-forest";
+/** The checklist seats (ContestantSpec.checklist), one per goal. */
+export const DOUBLE_CHECK_CONTESTANT = "double-check";
+export const QUAD_CHECK_CONTESTANT = "quad-check";
+export const MOON_CHECK_CONTESTANT = "moon-check";
+export const PROFIT_CHECK_CONTESTANT = "profit-check";
+/**
+ * The new Moonshot and Safe Play seats' cutoff anchor: the top tenth, where the stand-in was
+ * measured. Moonshot itself calls at the field's rule.
+ */
+export const GOAL_SEAT_CUTOFF_SHARE = 0.1;
+/**
+ * Most checks a checklist's table holds. Four and six tested alike on the cycle's moments (23.5%
+ * and 22.5% 2x at the top 8%); six did better on the fast path's (30.3% against 29.3%).
+ */
+export const MAX_CHECKLIST_CHECKS = 6;
+/** The 10x checklist's anchor: 10x runs are about 1 in 100 moments, so it calls only its top 5%. */
+export const TEN_X_CHECKLIST_CUTOFF_SHARE = 0.05;
 
 /** The gated seat on the Gemerald filter - see GEMS_RECIPE. */
 export const GEMS_CONTESTANT = "gems";
@@ -505,6 +570,75 @@ export const CONTESTANTS: readonly ContestantSpec[] = [
     role: "rules",
   },
   {
+    // Checklists (user ask 2026-12-08): see ContestantSpec.checklist and curation/checklist.ts.
+    // Walk-forward 11-24..12-08, each day's table fitted on the 14 days before it, top 8%:
+    // event rows 23.5% 2x [20.6-26.7] (Sharp 23.2%, Trader 23.2%, base 15.6%); fast-path rows,
+    // with their own table, 30.3% [26.7-34.1] (Sharp 27.6%, base 19.8%).
+    id: DOUBLE_CHECK_CONTESTANT,
+    name: "Double Check",
+    description:
+      "A points table of up to six checks fitted to which coins doubled (a clean 2x inside 15 minutes), one table for scanned coins and one for fast-path coins, refitted each training run; alerts on about the top 8% of decision moments",
+    summary:
+      "A short checklist learned from the coins that doubled: each check passed adds points, and it alerts when a coin scores in its top 8%.",
+    role: "rules",
+    checklist: {
+      goal: "2x",
+      cutoffShare: HIGH_PRECISION_CUTOFF_SHARE,
+      maxChecks: MAX_CHECKLIST_CHECKS,
+      learnedFrom: "past coins that doubled",
+    },
+  },
+  {
+    // Top 8%: event rows 4x 7.1% [5.5-9.1] (4x Hunter 7.1%, base 4.3%); fast path 8.1% (4x
+    // Hunter 8.0%, base 5.1%).
+    id: QUAD_CHECK_CONTESTANT,
+    name: "Quad Check",
+    description:
+      "A points table of up to six checks fitted to which coins went 4x, one table for scanned coins and one for fast-path coins, refitted each training run; alerts on about the top 8% of decision moments; judged on its 4x rate",
+    summary:
+      "A short checklist learned from the coins that went 4x, alerting on the ones that pass the most of it.",
+    role: "rules",
+    checklist: {
+      goal: "4x",
+      cutoffShare: HIGH_PRECISION_CUTOFF_SHARE,
+      maxChecks: MAX_CHECKLIST_CHECKS,
+      learnedFrom: "past 4x runs",
+    },
+  },
+  {
+    // Top 5%: no edge on event rows (1.0% against a 0.8% base); on the fast path, with its own
+    // table, 3.5% [1.6-7.4] of 173 calls against a 0.9% base. Few runs to learn from: judge it live.
+    id: MOON_CHECK_CONTESTANT,
+    name: "Moon Check",
+    description:
+      "A points table of up to six checks fitted to which coins went 10x inside the hour, one table for scanned coins and one for fast-path coins, refitted each training run; alerts on about the top 5% of decision moments; judged on its 10x rate",
+    summary: "A short checklist learned from the rare coins that went 10x, alerting only on its top 5%.",
+    role: "rules",
+    checklist: {
+      goal: "10x",
+      cutoffShare: TEN_X_CHECKLIST_CUTOFF_SHARE,
+      maxChecks: MAX_CHECKLIST_CHECKS,
+      learnedFrom: "past 10x runs",
+    },
+  },
+  {
+    // Top 8%, mean return a call under the exit plan: fast path +7.8% [-0.2, +15.2] (Profit
+    // Factor +0.8%, base -12.9%); event rows -4.1% [-7.2, -1.0] (Profit Factor -4.9%, base -12.8%).
+    id: PROFIT_CHECK_CONTESTANT,
+    name: "Profit Check",
+    description:
+      "A points table of up to six checks fitted to each call's return under the exit plan (trimmed to -60%..+150% so a few runners can't own it), one table for scanned coins and one for fast-path coins, refitted each training run; alerts on about the top 8% of decision moments; judged on return",
+    summary:
+      "A short checklist learned from which calls made money under the exit plan, alerting on the coins that pass the most of it.",
+    role: "rules",
+    checklist: {
+      goal: "return",
+      cutoffShare: HIGH_PRECISION_CUTOFF_SHARE,
+      maxChecks: MAX_CHECKLIST_CHECKS,
+      learnedFrom: "past calls' profit",
+    },
+  },
+  {
     id: "linear",
     name: "Formula",
     description:
@@ -628,6 +762,52 @@ export const CONTESTANTS: readonly ContestantSpec[] = [
     recipe: { learner: "gbdt", boosting: { objective: "runSize" }, goal: "moonshot" },
   },
   {
+    // Stand-in, top 10%: 4x 7.3%, 10x 1.1%, 0.40 doublings a call (Moonshot's recipe 6.5%, 1.0%,
+    // 0.38; base 4.3%, 0.8%, 0.27).
+    id: MOON_DEEP_CONTESTANT,
+    name: "Moon Deep",
+    description:
+      "Moonshot's run-size trees grown deeper (depth 5, 50 rows a leaf) for rarer combinations, alerting on about the top 10% of decision moments; judged on run size",
+    summary: "Hunts the biggest runs with longer if-then chains than Moonshot.",
+    role: "learner",
+    recipe: {
+      learner: "gbdt",
+      boosting: { objective: "runSize", maxDepth: 5, minLeafRows: 50, maxTrees: 200 },
+      goal: "moonshot",
+      cutoffShare: GOAL_SEAT_CUTOFF_SHARE,
+    },
+    standalone: true,
+  },
+  {
+    // Stand-in, top 10%: 4x 7.0%, 10x 1.6%, 0.40 doublings a call.
+    id: MOON_FRESH_CONTESTANT,
+    name: "Moon Fresh",
+    description:
+      "Moonshot's run-size trees where a row counts half after 3 days, so mostly the last few days' runners, alerting on about the top 10% of decision moments; judged on run size",
+    summary: "Hunts the biggest runs, learning mostly from the last few days.",
+    role: "learner",
+    recipe: {
+      learner: "gbdt",
+      boosting: { objective: "runSize" },
+      recencyHalfLifeDays: RECENT_HALF_LIFE_DAYS,
+      goal: "moonshot",
+      cutoffShare: GOAL_SEAT_CUTOFF_SHARE,
+    },
+    standalone: true,
+  },
+  {
+    // Stand-in, top 10%: 10x 1.9% (the best of the Moonshot recipes), 4x 6.6%, and 55% stopped
+    // out against Moonshot's 64%.
+    id: MOON_SURVIVOR_CONTESTANT,
+    name: "Moon Survivor",
+    description:
+      "Two boosted-tree stages, first whether it holds above the stop, then whether it doubles, with every winner weighted hard by how far it ran; alerting on about the top 10% of decision moments; judged on run size",
+    summary: "Looks for big runners that won't crash 50% first.",
+    role: "learner",
+    recipe: { learner: "gbdt", twoStage: true, goal: "moonshot", cutoffShare: GOAL_SEAT_CUTOFF_SHARE },
+    standalone: true,
+  },
+  {
     id: SHARP_TREES_CONTESTANT,
     name: "Sharp",
     description:
@@ -692,6 +872,29 @@ export const CONTESTANTS: readonly ContestantSpec[] = [
     trackingOnly: true,
   },
   {
+    // Stand-in, top 10%: 29% stopped out against 53% for every moment, -4.2% a call against
+    // -12.8%, 2x 16.4% (base 15.6%). Safe's own recipe stopped 18% but doubled 8.6%.
+    id: SAFE_SURVIVOR_CONTESTANT,
+    name: "Safe Survivor",
+    description:
+      "Survivor's two boosted-tree stages (first whether it holds above the stop, then whether it doubles), ranked on expected return with every loss counted twice; alerting on about the top 10% of decision moments; judged on that loss-averse return",
+    summary: "Picks coins unlikely to crash 50% that can still double.",
+    role: "learner",
+    recipe: { learner: "gbdt", twoStage: true, goal: "safe", cutoffShare: GOAL_SEAT_CUTOFF_SHARE },
+    standalone: true,
+  },
+  {
+    // Stand-in, top 10%: 14% stopped out (the fewest of any recipe tried), -4.5% a call, 2x 10%.
+    id: SAFE_FOREST_CONTESTANT,
+    name: "Safe Forest",
+    description:
+      "A random forest in two stages (first whether it holds above the stop, then whether it doubles), ranked on expected return with every loss counted twice; alerting on about the top 10% of decision moments; judged on that loss-averse return",
+    summary: "Many trees vote on which coins won't crash, then on which can still pay.",
+    role: "learner",
+    recipe: { learner: "forest", twoStage: true, goal: "safe", cutoffShare: GOAL_SEAT_CUTOFF_SHARE },
+    standalone: true,
+  },
+  {
     id: FOUR_X_CONTESTANT,
     name: "4x Hunter",
     description:
@@ -719,6 +922,33 @@ export const CONTESTANTS: readonly ContestantSpec[] = [
     summary: "Casts the widest net: catches as many of the runners as it can while its hit rate holds.",
     role: "learner",
     recipe: { learner: "gbdt", goal: "catch", cutoffShare: CATCHER_CUTOFF_SHARE },
+    standalone: true,
+  },
+  {
+    // Stand-in, top 35%: caught 47.3% of the runners at 21.0% 2x (Catcher's recipe 45.9% at 20.5%).
+    id: WIDE_FOREST_CONTESTANT,
+    name: "Wide Forest",
+    description:
+      "A random forest on a clean 2x leaning toward the runners, alerting on a wide slice (about the top 35% of decision moments); judged on how many runners it catches",
+    summary: "Many trees vote, and it alerts on a wide slice to catch as many runners as it can.",
+    role: "learner",
+    recipe: { learner: "forest", goal: "catch", cutoffShare: CATCHER_CUTOFF_SHARE },
+    standalone: true,
+  },
+  {
+    // Stand-in, top 35%: caught 47.5% of the runners at 20.5% 2x.
+    id: WIDE_FRESH_CONTESTANT,
+    name: "Wide Fresh",
+    description:
+      "Catcher's trees where a row counts half after 3 days, alerting on a wide slice (about the top 35% of decision moments); judged on how many runners it catches",
+    summary: "Casts a wide net using mostly the last few days' runners.",
+    role: "learner",
+    recipe: {
+      learner: "gbdt",
+      goal: "catch",
+      cutoffShare: CATCHER_CUTOFF_SHARE,
+      recencyHalfLifeDays: RECENT_HALF_LIFE_DAYS,
+    },
     standalone: true,
   },
   {

@@ -128,11 +128,22 @@ export function RulesInUse({ rules, now }: { rules: NonNullable<LeaderboardEntry
           ? `${rules.lines.length} checks learned from ${rules.teacherName ?? "the best model"}`
           : "Hand-tuned checks"}
       </summary>
+      {rules.entryLines && rules.lines.length > 0 && <div className="small faint">Scanned coins</div>}
       <ul className="small">
         {rules.lines.map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
+      {rules.entryLines && (
+        <>
+          <div className="small faint">Fast-path coins, seconds after they enter the band</div>
+          <ul className="small">
+            {rules.entryLines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <small className="faint">
         {learned
           ? `Alerts when a token's points clear the cutoff its backtest earned. Learned ${rules.derivedAt ? ago(rules.derivedAt, now) : ""}` +

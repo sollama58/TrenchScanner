@@ -45,6 +45,7 @@ import {
   CONSENSUS_CONTESTANT,
   HIGH_PRECISION_SHARE_BAND,
   hasOwnPopulation,
+  isChecklist,
   isTraderMember,
   RULES_CONTESTANT,
   TRADER_CONTESTANT,
@@ -73,6 +74,7 @@ import {
   type DerivedRuleSet,
 } from "./rulesDistill.js";
 import { HAND_TUNED_RULE_LINES } from "./curator.js";
+import { checklistTargets, describeTally, examineChecklist } from "./checklist.js";
 import {
   gateCriteriaUncheckedOffline,
   gateInputOnsets,
@@ -822,9 +824,15 @@ export interface RulesCuratorParams {
   rankCutoff: number | null;
   /**
    * The points table learned from the best model (curation/rulesDistill.ts), when one won the
-   * seat; absent = the hand-tuned gates.
+   * seat; absent = the hand-tuned gates. A checklist seat's table fitted to its goal
+   * (curation/checklist.ts), for the cycle's decision moments.
    */
   derived?: DerivedRuleSet;
+  /**
+   * A checklist seat's table for the fast path's moments (DecisionPopulation "entry") and the
+   * cutoff it sends at there; absent = the seat calls nothing on the fast path.
+   */
+  entry?: { derived: DerivedRuleSet; rankCutoff: number };
 }
 
 /**
@@ -839,6 +847,8 @@ export interface RulesInUse {
   teacher?: { contestant: string; name: string };
   derivedAt?: string;
   agreementPct?: number | null;
+  /** A checklist seat's fast-path table, in plain words (RulesCuratorParams.entry). */
+  entryLines?: string[];
   /** True when this run changed the rules the seat runs. */
   changed: boolean;
   /** Every option this run weighed, with its exam score (null = no graded calls). */
@@ -876,6 +886,12 @@ export interface ContestTrainingConfig extends Omit<CuratorTrainingConfig, "lear
   rulesTeachers?: readonly string[];
   /** The learned rules the seat runs now, if any - re-examined so it keeps them only on merit. */
   currentRules?: DerivedRuleSet | null;
+  /**
+   * The fast path's decision rows ("entry"), loaded whatever CURATOR_TRAIN_ON_ENTRY_ROWS says: the
+   * checklist seats fit their fast-path table on them alone (curation/checklist.ts). Absent = no
+   * fast-path tables this run.
+   */
+  checklistEntryRows?: TrainingRow[];
   /**
    * The Narrative seat's second looks (contestants.ts): the rows the scan took when TokenSage's
    * deep read landed after a token's last decision, relabeled "event" - decision moments for this
@@ -1457,7 +1473,7 @@ export async function runEvolvingContest(
     }
   }
 
-  const rulesSpec = cfg.contestants.find((c) => c.role === "rules");
+  const rulesSpec = cfg.contestants.find((c) => c.role === "rules" && !isChecklist(c));
   if (rulesSpec && rulesEvidence) {
     results.push(
       rulesSeatResult(rulesSpec, cfg, rulesEvidence, {
@@ -1469,6 +1485,18 @@ export async function runEvolvingContest(
         usable: features.usable,
       }),
     );
+  }
+
+  for (const spec of cfg.contestants.filter(isChecklist)) {
+    if (!rulesEvidence || reference === null) break;
+    const result = checklistSeatResult(spec, cfg, rows, reference, rulesEvidence.folds, features.usable);
+    if (result) results.push(result);
+    else
+      skipped.push({
+        contestant: spec.id,
+        name: spec.name,
+        reason: `${spec.name}: no table found anywhere to alert this run; it keeps its running table`,
+      });
   }
 
   // The voting combiners' members (combinerMembers.ts): one seat per recipe family, none that
@@ -1965,6 +1993,86 @@ function rulesSeatResult(
         reason,
       };
   return { ...chosen.result, metrics: { ...chosen.result.metrics, rulesInUse } };
+}
+
+/**
+ * A checklist seat's run (curation/checklist.ts): both tables refitted on this run's rows and
+ * examined walk-forward. Null when neither found anywhere to call; the seat's stored row then
+ * stays, as a learner's does when it sits a run out.
+ */
+function checklistSeatResult(
+  spec: ContestantSpec,
+  cfg: ContestTrainingConfig,
+  rows: readonly TrainingRow[],
+  reference: readonly TrainingRow[],
+  folds: EvalFold[],
+  usable: ReadonlySet<string> | null,
+): ContestantTrainingResult | null {
+  const settings = spec.checklist!;
+  const exam = examineChecklist({
+    settings,
+    fitRows: rows.filter((r) => r.sampleKind === undefined || r.sampleKind === "event"),
+    reference,
+    folds,
+    entryRows: cfg.checklistEntryRows ?? [],
+    featureNames: MARKET_LEARNER_FEATURE_NAMES.filter((f) => usable === null || usable.has(f)),
+    targets: cfg.targets,
+    cooldownHours: cfg.cooldownHours,
+    targetPerHour: cfg.targetPerHour,
+    now: new Date(),
+  });
+  if (!exam.event && !exam.entry) return null;
+  const event = exam.event;
+  const parts = [
+    event
+      ? `scanned coins: ${event.set.conditions.length} checks, walk-forward ${describeTally(event.tally, settings.goal)}`
+      : "scanned coins: no table that alerts",
+    exam.entry
+      ? `fast path: ${exam.entry.set.conditions.length} checks, walk-forward ${describeTally(exam.entry.tally, settings.goal)}`
+      : "fast path: no table that alerts",
+  ];
+  const reason = `${spec.name}: ${parts.join("; ")}`;
+  const set = event?.set ?? exam.entry!.set;
+  const rulesInUse: RulesInUse = {
+    source: "learned",
+    lines: event ? describeRuleSet(event.set) : [],
+    ...(exam.entry ? { entryLines: describeRuleSet(exam.entry.set) } : {}),
+    teacher: set.teacher,
+    derivedAt: set.derivedAt,
+    agreementPct: null,
+    changed: true,
+    options: [],
+    reason,
+  };
+  const calibration: PrecisionCalibration = event?.calibration ?? {
+    threshold: null,
+    support: 0,
+    winRatePct: null,
+    goalRatePct: null,
+  };
+  return {
+    contestant: spec.id,
+    params: {
+      kind: RULES_MODEL_KIND,
+      minScore: cfg.heuristicMinScore,
+      // Null: the seat sends nothing on the cycle's moments (a fast-path table only).
+      rankCutoff: event?.rankCutoff ?? null,
+      ...(event ? { derived: event.set } : {}),
+      ...(exam.entry ? { entry: { derived: exam.entry.set, rankCutoff: exam.entry.rankCutoff } } : {}),
+    },
+    metrics: {
+      contestant: spec.id,
+      contestantName: spec.name,
+      folds,
+      verdict: { promote: false, reason },
+      targets: checklistTargets(cfg.targets, settings),
+      precisionCalibration: calibration,
+      precisionCurve: event?.curve ?? [],
+      heuristicPrecisionCurve: [],
+      ...(event ? { exam: event.record } : {}),
+      rulesInUse,
+    },
+  };
 }
 
 /** A contest run with a fixed field - no challengers (offline scripts, tests). */

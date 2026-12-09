@@ -13,6 +13,8 @@ import {
   CONSENSUS_CONTESTANT,
   enabledContestants,
   type ContestantSpec,
+  callsWithoutModel,
+  isChecklist,
 } from "./contestants.js";
 import { withLanes } from "./evolution.js";
 import { loadCurrentLanes } from "./laneStore.js";
@@ -226,7 +228,9 @@ export async function loadFeedModelState(env: Env): Promise<FeedModelState> {
   const canCall = (id: string) => {
     const spec = roster.find((c) => c.id === id);
     if (!spec || spec.trackingOnly === true) return false;
-    if (spec.role === "rules") return true;
+    if (callsWithoutModel(spec)) return true;
+    // A checklist seat's stored row always carries a table that calls.
+    if (isChecklist(spec)) return cutoffs.has(id);
     if (sittingOut.has(id)) return false;
     const threshold = cutoffs.get(id)?.threshold;
     return typeof threshold === "number" && threshold < NEVER_EMIT_THRESHOLD;
