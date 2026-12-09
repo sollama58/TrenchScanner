@@ -1881,8 +1881,8 @@ export function withCurrentNarrativeTiming<
  * counts come back about 0 (the wave's own coin, rank 1) where they used to say 7
  * (notes/audit-2026-10-22/tokensage.md, TS-1). The merge time, not the deploy: the few minutes
  * between are masked too, so no row of the broken counts reads as real. TokenSage #85 fixes it
- * once TRUSTED_HINT_KEYS is set on its worker; the owner then sets TOKENSAGE_XREUSE_RESTORED_AT
- * and the window closes there (tokenSageXReuseLost).
+ * (merged 2026-10-22), and the window closes at TOKENSAGE_XREUSE_RESTORED_AT, which reads
+ * 2026-10-25 when unset (config/env.ts TOKENSAGE_XREUSE_RESTORED_DEFAULT; tokenSageXReuseLost).
  */
 export const TOKENSAGE_XREUSE_LOST_FROM = new Date("2026-10-20T16:38:56Z");
 /** The inputs counted from x_ref and token_read (see TOKENSAGE_XREUSE_LOST_FROM). */
