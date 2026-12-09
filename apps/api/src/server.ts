@@ -80,6 +80,7 @@ import { registerExtensionKeyRoutes } from "./routes/extensionKeys.js";
 import { registerBuddyWalletRoutes } from "./routes/buddyWallets.js";
 import { registerExtensionRoutes } from "./routes/extension.js";
 import { registerModelAlertSocket } from "./routes/modelAlertSocket.js";
+import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerUtilityRoutes } from "./routes/utilities.js";
 import { registerAdminNewPairRoutes, registerNewPairRoutes } from "./routes/newPairs.js";
@@ -892,6 +893,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   await app.register(registerWatchlistRoutes, { prefix: "/watchlist" });
   await app.register(registerModelAlertKeyRoutes, { prefix: "/settings", env, hub: modelAlertHub });
   await app.register(registerModelAlertSocket, { hub: modelAlertHub, env });
+  // The MCP server for users' own trading agents (routes/mcp.ts), on the same API keys.
+  await app.register(registerMcpRoutes, { env, reports });
   // The browser extension overlay: Settings mints and revokes its keys, /ext/v1 is what it reads.
   await app.register(registerExtensionKeyRoutes, { prefix: "/settings", env });
   // Trade Buddy's other wallets, linked by a signature (Card 11): the only ones /ext/v1/buddy follows.
