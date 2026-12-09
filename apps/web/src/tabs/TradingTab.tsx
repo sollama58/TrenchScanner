@@ -15,6 +15,7 @@ import { useNow } from "../hooks";
 import { ago, pricedAgeText, shortAddress } from "../format";
 import { decimalText, decimalUnits } from "../decimal";
 import { DecimalInput } from "../components/DecimalInput";
+import { SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /**
  * The trading bot (admin-only while it is new). A wallet the server holds for you - its key sealed
@@ -1323,7 +1324,7 @@ const BACKTEST_SLICES = [
 /**
  * What each model's calls would have done lately, with and without the AI gate: how many were
  * graded, the share that doubled in the win window, and the average return under the default
- * exit plan. The evidence for picking sources (the project's goal is a 75% hit rate on 2x).
+ * exit plan. The evidence for picking sources (readers see a 2x goal of SHOWN_GOAL_2X_PCT, shownGoals.ts).
  */
 function BacktestPanel() {
   const [days, setDays] = useState(7);
@@ -1364,7 +1365,7 @@ function BacktestPanel() {
           <h2>Hit rate on 2x</h2>
           <p className="muted small">
             Each model&apos;s graded alerts: the share that doubled in the win window, and the average return
-            under the default exit plan. The goal is 75% or better.
+            under the default exit plan. The goal is {SHOWN_GOAL_2X_PCT}% or better.
           </p>
         </div>
         <div className="row" role="group" aria-label="Window" style={{ gap: 6 }}>

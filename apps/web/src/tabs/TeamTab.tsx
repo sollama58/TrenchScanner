@@ -589,9 +589,11 @@ function RateTile({ r }: { r: MixRate }) {
           className={`tb-bar-fill${profit && r.value !== null && r.value < 0 ? " loss" : ""}`}
           style={{ left: `${left}%`, width: `${width}%` }}
         />
-        <span className="tb-bar-goal" style={{ left: `${r.mark}%` }} />
+        {r.mark !== null && <span className="tb-bar-goal" style={{ left: `${r.mark}%` }} />}
       </span>
-      <span className="tb-goal small muted">{profit ? "break-even" : `goal ${r.goal}%`}</span>
+      <span className="tb-goal small muted">
+        {profit ? "break-even" : r.goal !== null ? `goal ${r.goal}%` : `bar to ${r.scale}%`}
+      </span>
     </div>
   );
 }

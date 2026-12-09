@@ -1,12 +1,11 @@
 import { Fragment } from "react";
 import type { MeasuredGoals } from "../measuredGoals";
 import { pct } from "../format";
+import { SHOWN_GOAL_2X_PCT } from "../shownGoals";
 import { useWinTarget, winBase, winRuleShort, winWindowLong, winWindowShort } from "../winTarget";
 import { BrainIcon, SlidersIcon } from "./Icons";
 import { ExitPlanDetails } from "./ExitPlanInfo";
 import { PRO_MODE_PERKS } from "./ProModeCard";
-
-type Targets = { hitRate2xPct: number; hitRate4xPct: number };
 
 /** The page's sections, in order, for the jump links at the top. */
 const SECTIONS = [
@@ -27,7 +26,7 @@ const SECTIONS = [
  * behave; the numbers come from packages/core (rugScreen.ts, config/env.ts, leaderboard.ts) and
  * apps/api/src/marketWeather.ts.
  */
-export function AboutDetails({ targets, measured }: { targets: Targets; measured?: MeasuredGoals | null }) {
+export function AboutDetails({ measured }: { measured?: MeasuredGoals | null }) {
   const win = useWinTarget();
   const fill = win.base === "fill";
   const mins = winWindowLong(win);
@@ -58,7 +57,7 @@ export function AboutDetails({ targets, measured }: { targets: Targets; measured
         </p>
         <div className="fp-targets">
           <div>
-            <span className="num">{targets.hitRate2xPct}%</span>
+            <span className="num">{SHOWN_GOAL_2X_PCT}%</span>
             <span>double (2x) within {winWindowShort(win)}</span>
             {measured && (
               <span className="fp-now">
@@ -67,26 +66,13 @@ export function AboutDetails({ targets, measured }: { targets: Targets; measured
             )}
           </div>
           <div>
-            <span className="num">{targets.hitRate4xPct}%</span>
-            <span>reach 4x within 30 min</span>
-            {measured && measured.rate4xPct !== null && (
-              <span className="fp-now">
-                last {measured.days} days: <b className="num">{pct(measured.rate4xPct, 1)}</b>
-              </span>
-            )}
-          </div>
-          <div>
-            <span className="num">25%</span>
-            <span>reach 10x within 1 hour</span>
-          </div>
-          <div>
             <span className="num">75%</span>
             <span>of all runners (tokens that double) caught</span>
           </div>
         </div>
         <p className="fp-note">
-          Targets for the share of alerts that hit each mark, and for the share of all runners the models
-          flag. They are aims, not results
+          Targets for the share of alerts that double, and for the share of all runners the models flag. They
+          are aims, not results
           {measured
             ? `: under each is what the models' ${measured.graded.toLocaleString()} graded alerts of the last ${measured.days} days did.`
             : "; the Models tab shows what each model's alerts did."}

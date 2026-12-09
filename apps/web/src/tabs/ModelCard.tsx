@@ -6,6 +6,7 @@ import { pct, signedPct } from "../format";
 import { modelColor } from "../modelColor";
 import { styleOf } from "../modelStyle";
 import { windowLong } from "./modelShared";
+import { onScale, rateScalePct, SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /**
  * The top of a model's window, as a player card (user decision 2026-12-08, design H): its animated
@@ -58,10 +59,13 @@ interface Dial {
   tone: "rate" | "catch" | "gain" | "loss";
 }
 
-/** The four dials: 2x rate and catches against their goals, the lift over the market, and profit. */
+/**
+ * The four dials: 2x rate and catches against their goals, the lift over the market, and profit.
+ * The 2x dial reads against the goal readers see (shownGoals.ts), not the backend's target.
+ */
 export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
   const live = e.composite.live;
-  const goal2x = board.targets.hitRate2xPct;
+  const goal2x = SHOWN_GOAL_2X_PCT;
   const catchGoal = board.scoring.catchTargetPct ?? 75;
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
   const lift = e.vsMarket?.lift ?? null;
@@ -253,18 +257,8 @@ export function PlayerCard({
               <strong>Bigger runs</strong>
               <span className="muted small">share of its alerts</span>
             </div>
-            <RunBar
-              label="4x in 30 min"
-              value={live.goalRatePct}
-              goal={board.targets.hitRate4xPct}
-              tone="r4"
-            />
-            <RunBar
-              label="10x in an hour"
-              value={live.tenXRatePct ?? null}
-              goal={board.scoring.tenXTargetPct ?? 25}
-              tone="r10"
-            />
+            <RunBar label="4x in 30 min" value={live.goalRatePct} tier="4x" tone="r4" />
+            <RunBar label="10x in an hour" value={live.tenXRatePct ?? null} tier="10x" tone="r10" />
           </div>
           {kol && <KolCompare entry={e} kol={kol} days={days} />}
           <div className="pc-chips">
@@ -297,28 +291,24 @@ export function PlayerCard({
 function RunBar({
   label,
   value,
-  goal,
+  tier,
   tone,
 }: {
   label: string;
   value: number | null;
-  goal: number;
+  tier: "4x" | "10x";
   tone: string;
 }) {
-  // The track spans 1.2x the goal, so the goal mark sits inside it.
-  const span = goal * 1.2;
+  // No goal is shown for 4x and 10x (shownGoals.ts); the track spans the tier's own scale.
+  const scale = rateScalePct(tier, value);
   return (
     <div className="pc-run">
       <span className="muted small">{label}</span>
       <span className="tb-bar" aria-hidden>
-        <span
-          className={`tb-bar-fill pc-${tone}`}
-          style={{ left: 0, width: `${Math.min(100, ((value ?? 0) / span) * 100)}%` }}
-        />
-        <span className="tb-bar-goal" style={{ left: `${(goal / span) * 100}%` }} />
+        <span className={`tb-bar-fill pc-${tone}`} style={{ left: 0, width: `${onScale(value, scale)}%` }} />
       </span>
       <span className="num">{pct(value, 1)}</span>
-      <span className="muted small pc-goal">goal {goal}%</span>
+      <span className="muted small pc-goal">bar to {scale}%</span>
     </div>
   );
 }

@@ -62,6 +62,7 @@ import { ModelsVsKolsPanel } from "./ModelsVsKols";
 import { ModelsFdsaPreview } from "./ModelsFdsaPreview";
 import { renderWeekCard, type WeekCardData } from "./weekCard";
 import { DAY_MS, changePoints, dayStarts } from "../pricingChange";
+import { SHOWN_GOAL_2X_PCT, SHOWN_GOAL_PCT, SHOWN_TARGETS } from "../shownGoals";
 
 /**
  * The Models page as it was before the team builder (tabs/TeamTab.tsx, user decision 2026-12-08):
@@ -97,7 +98,6 @@ export function ModelsClassic({ guest = false }: { guest?: boolean }) {
 
   const data = insights.data;
   const lb = board.data;
-  const t = lb.targets;
   // The leaderboard's baseline is the same market as the week chart's Market line and the lift
   // (safety cuts, current label rule); samples.byKind counts every banked row, so it is only the
   // stand-in for an older API build without one.
@@ -131,9 +131,8 @@ export function ModelsClassic({ guest = false }: { guest?: boolean }) {
             </h2>
             <p className="muted">
               {lb.entries.length} models compete to spot tokens that double within 15 minutes. Every alert is
-              graded the same way, and the goal is a 2x within 15 minutes on {t.hitRate2xPct}% of alerts and a
-              4x within 30 minutes on {t.hitRate4xPct}%, with 10x within an hour on{" "}
-              {lb.scoring.tenXTargetPct ?? 25}% as the big-run tier, while catching{" "}
+              graded the same way, and the goal is a 2x within 15 minutes on {SHOWN_GOAL_2X_PCT}% of alerts,
+              with 4x within 30 minutes and 10x within an hour tracked as the bigger runs, while catching{" "}
               {lb.scoring.catchTargetPct ?? 75}% of all the tokens that double.{" "}
               {guest ? "As a guest you see alerts from" : "Your feed shows alerts from"}{" "}
               <strong>{following.map((e) => e.name).join(", ") || "–"}</strong>
@@ -172,11 +171,7 @@ export function ModelsClassic({ guest = false }: { guest?: boolean }) {
       />
 
       {/* Right under the leaderboard (user ask 2026-11-12): the models' rates, then the KOLs'. */}
-      <ModelsVsKolsPanel
-        api={api}
-        now={now}
-        targets={{ "2x": t.hitRate2xPct, "4x": t.hitRate4xPct, "10x": lb.scoring.tenXTargetPct ?? 25 }}
-      />
+      <ModelsVsKolsPanel api={api} now={now} targets={SHOWN_GOAL_PCT} />
 
       <ModelsFdsaPreview guest={guest} />
 
@@ -324,7 +319,6 @@ function BaselineChart({
   loading,
   failed = false,
 }: BaselineProps & BaselineView & { loading: boolean; failed?: boolean }) {
-  const t = board.targets;
   const caught = metric === "caught";
   const profit = metric === "profit";
   const score = metric === "score";
@@ -345,18 +339,15 @@ function BaselineChart({
               ? base.hitRate4xPct
               : (base.hitRate10xPct ?? null)
           : null;
+  // The goals readers see (shownGoals.ts): 2x against 50%, no goal line for 4x or 10x.
   const goal =
-    metric === "2x"
-      ? t.hitRate2xPct
-      : metric === "4x"
-        ? t.hitRate4xPct
-        : metric === "10x"
-          ? (board.scoring.tenXTargetPct ?? 25)
-          : caught
-            ? (board.scoring.catchTargetPct ?? 75)
-            : score
-              ? SCORE_ON_TARGET
-              : null;
+    metric === "2x" || metric === "4x" || metric === "10x"
+      ? SHOWN_GOAL_PCT[metric]
+      : caught
+        ? (board.scoring.catchTargetPct ?? 75)
+        : score
+          ? SCORE_ON_TARGET
+          : null;
   const rateOf = (e: LeaderboardEntry) =>
     metric === "2x"
       ? e.composite.live.winRatePct
@@ -441,8 +432,9 @@ function BaselineChart({
           <p className="muted small">
             {score ? (
               <>
-                Each model&apos;s composite score: how far it has proven itself toward the goal, 0 to 100,
-                from its 2x, 4x and 10x rates, average return (on the <ExitPlanInfo text="exit plan" />
+                Each model&apos;s composite score: how far it has proven itself toward its scoring targets, 0
+                to 100, from its 2x, 4x and 10x rates, average return (on the{" "}
+                <ExitPlanInfo text="exit plan" />
                 ), run size and catch. Its live alerts in the window are pooled with its backtest, which
                 counts for at most {board.scoring.livePivotCalls} alerts. The line is where &quot;On
                 target&quot; starts.
@@ -496,7 +488,7 @@ function BaselineChart({
                   m.id === "caught"
                     ? "Share of the runners each model flagged"
                     : m.id === "score"
-                      ? "Composite score, 0-100: how far each model has proven itself toward the goal"
+                      ? "Composite score, 0-100: how far each model has proven itself toward its scoring targets"
                       : m.id === "profit"
                         ? "Average simulated return per alert"
                         : undefined
@@ -541,10 +533,12 @@ function BaselineChart({
                       : "–"}
                 </span>
               </div>
-              <div>
-                <label>{profit ? "Break-even" : "Goal"}</label>
-                <span className="num">{goal === null ? "0%" : `${goal}%`}</span>
-              </div>
+              {(profit || goal !== null) && (
+                <div>
+                  <label>{profit ? "Break-even" : "Goal"}</label>
+                  <span className="num">{goal === null ? "0%" : `${goal}%`}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -910,7 +904,6 @@ export function ModelUnderTheHood() {
     );
   const data = insights.data;
   const lb = board.data;
-  const t = lb.targets;
   const guest = false;
   const base = lb.baseline ?? data.samples.byKind.find((k) => k.kind === "event");
   // Consensus is the pipeline's last stage; Trader, the other stacked model, counts among the models.
@@ -976,10 +969,9 @@ export function ModelUnderTheHood() {
               <TargetIcon size={16} />
             </span>
             <span className="stage-title">Goal</span>
-            <span className="stage-rate num">{t.hitRate2xPct}%</span>
+            <span className="stage-rate num">{SHOWN_GOAL_2X_PCT}%</span>
             <span className="stage-caption">
-              hit 2x · {t.hitRate4xPct}% hit 4x · {lb.scoring.tenXTargetPct ?? 25}% hit 10x ·{" "}
-              {lb.scoring.catchTargetPct ?? 75}% of runners caught
+              hit 2x · {lb.scoring.catchTargetPct ?? 75}% of runners caught
             </span>
           </li>
         </ol>
@@ -1002,7 +994,7 @@ export function ModelUnderTheHood() {
 
       <EvolutionPanel board={lb} now={now} />
 
-      <TrainingPanel runs={data.runs} board={lb} targets={t} now={now} />
+      <TrainingPanel runs={data.runs} board={lb} targets={SHOWN_TARGETS} now={now} />
 
       {!data.recipeHidden && (
         <div className="columns even">
@@ -1187,7 +1179,8 @@ function LeaderboardPanel({
       setBusy(null);
     }
   };
-  const t = board.targets;
+  // Rates toned against the goals readers see (shownGoals.ts), not the backend's scoring targets.
+  const t = SHOWN_TARGETS;
   return (
     <section className="panel">
       <header className="section-head">
@@ -1196,8 +1189,8 @@ function LeaderboardPanel({
           <h3>{detailed ? "Every figure, model by model" : `Which model alerts best, last ${days} days`}</h3>
           {detailed ? (
             <p className="muted small">
-              Score = how far a model has proven itself toward the goal, 0 to 100. Hover a score for its
-              working, or see <GuideLink id="score-guide">what the score means</GuideLink> below.
+              Score = how far a model has proven itself toward its scoring targets, 0 to 100. Hover a score
+              for its working, or see <GuideLink id="score-guide">what the score means</GuideLink> below.
             </p>
           ) : (
             <p className="muted small">
@@ -1253,7 +1246,7 @@ function LeaderboardPanel({
                 #
               </th>
               <th>Model</th>
-              <th title="How far the model has proven itself toward the goal, 0-100, average return on the exit plan included">
+              <th title="How far the model has proven itself toward its scoring targets, 0-100, average return on the exit plan included">
                 Score
                 <ExitPlanInfo />
               </th>
@@ -1561,10 +1554,12 @@ function ScoreGuide({ board }: { board: Leaderboard }) {
       <summary>What the score means</summary>
       <div className="score-guide-body">
         <p className="muted small">
-          A model's score is how far it has <strong>proven</strong> itself toward the goal: 2x on{" "}
+          A model's score is how far it has <strong>proven</strong> itself toward its scoring targets: 2x on{" "}
           {t.hitRate2xPct}% of its alerts and 4x on {t.hitRate4xPct}%, catching the big runs these tokens
           make, and flagging {board.scoring.catchTargetPct ?? 75}% of the runners rather than letting them
-          slip by. 100 means its record meets every target. 0 means it has proven nothing yet.
+          slip by. 100 means its record meets every target. 0 means it has proven nothing yet. The scoring
+          targets are set high on purpose, above the {SHOWN_GOAL_2X_PCT}% 2x goal shown elsewhere, so a model
+          can clear that goal well before it scores 100.
         </p>
         {bands.length > 0 && (
           <ul className="score-bands">
@@ -1763,9 +1758,9 @@ function HowItWorks({ board }: { board: Leaderboard }) {
         </li>
         <li>
           <strong>Battle.</strong> Every model alerts on its own feed, graded the same way. The leaderboard
-          score is how far each has proven itself toward the goal, 0-100: {Math.round(w.winRate * 100)} points
-          for its 2x rate against the {board.targets.hitRate2xPct}% target, {Math.round(w.goalRate * 100)} for
-          its 4x rate against {board.targets.hitRate4xPct}%
+          score is how far each has proven itself toward its scoring targets, 0-100:{" "}
+          {Math.round(w.winRate * 100)} points for its 2x rate against the {board.targets.hitRate2xPct}%
+          target, {Math.round(w.goalRate * 100)} for its 4x rate against {board.targets.hitRate4xPct}%
           {w.tenXRate != null
             ? `, ${Math.round(w.tenXRate * 100)} for how often its alerts hit 10x within an hour`
             : ""}
@@ -2270,7 +2265,8 @@ function TrainingPanel({
 }: {
   runs: ModelRun[];
   board: Leaderboard;
-  targets: Leaderboard["targets"];
+  /** The goal lines drawn: the shown goals (shownGoals.ts), not the backend's targets. */
+  targets: { hitRate2xPct: number | null; hitRate4xPct: number | null };
   now: number;
 }) {
   // The newest run per model, in leaderboard order.

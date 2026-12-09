@@ -27,7 +27,7 @@ describe("high conviction mark", () => {
     expect(html).toContain("❗");
     expect(html).not.toContain(BOLT_PATH);
 
-    const about = renderToStaticMarkup(<AboutDetails targets={{ hitRate2xPct: 40, hitRate4xPct: 20 }} />);
+    const about = renderToStaticMarkup(<AboutDetails />);
     expect(about).toContain("High conviction");
     expect(about).toContain("❗");
     expect(about).toContain("exclamation mark");

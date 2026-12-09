@@ -24,6 +24,7 @@ import { TelegramPanel } from "../components/TelegramPanel";
 import { FilterGlyph } from "../components/FilterBadge";
 import { filterCardStyle } from "../filterStyle";
 import { FilterWizard } from "./FilterWizard";
+import { onScale, rateScalePct, SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /** Mirrors MAX_FILTERS_PER_USER in apps/api/src/routes/filters.ts. */
 const MAX_FILTERS = 10;
@@ -133,7 +134,9 @@ export function FiltersTab() {
   const full = list.length >= MAX_FILTERS;
   const rows = rankFilters(list, MIN_GRADED_TO_RANK);
   const lb = board.data;
-  const goal2x = lb?.targets.hitRate2xPct ?? 75;
+  // The 2x goal readers see and its bar's scale (shownGoals.ts), not the backend's scoring target.
+  const goal2x = SHOWN_GOAL_2X_PCT;
+  const scale2x = rateScalePct("2x", ...rows.map((r) => r.rates.rate2x));
   // The filters' record counts wins on the rule the pages report: compare it with the market on the same rule.
   const market2x = (lb?.reported?.baseline ?? lb?.baseline)?.hitRate2xPct ?? null;
   const best = rows[0]?.rank === 1 ? rows[0] : null;
@@ -349,8 +352,11 @@ export function FiltersTab() {
                         <div className="fl-bar" title={`Goal ${goal2x}%`}>
                           <span className="num">{pct(rates.rate2x)}</span>
                           <span className="fl-track">
-                            <span className="fl-fill" style={{ width: `${Math.min(rates.rate2x, 100)}%` }} />
-                            <span className="fl-goal" style={{ left: `${goal2x}%` }} />
+                            <span
+                              className="fl-fill"
+                              style={{ width: `${onScale(rates.rate2x, scale2x)}%` }}
+                            />
+                            <span className="fl-goal" style={{ left: `${onScale(goal2x, scale2x)}%` }} />
                           </span>
                         </div>
                       )}

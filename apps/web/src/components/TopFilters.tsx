@@ -9,12 +9,13 @@ import { ScoreBar } from "./ScoreBar";
 import { ArrowRightIcon, CloseIcon, CopyIcon, TrophyIcon } from "./Icons";
 import { Skeleton } from "./Skeleton";
 import { intervalText, isEarly, MIN_GRADED_FOR_RATE, wilsonOfRate } from "../rates";
+import { SHOWN_TARGETS } from "../shownGoals";
 
 /** Green only on a meaningful sample: below the floor a rate is greyed, whatever it reads. */
-function filterRateTone(rate: number | null, target: number, graded: number): string {
+function filterRateTone(rate: number | null, target: number | null, graded: number): string {
   if (rate === null) return "";
   if (isEarly(graded)) return "rate-early";
-  return rate >= target ? "up" : "";
+  return target !== null && rate >= target ? "up" : "";
 }
 
 /** The board's current #1: the best-scoring ranked filter, or null while nothing ranks yet. */
@@ -128,7 +129,8 @@ export function TopFiltersPick({ onCopied }: { onCopied: () => void }) {
 /**
  * The whole filter leaderboard in a native modal dialog (a centered panel on desktop, a sheet from
  * the bottom on phones): filters their owners chose to share, ranked by how far their graded
- * alerts have proven themselves toward the 75% / 50% targets (the model score), each with a copy.
+ * alerts have proven themselves toward the scoring targets (the model score), each with a copy. Their
+ * rates are toned against the goals readers see (shownGoals.ts), not those targets.
  */
 /** A filter's score parts when the API doesn't send them: 30/20/10/5 scaled to 100. */
 const FILTER_POINTS_FALLBACK = { winRate: 58.3, goalRate: 25, tenXRate: 16.7, runSize: 0 };
@@ -191,7 +193,7 @@ function TopFiltersModal({
               catch and return parts, the rest scaled to 100: {pts(points.winRate)} points for the proven 2x
               rate, {pts(points.goalRate)} for the 4x rate
               {points.runSize > 0 ? ", " : " and "}
-              {pts(points.tenXRate)} for the 10x rate (targets{" "}
+              {pts(points.tenXRate)} for the 10x rate (scoring targets{" "}
               {data
                 ? `${data.targets.hitRate2xPct}% / ${data.targets.hitRate4xPct}% / ${data.targets.tenXPct ?? 25}%`
                 : "75% / 50% / 25%"}
@@ -232,7 +234,7 @@ function TopFiltersModal({
             {data && data.ranked.length > 0 && (
               <ol className="filter-board">
                 {data.ranked.map((e) => (
-                  <BoardEntry key={e.id} entry={e} busy={busy} onCopy={onCopy} targets={data.targets} />
+                  <BoardEntry key={e.id} entry={e} busy={busy} onCopy={onCopy} targets={SHOWN_TARGETS} />
                 ))}
               </ol>
             )}
@@ -248,7 +250,7 @@ function TopFiltersModal({
                 </summary>
                 <ol className="filter-board">
                   {data.warmingUp.map((e) => (
-                    <BoardEntry key={e.id} entry={e} busy={busy} onCopy={onCopy} targets={data.targets} />
+                    <BoardEntry key={e.id} entry={e} busy={busy} onCopy={onCopy} targets={SHOWN_TARGETS} />
                   ))}
                 </ol>
               </details>
@@ -269,7 +271,8 @@ function BoardEntry({
   entry: FilterBoardEntry;
   busy: string | null;
   onCopy: (e: FilterBoardEntry) => void;
-  targets: FilterBoard["targets"];
+  /** The goals its rates are toned against (shownGoals.ts). */
+  targets: typeof SHOWN_TARGETS;
 }) {
   const since = new Date(e.recordSince).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   return (

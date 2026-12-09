@@ -1,6 +1,7 @@
 import { usePolling } from "../hooks";
 import { ArrowRightIcon, RobotIcon } from "../components/Icons";
 import { fdsaSignedPct, type FdsaRate } from "./fdsaView";
+import { SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /**
  * The Models tab's way into FDSA (user ask 2026-11-12: "add a link to FDSA somewhere in models
@@ -61,7 +62,7 @@ function FdsaFigs() {
           {t.rate === null ? "–" : `${Math.round(t.rate * 100)}%`}
           <span className="muted small">
             {" "}
-            of {t.graded} · target {Math.round(d.record.target * 100)}%
+            of {t.graded} · target {SHOWN_GOAL_2X_PCT}%
           </span>
         </span>
       </div>

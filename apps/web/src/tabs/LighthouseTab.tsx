@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Leaderboard, LighthouseDimension, LighthouseHistory, LighthouseHistoryBucket } from "../api";
+import type { LighthouseDimension, LighthouseHistory, LighthouseHistoryBucket } from "../api";
 import { usePolling } from "../hooks";
 import { ago } from "../format";
 import { MIN_GRADED_FOR_RATE, RULE_NOTE_UNFILTERED } from "../rates";
@@ -47,6 +47,7 @@ import {
   type MetricId,
   type Panel,
 } from "../lighthouseMetrics";
+import { SHOWN_TARGETS } from "../shownGoals";
 
 /**
  * The Lighthouse tab: the Market Lighthouse's whole history, for building trends over weeks and
@@ -56,8 +57,6 @@ import {
  * beside them, and which this browser remembers. Guests see the same aggregates-only answer, from the
  * guest routes, because nothing here names a coin.
  */
-
-const DEFAULT_TARGETS = { hitRate2xPct: 75, hitRate4xPct: 50 };
 
 const VIEW_KEY = "trenchscanner.lighthouse.view.v1";
 interface View {
@@ -97,9 +96,8 @@ export function LighthouseTab({ guest = false }: { guest?: boolean }) {
   useEffect(() => savePanels(panels), [panels]);
 
   const history = usePolling<LighthouseHistory>(historyPath(api, view), 300_000);
-  // The goals the models are held to, from the leaderboard every other tab already fetched.
-  const board = usePolling<Leaderboard>(`${api}/models?days=30`, 600_000);
-  const targets = board.data?.targets ?? DEFAULT_TARGETS;
+  // The goals readers see (shownGoals.ts): a 2x line, no 4x line.
+  const targets = SHOWN_TARGETS;
 
   const setDays = (days: number) =>
     setView((v) => ({
@@ -353,7 +351,7 @@ function ChartPanel({
   history: LighthouseHistory;
   api: string;
   view: View;
-  targets: { hitRate2xPct: number; hitRate4xPct: number };
+  targets: { hitRate2xPct: number | null; hitRate4xPct: number | null };
   first: boolean;
   last: boolean;
   onChange: (f: (p: Panel) => Panel) => void;
@@ -550,7 +548,7 @@ function MetricsChart({
 }: {
   panel: Extract<Panel, { metrics: MetricId[] }>;
   history: LighthouseHistory;
-  targets: { hitRate2xPct: number; hitRate4xPct: number };
+  targets: { hitRate2xPct: number | null; hitRate4xPct: number | null };
   onDrawn: (d: Drawn) => void;
 }) {
   const bucket = history.window.bucket;

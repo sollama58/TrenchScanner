@@ -8,6 +8,7 @@ import { multiple, pct } from "../format";
 import { usePolling } from "../hooks";
 import { useWinTarget, winWindowShort } from "../winTarget";
 import { PAGE_DAYS } from "../tabs/modelShared";
+import { rateScalePct, SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /** Graded alerts below which a hit rate shows as "early" rather than as a verdict. */
 const MIN_GRADED = 10;
@@ -21,7 +22,6 @@ export function FeedStatsModal({
   onClose,
   stats: fs,
   hours,
-  targets: t,
   pollKey,
   highConviction,
 }: {
@@ -29,7 +29,6 @@ export function FeedStatsModal({
   onClose: () => void;
   stats: FeedStats | null;
   hours: number;
-  targets: { hitRate2xPct: number; hitRate4xPct: number };
   /** Changes when the feed's makeup does (the models it follows), so the returns refetch. */
   pollKey: string;
   /** The feed's model calls are the high-conviction tier alone (the Live tab's switch). */
@@ -89,7 +88,8 @@ export function FeedStatsModal({
                 <RingGauge
                   label={`Hit 2x within ${winWindowShort(win)}`}
                   value={fs?.hit2xPct ?? null}
-                  target={t.hitRate2xPct}
+                  target={SHOWN_GOAL_2X_PCT}
+                  scale={rateScalePct("2x", fs?.hit2xPct)}
                   graded={fs?.graded ?? 0}
                   minGraded={MIN_GRADED}
                   series={1}
@@ -99,7 +99,8 @@ export function FeedStatsModal({
                 <RingGauge
                   label="Hit 4x within 30 min"
                   value={fs?.hit4xPct ?? null}
-                  target={t.hitRate4xPct}
+                  target={null}
+                  scale={rateScalePct("4x", fs?.hit4xPct)}
                   graded={fs?.goalGraded ?? 0}
                   minGraded={MIN_GRADED}
                   series={2}
