@@ -126,7 +126,6 @@ export function LiveTab({
   const [cardsFailing, setCardsFailing] = useState(false);
   const customizeCards = useCallback(() => openCustomize("cards"), []);
 
-  const t = lb?.targets ?? { hitRate2xPct: 75, hitRate4xPct: 50 };
   const chosen = lb ? lb.entries.filter((e) => lb.selectedModels.includes(e.id)) : [];
   const chosenNames =
     chosen.length === 0
@@ -154,7 +153,7 @@ export function LiveTab({
         <HiddenTokensDialog open={hiddenOpen} onClose={() => setHiddenOpen(false)} now={now} />
       </SectionBoundary>
       <Suspense fallback={null}>
-        {aboutMounted && <AboutModal open={aboutOpen} onClose={closeAbout} targets={t} />}
+        {aboutMounted && <AboutModal open={aboutOpen} onClose={closeAbout} />}
       </Suspense>
       <SectionBoundary label="The search window" resetKey={searchOpen} onClose={() => setSearchOpen(false)}>
         <Suspense fallback={null}>

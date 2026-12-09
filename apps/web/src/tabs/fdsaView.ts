@@ -57,8 +57,8 @@ export function fdsaRateText(r: FdsaRate): string {
 
 /**
  * The measured rate with its 90% range: "40% (90% range 19-65%, 2 of 5)". The pages state the
- * band they measured and name 75% as the target, never as the rate (audit 2026-11-02, FD-7; user
- * decision "state the measured band").
+ * band they measured and name the shown 2x goal (shownGoals.ts) as the target, never as the rate
+ * (audit 2026-11-02, FD-7; user decision "state the measured band").
  */
 export function fdsaMeasuredText(r: FdsaRate): string {
   if (r.rate === null || r.graded === 0) return "no graded buys yet";

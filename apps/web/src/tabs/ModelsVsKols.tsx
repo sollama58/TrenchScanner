@@ -24,6 +24,7 @@ import {
   windowName,
   type Tier,
 } from "./vsKolsView";
+import { onScale, rateScalePct } from "../shownGoals";
 
 /**
  * "Models vs KOLs" (user asks 2026-11-02): the top three models' 2x, 4x and 10x rates over 24h,
@@ -35,7 +36,8 @@ import {
 const DEFAULT_DAYS = 7;
 const POLL_MS = 300_000;
 
-export type TierTargets = Record<Tier, number>;
+/** The goal shown per tier (shownGoals.ts); null where none is shown. */
+export type TierTargets = Record<Tier, number | null>;
 
 export function ModelsVsKolsPanel({ api, targets, now }: { api: string; targets: TierTargets; now: number }) {
   const q = usePolling<ModelsVsKols>(`${api}/models/vs-kols`, POLL_MS);
@@ -127,7 +129,8 @@ export function ModelsVsKolsPanel({ api, targets, now }: { api: string; targets:
               const m = rateOf(modelsTotal, tier);
               const k = kolRate(kol, tier);
               const e = edge(m.pct, kolThin ? null : k.shown);
-              const max = Math.max(m.pct ?? 0, k.shown ?? 0, targets[tier], 1);
+              // Each tier on its own scale (shownGoals.ts), so the bars read full enough to compare.
+              const max = rateScalePct(tier, m.pct, k.shown);
               return (
                 <div key={tier} className="vk-duel-tile" role="listitem">
                   <div className="vk-duel-top">
@@ -160,7 +163,9 @@ export function ModelsVsKolsPanel({ api, targets, now }: { api: string; targets:
                         {e.side === "models" ? "Models" : "KOLs"} +{e.pts.toFixed(e.pts >= 10 ? 0 : 1)} pts
                       </span>
                     )}
-                    <span className="faint small vk-goal">goal {targets[tier]}%</span>
+                    {targets[tier] !== null && (
+                      <span className="faint small vk-goal">goal {targets[tier]}%</span>
+                    )}
                   </div>
                 </div>
               );
@@ -181,13 +186,13 @@ export function ModelsVsKolsPanel({ api, targets, now }: { api: string; targets:
             <Group label="Models" note="the default feed's top 3" />
             {d.models.length === 0 && <p className="empty small">No model qualifies for the top 3 yet.</p>}
             {d.models.map((r, i) => (
-              <ModelRow key={r.id} row={r} index={i} d={d} days={shown} targets={targets} />
+              <ModelRow key={r.id} row={r} index={i} d={d} days={shown} />
             ))}
             <Group
               label="KOLs"
               note={`KOLs with ${kol?.minPicks ?? "–"}+ graded picks in ${windowName(shown)}`}
             />
-            <KolRow kol={kol} d={d} days={shown} targets={targets} />
+            <KolRow kol={kol} d={d} days={shown} />
           </div>
         </>
       )}
@@ -267,22 +272,10 @@ function Group({ label, note }: { label: string; note: string }) {
   );
 }
 
-const barWidth = (pct: number | null, target: number) =>
-  pct === null ? 0 : Math.min(100, (pct / Math.max(target, 1)) * 100);
+/** A table bar's width: the rate on its tier's base scale (shownGoals.ts), full past the end. */
+const barWidth = (pct: number | null, tier: Tier) => onScale(pct, rateScalePct(tier));
 
-function ModelRow({
-  row,
-  index,
-  d,
-  days,
-  targets,
-}: {
-  row: VsRow;
-  index: number;
-  d: ModelsVsKols;
-  days: number;
-  targets: TierTargets;
-}) {
+function ModelRow({ row, index, d, days }: { row: VsRow; index: number; d: ModelsVsKols; days: number }) {
   const t = tiersAt(row, days);
   const kol = kolAt(d.kol, days);
   return (
@@ -309,7 +302,7 @@ function ModelRow({
           >
             <span className="vk-rate">{rateText(r.pct)}</span>
             <span className="vk-track" aria-hidden="true">
-              <i style={{ width: `${barWidth(r.pct, targets[tier])}%` }} />
+              <i style={{ width: `${barWidth(r.pct, tier)}%` }} />
             </span>
           </span>
         );
@@ -318,17 +311,7 @@ function ModelRow({
   );
 }
 
-function KolRow({
-  kol,
-  d,
-  days,
-  targets,
-}: {
-  kol: KolTypical | undefined;
-  d: ModelsVsKols;
-  days: number;
-  targets: TierTargets;
-}) {
+function KolRow({ kol, d, days }: { kol: KolTypical | undefined; d: ModelsVsKols; days: number }) {
   const thin = (kol?.kols ?? 0) < MIN_KOLS_TO_LEAD;
   return (
     <div className="vk-row kols" role="row">
@@ -357,7 +340,7 @@ function KolRow({
           >
             <span className="vk-rate">{rateText(k.shown)}</span>
             <span className="vk-track" aria-hidden="true">
-              <i style={{ width: `${barWidth(k.shown, targets[tier])}%` }} />
+              <i style={{ width: `${barWidth(k.shown, tier)}%` }} />
             </span>
             <span className="vk-avg faint">
               {KOL_BASIS[tier] === "median" ? `avg ${rateText(k.mean)}` : `median ${rateText(k.median)}`}

@@ -1,5 +1,5 @@
 import { Suspense, useState } from "react";
-import type { FeedStats, Leaderboard } from "../api";
+import type { FeedStats } from "../api";
 import { usePolling } from "../hooks";
 import { pct } from "../format";
 import { FeedStatsModal, loadFeedStatsModal, useOpenedOnce } from "../livePanels";
@@ -20,10 +20,8 @@ export function FeedStatsButton() {
   const [open, setOpen] = useState(false);
   const mounted = useOpenedOnce(open);
   const feedStats = usePolling<FeedStats>(`/matches/stats?hours=${STATS_HOURS}`, 60_000);
-  const board = usePolling<Leaderboard>("/curated/models?days=30", 120_000);
   const fs = feedStats.data;
   const hours = fs?.hours ?? STATS_HOURS;
-  const targets = board.data?.targets ?? { hitRate2xPct: 75, hitRate4xPct: 50 };
   return (
     <>
       <Suspense fallback={null}>
@@ -33,7 +31,6 @@ export function FeedStatsButton() {
             onClose={() => setOpen(false)}
             stats={fs ?? null}
             hours={hours}
-            targets={targets}
             pollKey=""
           />
         )}

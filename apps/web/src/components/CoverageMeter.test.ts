@@ -111,18 +111,33 @@ describe("mixRates", () => {
     catch: { runners: 50, caught: 30, pct: 60 },
   };
 
-  it("reads each pooled rate against its goal, profit centred on break-even", () => {
+  it("reads 2x against the shown goal, 4x and 10x without one, profit centred on break-even", () => {
     const { rates } = mixRates(withMix(record))!;
-    expect(rates.map((r) => [r.id, r.value, r.goal, r.onGoal])).toEqual([
-      ["2x", 80, 75, true],
-      ["4x", 30.5, 40, false],
-      ["10x", 8.3, 20, false],
-      ["profit", -12.5, 0, false],
+    // The backend's targets (75 / 40 / 20 here) are not what readers see (shownGoals.ts).
+    expect(rates.map((r) => [r.id, r.value, r.goal, r.onGoal, r.scale])).toEqual([
+      ["2x", 80, 50, true, 80],
+      ["4x", 30.5, null, false, 40],
+      ["10x", 8.3, null, false, 10],
+      ["profit", -12.5, 0, false, 50],
     ]);
+    expect(rates[1]!.mark).toBeNull();
+    expect(rates[1]!.fill).toBeCloseTo(76.25);
     const profit = rates[3]!;
     expect(profit.mark).toBe(50);
     expect(profit.fill).toBe(37.5);
     expect(mixRates(withMix({ ...record, exitReturnPct: 400 }))!.rates[3]!.fill).toBe(100);
+  });
+
+  it("draws each rate on its own scale, the 2x goal inside it", () => {
+    const { rates } = mixRates(
+      withMix({ ...record, hitRate2xPct: 21.6, hitRate4xPct: 6.3, hitRate10xPct: 1 }),
+    )!;
+    expect(rates.slice(0, 3).map((r) => [r.scale, Math.round(r.fill)])).toEqual([
+      [60, 36],
+      [20, 32],
+      [5, 20],
+    ]);
+    expect(rates[0]!.mark).toBeCloseTo(83.33, 1);
   });
 
   it("shows nothing without a record or with no models", () => {

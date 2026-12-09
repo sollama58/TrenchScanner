@@ -1,6 +1,7 @@
 import type { FeedMixRecord, Leaderboard, MixCoverage } from "../api";
 import { pct, signedPct } from "../format";
 import { intervalText, wilsonOfRate } from "../rates";
+import { onScale, rateScalePct, SHOWN_GOAL_PCT } from "../shownGoals";
 import { CheckIcon, TargetIcon } from "./Icons";
 
 /** Runners below which the meter's share reads as early rather than as a verdict. */
@@ -98,9 +99,6 @@ export function bestCost(b: Best): string {
   return parts.join(" · ");
 }
 
-/** The 10x rate's goal when an older API build doesn't send one (as the chart). */
-const DEFAULT_TEN_X_GOAL_PCT = 25;
-
 /** The average return the profit row's track spans either side of break-even, in percent. */
 export const PROFIT_SPAN_PCT = 50;
 
@@ -109,12 +107,14 @@ export interface MixRate {
   label: string;
   /** The rate (or, for profit, the average return per call), in percent; null with nothing graded. */
   value: number | null;
-  /** The goal line: the target rate, or break-even (0) for profit. */
-  goal: number;
-  /** Where the fill ends and the goal sits on the track, 0-100. */
+  /** The goal shown (shownGoals.ts), or break-even (0) for profit; null where no goal is shown. */
+  goal: number | null;
+  /** Where the fill ends and the goal sits on the track, 0-100; mark is null without a goal. */
   fill: number;
-  mark: number;
+  mark: number | null;
   onGoal: boolean;
+  /** The rate the track's right end stands for, in percent (profit: the span either side of 0). */
+  scale: number;
 }
 
 /**
@@ -125,15 +125,21 @@ export function mixRates(board: Leaderboard): { mix: FeedMixRecord; rates: MixRa
   const mix = board.mix;
   if (!mix || mix.models.length === 0) return null;
   const clamp = (n: number) => Math.min(100, Math.max(0, n));
-  const rate = (id: MixRate["id"], label: string, value: number | null, goal: number): MixRate => ({
-    id,
-    label,
-    value,
-    goal,
-    fill: clamp(value ?? 0),
-    mark: clamp(goal),
-    onGoal: value !== null && value >= goal,
-  });
+  // Each rate on its own scale (shownGoals.ts), so a typical rate fills a fair share of its track.
+  const rate = (id: "2x" | "4x" | "10x", value: number | null): MixRate => {
+    const goal = SHOWN_GOAL_PCT[id];
+    const scale = rateScalePct(id, value);
+    return {
+      id,
+      label: id,
+      value,
+      goal,
+      fill: onScale(value, scale),
+      mark: goal === null ? null : onScale(goal, scale),
+      onGoal: goal !== null && value !== null && value >= goal,
+      scale,
+    };
+  };
   // Profit on the exit model (tradingProfit.ts), each alert bought when it fired.
   const ret = mix.exitReturnPct ?? null;
   // Profit is centred on break-even: the fill grows right for a gain and left for a loss.
@@ -141,9 +147,9 @@ export function mixRates(board: Leaderboard): { mix: FeedMixRecord; rates: MixRa
   return {
     mix,
     rates: [
-      rate("2x", "2x", mix.hitRate2xPct, board.targets.hitRate2xPct),
-      rate("4x", "4x", mix.hitRate4xPct, board.targets.hitRate4xPct),
-      rate("10x", "10x", mix.hitRate10xPct, board.scoring.tenXTargetPct ?? DEFAULT_TEN_X_GOAL_PCT),
+      rate("2x", mix.hitRate2xPct),
+      rate("4x", mix.hitRate4xPct),
+      rate("10x", mix.hitRate10xPct),
       {
         id: "profit",
         label: "Profit",
@@ -152,6 +158,7 @@ export function mixRates(board: Leaderboard): { mix: FeedMixRecord; rates: MixRa
         fill: ret === null ? 50 : profitAt(ret),
         mark: 50,
         onGoal: ret !== null && ret > 0,
+        scale: PROFIT_SPAN_PCT,
       },
     ],
   };
@@ -182,7 +189,7 @@ function MixRates({ board }: { board: Leaderboard }) {
                 }`}
                 style={{ left: `${left}%`, width: `${width}%` }}
               />
-              <span className="cov-mark goal" style={{ left: `${r.mark}%` }} />
+              {r.mark !== null && <span className="cov-mark goal" style={{ left: `${r.mark}%` }} />}
             </span>
             <span
               className={`cov-mix-value num small${early ? " early" : ""}`}
@@ -191,14 +198,16 @@ function MixRates({ board }: { board: Leaderboard }) {
                 profit ? "Combined profit per alert on the exit model" : `Combined ${r.label} hit rate`
               }
               aria-valuemin={profit ? -PROFIT_SPAN_PCT : 0}
-              aria-valuemax={profit ? PROFIT_SPAN_PCT : 100}
+              aria-valuemax={r.scale}
               aria-valuenow={r.value ?? 0}
               aria-valuetext={r.value === null ? "nothing graded yet" : range ? `${text}, ${range}` : text}
               title={range || undefined}
             >
               {text}
             </span>
-            <span className="cov-mix-goal faint small num">{profit ? "break-even" : `goal ${r.goal}%`}</span>
+            <span className="cov-mix-goal faint small num">
+              {profit ? "break-even" : r.goal !== null ? `goal ${r.goal}%` : `bar to ${r.scale}%`}
+            </span>
           </div>
         );
       })}

@@ -24,6 +24,7 @@ import {
   type FdsaPlan,
   type FdsaRate,
 } from "./fdsaView";
+import { rateScalePct, SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /**
  * FDSA for readers (user ask 2026-11-01: "make the FDSA page informational and user-facing"):
@@ -252,7 +253,7 @@ function Headline({ d }: { d: FdsaPage }) {
         <span className="kpi-value num">{t.rate === null ? "–" : `${Math.round(t.rate * 100)}%`}</span>
         <span className="muted small">
           {t.graded > 0 ? `${fdsaMeasuredText(t)} measured` : `${t.graded} graded`} · target{" "}
-          {Math.round(d.record.target * 100)}% · last {d.days}d
+          {SHOWN_GOAL_2X_PCT}% · last {d.days}d
         </span>
       </div>
       <div className="panel kpi">
@@ -277,7 +278,9 @@ function Headline({ d }: { d: FdsaPage }) {
 
 function HitRatePanel({ d }: { d: FdsaPage }) {
   const r = d.record;
-  const target = Math.round(r.target * 100);
+  // The 2x goal readers see (shownGoals.ts), not the desk's backend target (record.target).
+  const target = SHOWN_GOAL_2X_PCT;
+  const scale = rateScalePct("2x", ratePct(r.trades), ratePct(r.pool));
   const lift =
     r.trades.rate !== null && r.pool.rate !== null && r.pool.rate > 0 ? r.trades.rate / r.pool.rate : null;
   return (
@@ -296,6 +299,7 @@ function HitRatePanel({ d }: { d: FdsaPage }) {
           label="Its buys"
           value={ratePct(r.trades)}
           target={target}
+          scale={scale}
           graded={r.trades.graded}
           minGraded={MIN_GRADED}
         />
@@ -303,6 +307,7 @@ function HitRatePanel({ d }: { d: FdsaPage }) {
           label="Every alert it read"
           value={ratePct(r.pool)}
           target={target}
+          scale={scale}
           graded={r.pool.graded}
           minGraded={MIN_GRADED}
           series={2}

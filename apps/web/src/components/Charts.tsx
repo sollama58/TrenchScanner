@@ -72,7 +72,7 @@ export interface GroupDatum {
 
 /**
  * Grouped vertical bars on a 0-100% scale with dashed target lines - for hit rates, where the
- * question is always "how far from the 75% / 50% line". `a` is the 2x series, `b` the 4x one.
+ * question is always "how far from the goal line". `a` is the 2x series, `b` the 4x one.
  * With null targets and each bucket's own `aRef`, every bucket is judged against its own mark
  * instead (a calibration chart: did the calls given 30-40% odds double 35% of the time?).
  */
@@ -608,8 +608,9 @@ export function CutoffCurve({
   height = 220,
 }: {
   points: CutoffPoint[];
-  aTarget: number;
-  bTarget: number;
+  /** The 2x and 4x goal lines; null draws none (shownGoals.ts: readers see no 4x goal). */
+  aTarget: number | null;
+  bTarget: number | null;
   /** The live cutoff: the share it calls, and what it sent per hour over the last day. */
   live: { sharePct: number; perHour: number | null } | null;
   height?: number;
@@ -674,9 +675,15 @@ export function CutoffCurve({
         <span className="key">
           <i className="swatch s2" /> Reached 4x
         </span>
-        <span className="key muted">
-          - - targets {aTarget}% / {bTarget}%
-        </span>
+        {(aTarget !== null || bTarget !== null) && (
+          <span className="key muted">
+            - - {aTarget !== null && bTarget !== null ? "targets" : "target"}{" "}
+            {[aTarget, bTarget]
+              .filter((t): t is number => t !== null)
+              .map((t) => `${t}%`)
+              .join(" / ")}
+          </span>
+        )}
         {live && (
           <span className="key">
             <i className="marker-key live" /> Live cutoff
@@ -718,8 +725,12 @@ export function CutoffCurve({
               </text>
             </g>
           ))}
-          <line className="target t1" x1={padL} x2={width - padR} y1={y(aTarget)} y2={y(aTarget)} />
-          <line className="target t2" x1={padL} x2={width - padR} y1={y(bTarget)} y2={y(bTarget)} />
+          {aTarget !== null && (
+            <line className="target t1" x1={padL} x2={width - padR} y1={y(aTarget)} y2={y(aTarget)} />
+          )}
+          {bTarget !== null && (
+            <line className="target t2" x1={padL} x2={width - padR} y1={y(bTarget)} y2={y(bTarget)} />
+          )}
           {liveX !== null && live && (
             <g className={`cutoff-live${liveOff ? " off" : ""}`}>
               <line x1={liveX} x2={liveX} y1={padT - 6} y2={padT + plotH} />

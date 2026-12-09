@@ -65,10 +65,10 @@ export function profitTone(value: number | null | undefined): string {
  * A rate's colour against its goal: green when it meets it. With `graded`, a rate on fewer calls
  * than MIN_GRADED_FOR_RATE is "early" (muted) instead, so a lucky handful never reads as goal met.
  */
-export function rateTone(value: number | null, target: number, graded?: number | null): string {
+export function rateTone(value: number | null, target: number | null, graded?: number | null): string {
   if (value === null) return "";
   if (graded !== undefined && isEarly(graded)) return "rate-early";
-  return value >= target ? "up" : "";
+  return target !== null && value >= target ? "up" : "";
 }
 
 /** A rate's 90% Wilson range as a tooltip, with the rule it is graded on. */

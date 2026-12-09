@@ -9,8 +9,7 @@ import type { WinTargetView } from "../api";
 import { pct } from "../format";
 import { PRO_MODE_PERKS } from "./ProModeCard";
 import "./tour.css";
-
-type Targets = { hitRate2xPct: number; hitRate4xPct: number };
+import { SHOWN_GOAL_2X_PCT } from "../shownGoals";
 
 /**
  * The Live tab's "how this works": a four-page tour in plain words starring the models' pixel bots
@@ -24,33 +23,27 @@ type Targets = { hitRate2xPct: number; hitRate4xPct: number };
 export function AboutModal({
   open,
   onClose,
-  targets,
   guest = false,
 }: {
   open: boolean;
   onClose: () => void;
-  targets: Targets;
   guest?: boolean;
 }) {
   const win = useWinTarget();
   const measured = useMeasuredGoals(guest);
-  return (
-    <TourDialog open={open} onClose={onClose} targets={targets} guest={guest} win={win} measured={measured} />
-  );
+  return <TourDialog open={open} onClose={onClose} guest={guest} win={win} measured={measured} />;
 }
 
 /** The dialog itself, with what it reads passed in (the preview and tests give it their own). */
 export function TourDialog({
   open,
   onClose,
-  targets,
   guest,
   win,
   measured,
 }: {
   open: boolean;
   onClose: () => void;
-  targets: Targets;
   guest: boolean;
   win: WinTargetView;
   measured: MeasuredGoals | null;
@@ -58,7 +51,7 @@ export function TourDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [step, setStep] = useState(0);
   const [details, setDetails] = useState(false);
-  const pages = tourPages(targets, guest, win, measured);
+  const pages = tourPages(guest, win, measured);
   const last = pages.length - 1;
   const at = Math.min(step, last);
   const page = pages[at]!;
@@ -119,7 +112,7 @@ export function TourDialog({
             <button type="button" className="ghost tour-back-link" onClick={() => setDetails(false)}>
               ← Back to the tour
             </button>
-            <AboutDetails targets={targets} measured={measured} />
+            <AboutDetails measured={measured} />
           </>
         ) : (
           <>
@@ -233,12 +226,7 @@ const CHECKS = [
   "The bonding curve wasn't bought out within 5 seconds of launch",
 ];
 
-function tourPages(
-  t: Targets,
-  guest: boolean,
-  win: WinTargetView,
-  measured: MeasuredGoals | null,
-): TourPage[] {
+function tourPages(guest: boolean, win: WinTargetView, measured: MeasuredGoals | null): TourPage[] {
   return [
     {
       key: "scan",
@@ -326,8 +314,8 @@ function tourPages(
                 .{" "}
               </>
             )}
-            Our long-term aim: <b>{t.hitRate2xPct}%</b> of alerts double, <b>{t.hitRate4xPct}%</b> reach 4x,
-            and the models catch <b>75%</b> of all the coins that double.
+            Our aim: <b>{SHOWN_GOAL_2X_PCT}%</b> of alerts double, and the models catch <b>75%</b> of all the
+            coins that double.
           </p>
         </div>,
       ],

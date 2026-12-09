@@ -38,6 +38,7 @@ import {
 } from "./modelShared";
 import { MIN_GRADED_FOR_RATE, RULE_NOTE } from "../rates";
 import { PlayerCard } from "./ModelCard";
+import { onScale, type RateTier, rateScalePct, SHOWN_GOAL_PCT, SHOWN_TARGETS } from "../shownGoals";
 
 /** Latest calls the detail view lists. */
 const RECENT_CALLS = 8;
@@ -149,8 +150,8 @@ function ModelDetail({
   onSetModels: (models: string[] | null) => Promise<void>;
   refreshing: boolean;
 }) {
-  const t = board.targets;
-  const tenXGoal = board.scoring.tenXTargetPct ?? 25;
+  // The goals readers see (shownGoals.ts): 2x against 50%, 4x and 10x without one.
+  const t = SHOWN_TARGETS;
   const { live, exam } = e.composite;
   const mine = board.selectedModels.includes(e.id);
   const onlyOne = mine && board.selectedModels.length === 1;
@@ -217,7 +218,7 @@ function ModelDetail({
             </header>
             {/* Mounted once opened: a closed <details> still mounts its children, and this reads five
                 leaderboards every two minutes (audit 2026-12-08). */}
-            {hoodOpened && <PerfBreakdown entry={e} api={api} days={days} targets={t} tenXGoal={tenXGoal} />}
+            {hoodOpened && <PerfBreakdown entry={e} api={api} days={days} />}
           </section>
 
           <section className="pc-sec">
@@ -279,7 +280,7 @@ function ModelDetail({
               <RateFig
                 label="Hit 10x"
                 rate={live.tenXRatePct ?? null}
-                goal={tenXGoal}
+                goal={null}
                 graded={live.graded}
                 lift={null}
                 baseRate={base?.hitRate10xPct ?? null}
@@ -663,7 +664,8 @@ function CutoffSection({
 }: {
   run: ModelRun | null;
   weights: ModelWeights | null;
-  targets: Leaderboard["targets"];
+  /** The goal lines and tones (shownGoals.ts SHOWN_TARGETS). */
+  targets: typeof SHOWN_TARGETS;
 }) {
   const points = run ? cutoffPoints(run.precisionCurve, w?.momentsPerHour ?? null) : [];
   if (points.length === 0) {
@@ -779,7 +781,7 @@ function RateFig({
 }: {
   label: string;
   rate: number | null;
-  goal: number;
+  goal: number | null;
   graded: number;
   lift: number | null;
   baseRate: number | null;
@@ -804,12 +806,12 @@ function RateFig({
           "No filtered baseline yet"
         )}
       </small>
-      <small className="faint">Goal {goal}%</small>
+      {goal !== null && <small className="faint">Goal {goal}%</small>}
     </div>
   );
 }
 
-function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: Leaderboard["targets"] }) {
+function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: typeof SHOWN_TARGETS }) {
   return (
     <tr>
       <td>{name}</td>
@@ -832,21 +834,9 @@ function RecordRow({ name, r, t }: { name: string; r: RecordSummary; t: Leaderbo
 
 /**
  * Its live record over each breakdown window (24h, 48h, 5, 7 and 14 days), one board per window:
- * the rank, 2x / 4x / 10x against their goals, the share of runners it caught and its profit.
+ * the rank, 2x against its shown goal and 4x / 10x on their own scales, the share of runners it caught and its profit.
  */
-function PerfBreakdown({
-  entry,
-  api,
-  days,
-  targets: t,
-  tenXGoal,
-}: {
-  entry: LeaderboardEntry;
-  api: string;
-  days: number;
-  targets: Leaderboard["targets"];
-  tenXGoal: number;
-}) {
+function PerfBreakdown({ entry, api, days }: { entry: LeaderboardEntry; api: string; days: number }) {
   // One hook per window, in a fixed order: BREAKDOWN_WINDOWS never changes length.
   const boards = [
     usePolling<Leaderboard>(`${api}/models?days=${BREAKDOWN_WINDOWS[0]}`, 120_000),
@@ -890,9 +880,9 @@ function PerfBreakdown({
                 <span role="cell" className="pc-perf-rank">
                   #{row.rank}
                 </span>
-                <PerfRate value={r.winRatePct} goal={t.hitRate2xPct} graded={r.graded} />
-                <PerfRate value={r.goalRatePct} goal={t.hitRate4xPct} graded={r.graded} />
-                <PerfRate value={r.tenXRatePct ?? null} goal={tenXGoal} graded={r.graded} digits={1} />
+                <PerfRate value={r.winRatePct} tier="2x" graded={r.graded} />
+                <PerfRate value={r.goalRatePct} tier="4x" graded={r.graded} />
+                <PerfRate value={r.tenXRatePct ?? null} tier="10x" graded={r.graded} digits={1} />
                 <span role="cell" className="num">
                   {pct(row.liveCatch?.pct ?? null)}
                 </span>
@@ -919,25 +909,29 @@ function PerfBreakdown({
   );
 }
 
-/** A rate cell: the figure, toned against its goal, over a thin bar that fills at twice the goal. */
+/**
+ * A rate cell: the figure, toned against its shown goal (2x only, shownGoals.ts), over a thin bar
+ * drawn on the tier's own scale, with the goal marked where there is one.
+ */
 function PerfRate({
   value,
-  goal,
+  tier,
   graded,
   digits = 0,
 }: {
   value: number | null;
-  goal: number | null;
+  tier: RateTier;
   graded: number;
   digits?: number;
 }) {
-  const fill = value === null || !goal ? 0 : Math.min(1, value / (goal * 2));
+  const goal = SHOWN_GOAL_PCT[tier];
+  const scale = rateScalePct(tier, value);
   return (
-    <span role="cell" className={`pc-perf-rate num ${goal === null ? "" : rateTone(value, goal, graded)}`}>
+    <span role="cell" className={`pc-perf-rate num ${rateTone(value, goal, graded)}`}>
       {pct(value, digits)}
       <i aria-hidden>
-        <b style={{ width: `${Math.round(fill * 100)}%` }} />
-        {goal ? <u /> : null}
+        <b style={{ width: `${Math.round(onScale(value, scale))}%` }} />
+        {goal !== null ? <u style={{ left: `${onScale(goal, scale)}%` }} /> : null}
       </i>
     </span>
   );

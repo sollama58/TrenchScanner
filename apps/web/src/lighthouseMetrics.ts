@@ -23,7 +23,7 @@ export interface Metric {
   /** The group the picker lists it under. */
   group: "Screened field" | "Model alerts" | "TokenSage";
   unit: Unit;
-  /** A goal line drawn with it: the 2x and 4x targets. */
+  /** A goal line drawn with it: the 2x goal (shownGoals.ts; 4x shows none). */
   target?: "2x" | "4x";
   value: (s: LighthouseSums) => number | null;
 }
@@ -331,7 +331,8 @@ export const MIN_GRADED = MIN_GRADED_FOR_RATE;
 export function metricSeries(
   h: LighthouseHistory,
   ids: MetricId[],
-  targets: { hitRate2xPct: number; hitRate4xPct: number },
+  /** The goal lines (shownGoals.ts SHOWN_TARGETS); null draws none. */
+  targets: { hitRate2xPct: number | null; hitRate4xPct: number | null },
 ): Series[] {
   return ids.map((id, i) => {
     const m = metricById(id);
@@ -341,7 +342,9 @@ export function metricSeries(
       unit: m.unit,
       values: h.series.map((s) => m.value(s)),
       slot: i + 1,
-      target: m.target === "2x" ? targets.hitRate2xPct : m.target === "4x" ? targets.hitRate4xPct : undefined,
+      target:
+        (m.target === "2x" ? targets.hitRate2xPct : m.target === "4x" ? targets.hitRate4xPct : null) ??
+        undefined,
     };
   });
 }

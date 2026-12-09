@@ -26,8 +26,6 @@ export interface GuestPage extends MatchPage {
 /** The API serves guests this many pages; older history is for signed-in readers. */
 const GUEST_MAX_PAGES = 5;
 
-const TARGETS = { hitRate2xPct: 75, hitRate4xPct: 50 };
-
 /**
  * The Live tab for a visitor without a wallet: the top models' calls from the read-only
  * guest endpoint, each one shown a few minutes after it was made (and said so, twice: in the
@@ -64,7 +62,6 @@ export function GuestLiveTab({ onConnect }: { onConnect: () => void }) {
               setAboutOpen(false);
               markIntroSeen(null);
             }}
-            targets={TARGETS}
             guest
           />
         )}
