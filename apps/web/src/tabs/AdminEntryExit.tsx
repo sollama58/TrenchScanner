@@ -18,6 +18,7 @@ import {
   latestSeats,
   stackLayerReturn,
   STACK_LAYER_LABEL,
+  PICK_RULE_LABELS,
   type EntryExitTab,
   type ExitLabResponse,
   type ExitModelRun,
@@ -185,7 +186,7 @@ function ExitRolling() {
   return (
     <Panel
       title="Day by day"
-      note="The newest run's rolling exam: for each of the last 14 days, the rule with the best mean return on every call before that day, replayed on the day's calls beside the bot's ladder. It grades a pick a day, so a rule that only fits one week shows. The learned trader isn't refitted per day; this grades the rule."
+      note="The newest run's rolling exam: for each of the last 14 days, the rule a pick rule chose on every call before that day, replayed on the day's calls beside the bot's ladder. Every pick rule is walked this way, and the lab serves the one whose picks made the most on the days before its own held-out split. The day table is the served rule's. The learned trader isn't refitted per day; this grades the rule."
     >
       <Load q={q}>
         {(d) => {
@@ -200,6 +201,20 @@ function ExitRolling() {
                 ladder's <span className="num">{returnText(rolling.pooled.ladderMeanPct)}</span>; the pick
                 changed <span className="num">{n(rolling.pooled.planChanges)}</span> times.
               </p>
+              {rolling.rules && rolling.rules.length > 0 && (
+                <Table
+                  head={["Pick rule", "Chosen on (days before the split)", "All 14 days", "Plan changes"]}
+                  rows={rolling.rules.map((r) => [
+                    <span className="small">
+                      {PICK_RULE_LABELS[r.rule] ?? r.rule}
+                      {r.rule === rolling.chosenRule ? " (served)" : ""}
+                    </span>,
+                    <span className="num">{returnText(r.selection?.meanReturnPct ?? null)}</span>,
+                    <span className="num">{returnText(r.pooled.meanReturnPct)}</span>,
+                    <span className="num">{n(r.pooled.planChanges)}</span>,
+                  ])}
+                />
+              )}
               <Table
                 head={["Day", "Picked on", "Trades", "Picked rule", "Ladder", "Rule picked"]}
                 rows={[...rolling.days]

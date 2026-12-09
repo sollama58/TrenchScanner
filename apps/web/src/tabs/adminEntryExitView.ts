@@ -296,7 +296,28 @@ export interface ExitRollingView {
     ladderMeanPct: number | null;
   }[];
   pooled: { trades: number; meanReturnPct: number | null; ladderMeanPct: number | null; planChanges: number };
+  /** The pick rule the lab served (core fdsa/exitPick.ts); absent on runs before 2026-12-09. */
+  chosenRule?: string;
+  rules?: {
+    rule: string;
+    pooled: {
+      trades: number;
+      meanReturnPct: number | null;
+      ladderMeanPct: number | null;
+      planChanges: number;
+    };
+    selection: { trades: number; meanReturnPct: number | null } | null;
+  }[];
 }
+
+/** What each pick rule means, for the Admin table. */
+export const PICK_RULE_LABELS: Record<string, string> = {
+  all: "Best mean over every earlier call",
+  recent7: "Best mean over the last 7 days",
+  recent3: "Best mean over the last 3 days",
+  steady: "Best worse half (earlier vs later days)",
+  default: "FDSA's fixed default plan",
+};
 
 /**
  * One layer of the stack exam. Runs since the entry model's removal (2026-12-09) carry "baseline"
