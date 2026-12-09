@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { Leaderboard, LeaderboardEntry, ModelWeights } from "../api";
+import type { KolTypical, Leaderboard, LeaderboardEntry, ModelWeights } from "../api";
 import { CloseIcon } from "../components/Icons";
 import { ModelCharacter } from "../components/ModelCharacter";
 import { pct, signedPct } from "../format";
@@ -10,7 +10,8 @@ import { windowLong } from "./modelShared";
 /**
  * The top of a model's window, as a player card (user decision 2026-12-08, design H): its animated
  * character, style and how it trades on the left; a one-line verdict, four dials and the bigger-run
- * rates on the right. Everything else about the model sits below it under "Under the hood"
+ * rates on the right, then the model against the average KOL over the same window (user ask
+ * 2026-12-09). Everything else about the model sits below it under "Under the hood"
  * (ModelDetail.tsx).
  */
 
@@ -101,9 +102,39 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
   ];
 }
 
+/** One line of the KOL comparison: the model's figure, the average KOL's, and the gap in points. */
+export interface KolCompareRow {
+  label: string;
+  model: number | null;
+  kol: number | null;
+  /** model - kol, in percentage points; null when either side has none. */
+  gap: number | null;
+}
+
+/**
+ * The model's 2x, 4x and 10x rates and return per alert beside the average KOL's over the same
+ * window. The mean KOL, as the Models tab's head to head shows it (apps/api modelsVsKols.ts).
+ */
+export function kolCompareRows(e: LeaderboardEntry, kol: KolTypical): KolCompareRow[] {
+  const live = e.composite.live;
+  const rows: [string, number | null, number | null][] = [
+    ["2x in 15 min", live.winRatePct, kol.mean.r2x],
+    ["4x in 30 min", live.goalRatePct, kol.mean.r4x],
+    ["10x in an hour", live.tenXRatePct ?? null, kol.mean.r10x],
+    ["Return per alert", live.avgSimReturnPct ?? null, kol.mean.ret ?? null],
+  ];
+  return rows.map(([label, model, k]) => ({
+    label,
+    model,
+    kol: k,
+    gap: model === null || k === null ? null : Math.round((model - k) * 10) / 10,
+  }));
+}
+
 export function PlayerCard({
   entry: e,
   board,
+  kol,
   weights,
   days,
   guest,
@@ -116,6 +147,8 @@ export function PlayerCard({
 }: {
   entry: LeaderboardEntry;
   board: Leaderboard;
+  /** The average KOL over the same window; null while it loads or when the API has none for it. */
+  kol: KolTypical | null;
   weights: ModelWeights | null;
   days: number;
   guest: boolean;
@@ -233,6 +266,7 @@ export function PlayerCard({
               tone="r10"
             />
           </div>
+          {kol && <KolCompare entry={e} kol={kol} days={days} />}
           <div className="pc-chips">
             {day && day.graded > 0 && (
               <span>
@@ -288,3 +322,52 @@ function RunBar({
     </div>
   );
 }
+
+/** The model against the average KOL over the same window: each figure, the KOL's, and the gap. */
+function KolCompare({ entry, kol, days }: { entry: LeaderboardEntry; kol: KolTypical; days: number }) {
+  const gapText = (g: number) => `${g > 0 ? "+" : g < 0 ? "−" : "±"}${Math.abs(g).toFixed(1)} pts`;
+  return (
+    <div className="pc-runs pc-kol">
+      <div className="tb-row">
+        <strong>vs the average KOL</strong>
+        <span className="muted small">last {windowLong(days)}</span>
+      </div>
+      {kol.kols === 0 ? (
+        <p className="muted small">
+          Not enough KOL picks in the last {windowLong(days)} yet: a KOL counts once it has {kol.minPicks}{" "}
+          graded picks in the window.
+        </p>
+      ) : (
+        <>
+          <div className="pc-kol-row pc-kol-head muted small" aria-hidden>
+            <span />
+            <span>This model</span>
+            <span>Avg KOL</span>
+            <span>Edge</span>
+          </div>
+          {kolCompareRows(entry, kol).map((r) => (
+            <div className="pc-kol-row" key={r.label}>
+              <span className="muted small">{r.label}</span>
+              <span className="num">{signedOrPct(r.label, r.model)}</span>
+              <span className="num">{signedOrPct(r.label, r.kol)}</span>
+              <span
+                className={`num ${r.gap === null ? "" : r.gap < 0 ? "tone-loss" : r.gap > 0 ? "tone-gain" : ""}`}
+              >
+                {r.gap === null ? "–" : gapText(r.gap)}
+              </span>
+            </div>
+          ))}
+          <p className="muted small pc-kol-note">
+            The mean of {kol.kols.toLocaleString()} KOL{kol.kols === 1 ? "" : "s"} with at least{" "}
+            {kol.minPicks} graded picks ({kol.picks.toLocaleString()} in all). A KOL&apos;s pick is a coin it
+            bought before our clock started on it, graded and traded the same way as this model&apos;s alerts.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A return reads signed, a rate plain. */
+const signedOrPct = (label: string, v: number | null) =>
+  label.startsWith("Return") ? signedPct(v, 1) : pct(v, 1);

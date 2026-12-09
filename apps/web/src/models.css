@@ -1319,6 +1319,31 @@
 .pc-r10 {
   background: #ffd2a8;
 }
+.pc-kol-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.3fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+}
+.pc-kol-row .num {
+  font-family: var(--mono);
+  text-align: right;
+}
+.pc-kol-head span {
+  text-align: right;
+  font-size: 12px;
+}
+.pc-kol-row .tone-gain {
+  color: var(--good-ink);
+}
+.pc-kol-row .tone-loss {
+  color: var(--bad-ink);
+}
+.pc-kol-note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
 .pc-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1588,6 +1613,10 @@
   }
   .pc-goal {
     display: none;
+  }
+  .pc-kol-row {
+    grid-template-columns: 96px repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
   .pc-hood > summary {
     padding: 14px 16px;
