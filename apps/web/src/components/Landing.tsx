@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Card, Leaderboard, User } from "../api";
 import { usePolling, useNow } from "../hooks";
 import { kindsOf } from "../modelKinds";
 import { modelHue } from "../modelColor";
-import { STYLES, type StyleKind } from "../modelStyle";
+import { STYLES, type StyleKind, type TradingStyle } from "../modelStyle";
 import { MEASURED_GOAL_DAYS } from "../measuredGoals";
 import { GUEST_DELAY_MINUTES } from "../session";
 import { signedPct, usd } from "../format";
@@ -12,6 +12,7 @@ import type { GuestPage } from "../tabs/GuestLiveTab";
 import { fmt, type ShowcaseBest, useSignInFlow } from "./SignIn";
 import { ArcadeCard, ArcadeSteps } from "./ArcadeParts";
 import { PixelBot } from "./PixelBot";
+import { TrenchScene } from "./TrenchScene";
 import { InstallAppButton } from "./InstallApp";
 import "./arcade.css";
 
@@ -84,6 +85,9 @@ function HomeScreen({ onGuest }: { onGuest: () => void }) {
         <BestCall />
       </section>
       <Cast />
+      <ArcadeCard title="IN THE TRENCH" className="arc-scene">
+        <TrenchScene />
+      </ArcadeCard>
     </main>
   );
 }
@@ -124,7 +128,7 @@ function BestCall() {
   if (!card) {
     const settled = (best.data || best.error) && (latest.data || latest.error);
     return (
-      <ArcadeCard title="BEST CALL TODAY" className="arc-call arc-call-empty">
+      <ArcadeCard title="BEST ALERT TODAY" className="arc-call arc-call-empty">
         <div className="arc-call-body">
           <PixelBot kind="pattern" name="Pattern Finder" />
           <p className="arc-dim" role="status">
@@ -146,11 +150,10 @@ function BestCall() {
   const peakPct = card.curated?.peakPct ?? card.peakReturnPct;
   const peak = card.curated?.peakMcapUsd ?? (at != null && peakPct != null ? at * (1 + peakPct / 100) : null);
   const after = peakAfter(card);
-  const plan = isBest ? top?.planReturnPct : null;
 
   return (
     <ArcadeCard
-      title={isBest ? "BEST CALL TODAY" : `LATEST CALL · ${delay} MIN LATE`}
+      title={isBest ? "BEST ALERT TODAY" : `LATEST ALERT · ${delay} MIN LATE`}
       aside={dayOf(card.matchedAt)}
       className="arc-call"
     >
@@ -160,7 +163,7 @@ function BestCall() {
           <div className="arc-pct">{bigPct(peakPct)}</div>
           <div className="arc-sym">${card.token.symbol}</div>
           <div className="arc-dim">
-            called by <i style={{ color: `hsl(${modelHue(model)} 85% 70%)` }}>{model}</i>
+            alerted by <i style={{ color: `hsl(${modelHue(model)} 85% 70%)` }}>{model}</i>
           </div>
         </div>
       </div>
@@ -173,19 +176,13 @@ function BestCall() {
           <dt>Peak</dt>
           <dd>{usd(peak)}</dd>
         </div>
-        <div>
-          <dt>To peak</dt>
-          <dd>{after ?? "–"}</dd>
-        </div>
-        {plan != null ? (
+        {after != null && (
           <div>
-            <dt>Exit plan</dt>
-            <dd>
-              {bigPct(plan)}
-              {top?.planOpen ? " so far" : ""}
-            </dd>
+            <dt>To peak</dt>
+            <dd>{after}</dd>
           </div>
-        ) : (
+        )}
+        {after == null && (
           <div>
             <dt>Now</dt>
             <dd>{usd(card.currentMarketCapUsd)}</dd>
@@ -196,17 +193,73 @@ function BestCall() {
   );
 }
 
-/** The twelve trading styles' bots, each on its own tile. */
+/**
+ * The twelve trading styles' bots, each on its own tile. A tile opens that style's window: its bot,
+ * its one line, and how it decides (user ask 2026-12-09).
+ */
 function Cast() {
+  const [open, setOpen] = useState<TradingStyle | null>(null);
   return (
-    <ul className="arc-cast" aria-label="The models' trading styles">
-      {STYLES.map((s) => (
-        <li key={s.kind} title={s.blurb}>
-          <PixelBot kind={s.kind} name={s.name} />
-          <span>{s.name}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="arc-cast" aria-label="The models' trading styles">
+        {STYLES.map((s) => (
+          <li key={s.kind}>
+            <button type="button" onClick={() => setOpen(s)} aria-haspopup="dialog">
+              <PixelBot kind={s.kind} name={s.name} />
+              <span>{s.name}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open && <ModelWindow style={open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** A trading style's window: a smaller, simpler cousin of the Models page's model window. */
+export function ModelWindow({ style, onClose }: { style: TradingStyle; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  const hue = modelHue(style.name);
+  return (
+    <dialog
+      ref={ref}
+      className="arc arc-model"
+      aria-labelledby="arc-model-name"
+      onClose={onClose}
+      // A click on the backdrop (the dialog element itself, outside its card) closes it.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) ref.current?.close();
+      }}
+    >
+      <div className="arc-card">
+        <header className="arc-card-bar">
+          <span>MODEL STYLE</span>
+          <button
+            type="button"
+            className="arc-model-x"
+            onClick={() => ref.current?.close()}
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </header>
+        <div className="arc-model-stage" style={{ "--h": hue } as CSSProperties}>
+          <PixelBot kind={style.kind} name={style.name} />
+        </div>
+        <div className="arc-card-body">
+          <h2 id="arc-model-name" style={{ color: `hsl(${hue} 85% 70%)` }}>
+            {style.name}
+          </h2>
+          <p className="arc-model-blurb">{style.blurb}.</p>
+          <p className="arc-k">HOW IT DECIDES</p>
+          <p className="arc-dim">{style.decides}</p>
+        </div>
+      </div>
+    </dialog>
   );
 }
 

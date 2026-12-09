@@ -1,0 +1,443 @@
+/* The home page's scene (TrenchScene.tsx). One 16 s loop for every part; each coin and its bubble
+   or stamp share the coin's delay. Motion moves in steps, so the pixel art stays on its grid. */
+
+.ts-scene {
+  margin: 0;
+}
+.ts-scene svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+.ts-scene g,
+.ts-scene rect {
+  transform-box: fill-box;
+}
+.ts-captions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 2px solid var(--arc-edge-strong, #3b3a42);
+  font: 400 13px var(--arc-px, monospace);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--arc-dim, #8f897d);
+}
+.ts-captions span:nth-child(2) {
+  text-align: center;
+}
+.ts-captions span:last-child {
+  text-align: right;
+}
+
+/* ---------- Coins ---------- */
+.ts-coin,
+.ts-inner,
+.ts-flame,
+.ts-spark,
+.ts-bubble,
+.ts-stamp {
+  animation-duration: 16s;
+  animation-iteration-count: infinite;
+  animation-fill-mode: backwards;
+}
+.ts-coin {
+  opacity: 0;
+}
+.ts-inner {
+  transform-origin: center;
+}
+.ts-path-rug {
+  animation-name: ts-rug;
+}
+.ts-path-rocket {
+  animation-name: ts-rocket;
+}
+.ts-path-bounce {
+  animation-name: ts-bounce;
+}
+.ts-path-spin {
+  animation-name: ts-spin;
+}
+.ts-path-grow {
+  animation-name: ts-grow;
+}
+
+/* Roll in, past the pit, to the alerting bot (a: Sharpshooter, b: Wide Net), then to the pad. */
+@keyframes ts-rug {
+  0% {
+    opacity: 1;
+    transform: translate(-10px, 0);
+    animation-timing-function: steps(36);
+  }
+  9% {
+    opacity: 1;
+    transform: translate(26px, 0);
+    animation-timing-function: steps(1);
+  }
+  10% {
+    transform: translate(24px, 0);
+  }
+  11% {
+    transform: translate(28px, 0);
+  }
+  12% {
+    transform: translate(24px, 0);
+  }
+  13% {
+    opacity: 1;
+    transform: translate(26px, 0);
+    animation-timing-function: steps(12);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(26px, 12px);
+  }
+  16.1%,
+  100% {
+    opacity: 0;
+    transform: translate(26px, 12px);
+  }
+}
+@keyframes ts-rocket {
+  0% {
+    opacity: 1;
+    transform: translate(-10px, 0);
+    animation-timing-function: steps(36);
+  }
+  9% {
+    transform: translate(26px, 0);
+    animation-timing-function: steps(64);
+  }
+  15%,
+  21% {
+    opacity: 1;
+    transform: translate(90px, 0);
+    animation-timing-function: steps(47);
+  }
+  27% {
+    transform: translate(137px, 0);
+    animation-timing-function: steps(2);
+  }
+  29% {
+    transform: translate(137px, -1px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(137px, -80px);
+  }
+  40.1%,
+  100% {
+    opacity: 0;
+    transform: translate(137px, -80px);
+  }
+}
+@keyframes ts-bounce {
+  0% {
+    opacity: 1;
+    transform: translate(-10px, 0);
+    animation-timing-function: steps(36);
+  }
+  9% {
+    transform: translate(26px, 0);
+    animation-timing-function: steps(86);
+  }
+  15%,
+  21% {
+    opacity: 1;
+    transform: translate(112px, 0);
+    animation-timing-function: steps(25);
+  }
+  27% {
+    transform: translate(137px, 0);
+    animation-timing-function: steps(6);
+  }
+  30% {
+    transform: translate(141px, -12px);
+    animation-timing-function: steps(5);
+  }
+  32% {
+    transform: translate(143px, -4px);
+    animation-timing-function: steps(8);
+  }
+  35% {
+    transform: translate(147px, -24px);
+    animation-timing-function: steps(5);
+  }
+  37% {
+    transform: translate(149px, -16px);
+    animation-timing-function: steps(12);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(156px, -75px);
+  }
+  40.1%,
+  100% {
+    opacity: 0;
+    transform: translate(156px, -75px);
+  }
+}
+@keyframes ts-spin {
+  0% {
+    opacity: 1;
+    transform: translate(-10px, 0);
+    animation-timing-function: steps(36);
+  }
+  9% {
+    transform: translate(26px, 0);
+    animation-timing-function: steps(64);
+  }
+  15%,
+  21% {
+    opacity: 1;
+    transform: translate(90px, 0);
+    animation-timing-function: steps(47);
+  }
+  27% {
+    transform: translate(137px, 0);
+    animation-timing-function: steps(30);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(126px, -80px);
+  }
+  40.1%,
+  100% {
+    opacity: 0;
+    transform: translate(126px, -80px);
+  }
+}
+@keyframes ts-grow {
+  0% {
+    opacity: 1;
+    transform: translate(-10px, 0);
+    animation-timing-function: steps(36);
+  }
+  9% {
+    transform: translate(26px, 0);
+    animation-timing-function: steps(86);
+  }
+  15%,
+  21% {
+    opacity: 1;
+    transform: translate(112px, 0);
+    animation-timing-function: steps(25);
+  }
+  27% {
+    transform: translate(137px, 0);
+    animation-timing-function: steps(7);
+  }
+  31%,
+  35% {
+    transform: translate(137px, -10px);
+    animation-timing-function: cubic-bezier(0.55, 0, 1, 0.45);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(143px, -85px);
+  }
+  40.1%,
+  100% {
+    opacity: 0;
+    transform: translate(143px, -85px);
+  }
+}
+
+/* The coin itself: spinning up, or growing big. */
+.ts-inner-spin {
+  animation-name: ts-turn;
+}
+@keyframes ts-turn {
+  0%,
+  27% {
+    transform: none;
+    animation-timing-function: steps(24);
+  }
+  40%,
+  100% {
+    transform: rotate(1080deg) scale(1.6);
+  }
+}
+.ts-inner-grow {
+  animation-name: ts-big;
+}
+@keyframes ts-big {
+  0%,
+  28% {
+    transform: none;
+    animation-timing-function: steps(4);
+  }
+  32%,
+  100% {
+    transform: scale(2.5);
+  }
+}
+.ts-flame {
+  opacity: 0;
+  animation-name: ts-flame;
+}
+@keyframes ts-flame {
+  0%,
+  27.9% {
+    opacity: 0;
+  }
+  28%,
+  29.9%,
+  32%,
+  33.9%,
+  36%,
+  37.9% {
+    opacity: 1;
+    transform: none;
+  }
+  30%,
+  31.9%,
+  34%,
+  35.9%,
+  38%,
+  40% {
+    opacity: 1;
+    transform: scaleY(1.6);
+  }
+  40.1%,
+  100% {
+    opacity: 0;
+  }
+}
+.ts-spark {
+  opacity: 0;
+  animation-name: ts-spark;
+}
+@keyframes ts-spark {
+  0%,
+  31.9% {
+    opacity: 0;
+  }
+  32%,
+  32.9%,
+  34%,
+  34.9% {
+    opacity: 1;
+  }
+  33%,
+  33.9%,
+  35%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* ---------- What the bots do ---------- */
+.ts-bubble {
+  opacity: 0;
+  transform-origin: bottom left;
+  animation-name: ts-bubble;
+}
+@keyframes ts-bubble {
+  0%,
+  14.9% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(0.7);
+  }
+  15.6%,
+  21% {
+    opacity: 1;
+    transform: none;
+  }
+  21.1%,
+  100% {
+    opacity: 0;
+  }
+}
+.ts-stamp {
+  opacity: 0;
+  animation-name: ts-stamp;
+}
+@keyframes ts-stamp {
+  0%,
+  9.9% {
+    opacity: 0;
+    transform: scale(1.6);
+  }
+  10% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  10.6%,
+  15% {
+    opacity: 1;
+    transform: none;
+  }
+  15.1%,
+  100% {
+    opacity: 0;
+  }
+}
+/* The trapdoor opens under each rug (at 0 s and 7 s into the loop). */
+.ts-door {
+  transform-origin: left center;
+  animation: ts-door 16s steps(1) infinite;
+}
+@keyframes ts-door {
+  0%,
+  12.4%,
+  17%,
+  56%,
+  60.5%,
+  100% {
+    transform: none;
+  }
+  12.5%,
+  16.9%,
+  56.1%,
+  60.4% {
+    transform: scaleX(0.15);
+  }
+}
+
+/* ---------- The world ---------- */
+.ts-belt {
+  animation: ts-belt 1s steps(8) infinite;
+}
+@keyframes ts-belt {
+  to {
+    transform: translateX(8px);
+  }
+}
+.ts-star {
+  animation: ts-twinkle 3.2s steps(1) infinite;
+}
+@keyframes ts-twinkle {
+  50% {
+    opacity: 0.25;
+  }
+}
+.ts-moon {
+  animation: ts-moon 4s steps(2) infinite;
+}
+@keyframes ts-moon {
+  50% {
+    transform: translateY(1px);
+  }
+}
+
+@media (max-width: 560px) {
+  .ts-captions {
+    font-size: 10px;
+    padding: 10px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-scene *,
+  .ts-scene .pbot g {
+    animation-play-state: paused !important;
+  }
+}

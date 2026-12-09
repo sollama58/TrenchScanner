@@ -226,7 +226,7 @@
 }
 .arc-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
   border-top: 2px solid var(--arc-edge-strong);
 }
@@ -254,19 +254,37 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   margin: 0;
-  padding: 16px 0 56px;
+  padding: 16px 0 40px;
   list-style: none;
 }
-.arc-cast li {
+.arc-cast button {
+  display: block;
+  width: 100%;
   padding: 12px 6px 8px;
   text-align: center;
+  color: inherit;
+  font: inherit;
   background: var(--arc-card);
   border: 2px solid var(--arc-edge);
   box-shadow: 4px 4px 0 #000;
-  transition: border-color 0.12s;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    transform 0.08s,
+    box-shadow 0.08s;
 }
-.arc-cast li:hover {
+.arc-cast button:hover {
   border-color: var(--arc-gold);
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #000;
+}
+.arc-cast button:active {
+  transform: translate(3px, 3px);
+  box-shadow: 1px 1px 0 #000;
+}
+.arc-cast button:focus-visible {
+  outline: 2px solid var(--arc-gold);
+  outline-offset: 3px;
 }
 .arc-cast .pbot {
   width: 64px;
@@ -278,6 +296,72 @@
   margin-top: 6px;
   font: 400 10px var(--arc-px);
   color: var(--arc-dim);
+}
+
+.arc-scene {
+  margin-bottom: 64px;
+}
+
+/* ---------- A style's window (from a bot tile) ---------- */
+dialog.arc-model {
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+dialog.arc-model::backdrop {
+  background: rgba(5, 5, 7, 0.78);
+}
+dialog.arc-model[open] {
+  animation: arc-pop 0.16s steps(3) both;
+}
+@keyframes arc-pop {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+}
+.arc-model-x {
+  margin: -4px -6px -4px 0;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--arc-gold-ink);
+  font: 600 14px var(--mono);
+  cursor: pointer;
+}
+.arc-model-stage {
+  display: grid;
+  place-items: center;
+  padding: 22px 0 14px;
+  border-bottom: 2px solid var(--arc-edge-strong);
+  background:
+    radial-gradient(circle at 50% 60%, hsl(var(--h) 70% 50% / 0.18), transparent 60%),
+    repeating-linear-gradient(90deg, #17161b 0 8px, #141318 8px 16px);
+}
+.arc-model-stage .pbot {
+  width: 160px;
+  height: 144px;
+}
+.arc-model h2 {
+  margin: 0;
+  font: 400 22px/1.1 var(--arc-px);
+}
+.arc-model-blurb {
+  margin: 8px 0 16px;
+}
+.arc-model .arc-k {
+  margin: 0 0 4px;
+}
+.arc-model .arc-dim {
+  margin: 0;
+}
+.arc-k {
+  font: 400 11px var(--arc-px);
+  letter-spacing: 0.04em;
+  color: var(--arc-gold);
 }
 
 /* ---------- #login ---------- */
@@ -480,14 +564,8 @@
     width: 80px;
     height: 72px;
   }
-  .arc-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .arc-stats > div:nth-child(2) {
-    border-right: 0;
-  }
-  .arc-stats > div:nth-child(-n + 2) {
-    border-bottom: 1px solid #26252c;
+  .arc-stats > div {
+    padding: 10px 12px;
   }
   .arc-cast {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -499,7 +577,10 @@
 @media (prefers-reduced-motion: reduce) {
   .arc-btn,
   .arc-wallet-go,
-  .arc-cast li {
+  .arc-cast button {
     transition: none;
+  }
+  dialog.arc-model[open] {
+    animation: none;
   }
 }
