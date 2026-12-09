@@ -33,6 +33,7 @@ import {
   resetDeferredContenders,
   resetLiveScaleCache,
   rulesTableDecision,
+  checklistTableFor,
   takeContenderRetry,
 } from "./curatedAlerts.js";
 import { recordCandidateSample, type CandidateSampleRef } from "./candidateOutcomeJob.js";
@@ -180,6 +181,16 @@ describe("the Rules seat's points-table cutoff", () => {
   it("sends nothing without a cutoff, and never on zero points", () => {
     expect(rulesTableDecision(table, features, undefined).curate).toBe(false);
     expect(rulesTableDecision(table, { buyRatio24h: 0.1, freshTop10WalletPct: 90 }, 0).curate).toBe(false);
+  });
+
+  it("decides a checklist on the table fitted to the population it is deciding on", () => {
+    const entryTable = { derived: { ...table, derivedAt: "2026-12-08T00:00:00.000Z" }, rankCutoff: 40 };
+    const both = { derived: table, rankCutoff: 60, entryTable };
+    expect(checklistTableFor(both, "event")).toEqual({ derived: table, rankCutoff: 60 });
+    expect(checklistTableFor(both, "entry")).toBe(entryTable);
+    // Neither table stands in for the other.
+    expect(checklistTableFor({ derived: table, rankCutoff: 60 }, "entry")).toBeUndefined();
+    expect(checklistTableFor({ rankCutoff: undefined, entryTable }, "event")).toBeUndefined();
   });
 });
 

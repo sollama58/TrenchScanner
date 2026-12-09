@@ -1673,6 +1673,8 @@ export interface LeaderboardEntry {
     teacherName: string | null;
     derivedAt: string | null;
     agreementPct: number | null;
+    /** Checklist seats: the fast path's own table, in plain words. Absent on Rules and older API builds. */
+    entryLines?: string[];
     reason: string;
   } | null;
 }

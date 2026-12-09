@@ -70,6 +70,7 @@ import {
   loadChampion,
   MIN_LIVE_CALLS_TO_RANK,
   RULES_CONTESTANT,
+  isChecklist,
   RULES_MODEL_KIND,
   type DerivedRuleSet,
   type RulesCuratorParams,
@@ -228,6 +229,21 @@ async function trainCurators(
         tokenSageXReuseRestoredAt: env.TOKENSAGE_XREUSE_RESTORED_AT,
       })
     : [];
+  // The fast path's rows for the checklist seats' second table (curation/checklist.ts), whatever
+  // CURATOR_TRAIN_ON_ENTRY_ROWS says: they fit that table alone and join no other seat's fit.
+  const checklistEntryRows = contestants.some(isChecklist)
+    ? await loadRowsOfKind(
+        "entry",
+        windowStart,
+        env.CURATOR_TRAINING_MAX_ROWS,
+        LOAD_PAGE_ROWS,
+        { min: env.MCAP_FILTER_MIN, max: env.MCAP_FILTER_MAX },
+        {
+          excludeFineTickLabels: env.CURATOR_EXCLUDE_FINE_TICK_LABELS,
+          tokenSageXReuseRestoredAt: env.TOKENSAGE_XREUSE_RESTORED_AT,
+        },
+      )
+    : [];
   // The gated seats' frozen filters (Gems, curation/modelGate.ts). Only read while one is on the roster.
   const storedGates = contestants.some((c) => c.gate !== undefined) ? await loadModelGates() : [];
   const gates = gatesById(storedGates);
@@ -291,6 +307,7 @@ async function trainCurators(
       rulesTeachers,
       currentRules,
       narrativeRows,
+      checklistEntryRows,
       gates,
     },
     plan ?? undefined,

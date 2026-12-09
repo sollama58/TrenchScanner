@@ -135,6 +135,11 @@ type RosterEntry =
        * in table points). Absent = the hand-tuned gates. See curation/rulesDistill.ts.
        */
       derived?: DerivedRuleSet;
+      /**
+       * A checklist seat's fast-path table and cutoff (RulesCuratorParams.entry): what it decides
+       * on at the "entry" population. Absent = it calls nothing there.
+       */
+      entryTable?: { derived: DerivedRuleSet; rankCutoff: number };
     }
   | {
       role: "learner";
@@ -284,7 +289,18 @@ async function loadCuratorRoster(env: Env, key: string): Promise<CuratorRoster> 
   const entries: RosterEntry[] = [];
   for (const spec of specs) {
     const row = newest.get(spec.id);
-    if (spec.role === "rules") {
+    if (spec.role === "rules" && spec.checklist) {
+      // A checklist seat has no hand-tuned fallback: without a stored table it calls nothing.
+      const params = row?.kind === RULES_MODEL_KIND ? (row.params as unknown as RulesCuratorParams) : null;
+      if (params === null || (!params.derived && !params.entry)) continue;
+      entries.push({
+        role: "rules",
+        spec,
+        rankCutoff: params.derived ? (params.rankCutoff ?? undefined) : undefined,
+        ...(params.derived ? { derived: params.derived } : {}),
+        ...(params.entry ? { entryTable: params.entry } : {}),
+      });
+    } else if (spec.role === "rules") {
       const params = row?.kind === RULES_MODEL_KIND ? (row.params as unknown as RulesCuratorParams) : null;
       entries.push({
         role: "rules",
@@ -476,6 +492,23 @@ export function rulesTableDecision(
   };
 }
 
+/**
+ * The table a checklist seat decides on at a population: the one fitted to it (curation/
+ * checklist.ts). A table fitted on the cycle's moments lost most of its edge on the fast path's,
+ * so neither stands in for the other: undefined = the seat sits that moment out.
+ */
+export function checklistTableFor(
+  entry: {
+    derived?: DerivedRuleSet;
+    rankCutoff: number | undefined;
+    entryTable?: { derived: DerivedRuleSet; rankCutoff: number };
+  },
+  population: DecisionPopulation,
+): { derived: DerivedRuleSet; rankCutoff: number | undefined } | undefined {
+  if (population === "entry") return entry.entryTable;
+  return entry.derived ? { derived: entry.derived, rankCutoff: entry.rankCutoff } : undefined;
+}
+
 /** Share of the decision moments a consensus member must outrank to count as backing a call. */
 const BACKING_RANK = 0.9;
 
@@ -574,7 +607,15 @@ function decideCurations(
       continue;
     }
     if (population === "second") continue;
-    if (entry.role === "rules") {
+    if (entry.role === "rules" && entry.spec.checklist) {
+      const table = checklistTableFor(entry, population);
+      if (!table) continue;
+      const decision = rulesTableDecision(table.derived, features, table.rankCutoff);
+      decisions.set(
+        entry.spec.id,
+        entry.spec.trackingOnly === true ? { ...decision, curate: false } : decision,
+      );
+    } else if (entry.role === "rules") {
       decisions.set(
         entry.spec.id,
         entry.derived

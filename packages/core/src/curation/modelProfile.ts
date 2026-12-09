@@ -6,6 +6,7 @@ import {
   TRADER_CUTOFF_SHARE,
   TREES_NO_TOKENSAGE_FEATURES,
   contestantSpec,
+  type ChecklistGoal,
   type ContestantSpec,
 } from "./contestants.js";
 import type { SeatGoal } from "./trainer.js";
@@ -55,6 +56,13 @@ const GOAL_TEXT: Record<SeatGoal, string> = {
   catch: "Catch as many runners as it can",
 };
 
+const CHECKLIST_GOAL_TEXT: Record<ChecklistGoal, string> = {
+  "2x": "Coins that double, by checklist",
+  "4x": "Coins that go 4x, by checklist",
+  "10x": "Coins that go 10x, by checklist",
+  return: "Most profit per alert, by checklist",
+};
+
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((n) => b.includes(n));
 
@@ -63,6 +71,16 @@ export function modelProfile(spec: ContestantSpec, baseHalfLifeDays: number): Mo
   const base = { waitsFor: null, aimsToCallPct: null, memoryDays: null } as const;
   switch (spec.role) {
     case "rules":
+      if (spec.checklist)
+        return {
+          ...base,
+          goal: "rules",
+          goalText: CHECKLIST_GOAL_TEXT[spec.checklist.goal],
+          reads: `A few checks learned from ${spec.checklist.learnedFrom}`,
+          decides: "Adds up points and alerts past a cutoff",
+          method: "rules",
+          aimsToCallPct: Math.round(spec.checklist.cutoffShare * 1000) / 10,
+        };
       return {
         ...base,
         goal: "rules",

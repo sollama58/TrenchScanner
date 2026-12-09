@@ -1,5 +1,11 @@
 import { prisma } from "../db.js";
-import { CONSENSUS_CONTESTANT, RULES_CONTESTANT, type ContestantSpec } from "./contestants.js";
+import {
+  CONSENSUS_CONTESTANT,
+  RULES_CONTESTANT,
+  callsWithoutModel,
+  isChecklist,
+  type ContestantSpec,
+} from "./contestants.js";
 import type { Lane } from "./evolution.js";
 import { liveCallRecords, liveCatchRates } from "./laneStore.js";
 import { emptyRecord, recordScore, withLiveCatch } from "./leaderboard.js";
@@ -282,7 +288,9 @@ export async function rechooseChampion(input: {
       calling:
         spec.control !== true &&
         spec.trackingOnly !== true &&
-        (spec.role === "rules" ||
+        (callsWithoutModel(spec) ||
+          // A checklist seat's stored row always carries a table that calls.
+          (isChecklist(spec) && model !== undefined) ||
           (model !== undefined && model.threshold !== null && model.threshold < NEVER_EMIT_THRESHOLD)),
       graded: (live.get(spec.id) ?? emptyRecord()).graded,
       wins: (live.get(spec.id) ?? emptyRecord()).wins,

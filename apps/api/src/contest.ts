@@ -1,5 +1,7 @@
 import {
   prisma,
+  callsWithoutModel,
+  isChecklist,
   compositeScore,
   withLiveCatch,
   curatedTargets,
@@ -188,7 +190,9 @@ export function contestState(env: Env): Promise<ContestState> {
     const canCall = (id: string) => {
       const spec = roster.find((c) => c.id === id);
       if (!spec || spec.trackingOnly === true) return false;
-      if (spec.role === "rules") return true;
+      if (callsWithoutModel(spec)) return true;
+      // A checklist seat's stored row always carries a table that calls.
+      if (isChecklist(spec)) return current.has(id);
       if (sittingOut.has(id)) return false;
       const threshold = current.get(id)?.threshold;
       return typeof threshold === "number" && threshold < NEVER_EMIT_THRESHOLD;
@@ -650,13 +654,15 @@ export async function buildLeaderboard(
     const status: LeaderboardEntry["status"] =
       spec.trackingOnly === true
         ? "silent"
-        : spec.role === "rules"
+        : callsWithoutModel(spec)
           ? "calling"
           : model === null
             ? "untrained"
-            : model.threshold !== null && model.threshold < NEVER_EMIT_THRESHOLD
+            : isChecklist(spec)
               ? "calling"
-              : "silent";
+              : model.threshold !== null && model.threshold < NEVER_EMIT_THRESHOLD
+                ? "calling"
+                : "silent";
     return {
       id: spec.id,
       name: spec.name,
@@ -696,6 +702,7 @@ export async function buildLeaderboard(
               teacherName: r.teacher?.name ?? null,
               derivedAt: r.derivedAt ?? null,
               agreementPct: r.agreementPct ?? null,
+              ...(r.entryLines ? { entryLines: r.entryLines } : {}),
               reason: r.reason,
             }
           : null;

@@ -1,4 +1,6 @@
 import {
+  callsWithoutModel,
+  isChecklist,
   prisma,
   AGREEMENT_MODEL_KIND,
   BLEND_MODEL_KIND,
@@ -509,13 +511,15 @@ export async function buildModelLineup(env: Env): Promise<ModelLineup> {
     const status: SeatExplain["status"] =
       spec.trackingOnly === true
         ? "silent"
-        : spec.role === "rules"
+        : callsWithoutModel(spec)
           ? "calling"
           : current === null
             ? "untrained"
-            : current.threshold !== null && current.threshold < NEVER_EMIT_THRESHOLD
+            : isChecklist(spec)
               ? "calling"
-              : "silent";
+              : current.threshold !== null && current.threshold < NEVER_EMIT_THRESHOLD
+                ? "calling"
+                : "silent";
     const exam = metrics.precisionCalibration;
     const seat: SeatExplain = {
       id: spec.id,
