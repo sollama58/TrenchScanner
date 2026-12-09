@@ -20,6 +20,8 @@ interface ExamShape {
   plansTried?: number;
   /** The stack exam (core's fdsa/stackExam.ts), on runs since it was added. */
   stack?: unknown;
+  /** The rolling exam (core's fdsa/exitRolling.ts), on runs since it was added. */
+  rolling?: unknown;
 }
 
 /** The figures a run is compared on, from its stored exam. */
@@ -58,6 +60,7 @@ export function exitRunView(row: {
       fdsaDefault: baseline("fdsa-default"),
     },
     stack: exam.stack ?? null,
+    rolling: exam.rolling ?? null,
   };
 }
 

@@ -3,6 +3,7 @@ import {
   createLogger,
   ENTRY_TIMER_PRE_SEC,
   examStack,
+  FDSA_LAB_FRICTIONS,
   fitStackEntryTimer,
   LADDER_AS_FDSA_PLAN,
   labPointsFromPath,
@@ -11,8 +12,10 @@ import {
   Prisma,
   prisma,
   readFdsaExitPlan,
+  rollingExitLab,
   runExitLab,
   type ExitLabReport,
+  type ExitRollingExam,
   type LabSummary,
   type LabTrade,
   type LearnedTrader,
@@ -133,6 +136,8 @@ export async function loadLabTrades(
   return { trades, alerts: alerts.length, outageAlerts };
 }
 
+const roundPct = (x: number | null | undefined) => (x == null ? null : Math.round(x * 100) / 100);
+
 /** A summary as one flat heartbeat value. */
 function flat(s: LabSummary | null | undefined): Record<string, number | null> | null {
   if (!s) return null;
@@ -200,10 +205,24 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
   }
   const { learnedModel, ...lab } = await runExitLab(trades, { pause: () => yieldLoop() });
   const stack = await runStackExam(trades, lab, learnedModel ?? null);
-  const report = { ...lab, stack };
+  // The rule picked fresh before each of the last two weeks' days, graded on the day (exitRolling.ts).
+  const rolling = await rollingExitLab(trades, FDSA_LAB_FRICTIONS, {
+    pause: () => yieldLoop().then(() => undefined),
+  });
+  const report = { ...lab, stack, rolling };
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
   const exitModelId = await saveExitModel(report, learnedModel ?? null);
-  return { ...exitLabMeta(lab, alerts), ...stackMeta(stack), outageAlerts, exitModelId };
+  return {
+    ...exitLabMeta(lab, alerts),
+    ...stackMeta(stack),
+    rollingDays: rolling?.days.length ?? 0,
+    rollingTrades: rolling?.pooled.trades ?? null,
+    rollingMeanReturnPct: roundPct(rolling?.pooled.meanReturnPct),
+    rollingLadderMeanPct: roundPct(rolling?.pooled.ladderMeanPct),
+    rollingPlanChanges: rolling?.pooled.planChanges ?? null,
+    outageAlerts,
+    exitModelId,
+  };
 }
 
 /**
@@ -270,7 +289,10 @@ export function stackMeta(stack: StackExam | null): JobRunMeta {
  * tuned (nothing to save).
  */
 export async function saveExitModel(
-  report: Omit<ExitLabReport, "learnedModel"> & { stack?: StackExam | null },
+  report: Omit<ExitLabReport, "learnedModel"> & {
+    stack?: StackExam | null;
+    rolling?: ExitRollingExam | null;
+  },
   learner: LearnedTraderModel | null,
 ): Promise<string | null> {
   if (!report.tuned) return null;

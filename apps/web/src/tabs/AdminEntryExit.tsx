@@ -7,6 +7,7 @@ import {
   describePlan,
   describeSavedPlan,
   entryExamRows,
+  entryRollingRows,
   entryExitTabFromHash,
   exitMixText,
   exitRunFigures,
@@ -184,6 +185,33 @@ function EntryTab() {
               )}
             </Panel>
 
+            <Panel
+              title="Day by day"
+              note="The newest fit's rolling exam: for each of the last 14 days, a timer fitted on every call before that day, run on the day's calls, as the trainer would have served it that morning. A run of good or bad days shows here where one held-out quarter hides it. Returns are net, sold on the exit model."
+            >
+              <Table
+                head={[
+                  "Day",
+                  "Fitted on",
+                  "Calls",
+                  "Every call at 16 s",
+                  "Timer's buys",
+                  "Their hit rate",
+                  "Their net return",
+                ]}
+                rows={entryRollingRows(r.model?.exam).map((row) => [
+                  row.trainCoins === null ? <strong>{row.day}</strong> : row.day,
+                  <span className="num">{row.trainCoins === null ? "" : n(row.trainCoins)}</span>,
+                  <span className="num">{n(row.coins)}</span>,
+                  <span className="num">{returnText(row.baseReturnPct)}</span>,
+                  <span className="num">{n(row.buys)}</span>,
+                  <span className="num">{pct1(row.buyHitRate)}</span>,
+                  <span className="num">{returnText(row.buyReturnPct)}</span>,
+                ])}
+                empty="No rolling exam yet: it lands with the next fit, once 300 calls come before a day."
+              />
+            </Panel>
+
             <Panel title="Calls by state" note="A call is watched once, from its first alert.">
               <Table
                 head={["State", "Calls"]}
@@ -306,6 +334,8 @@ function ExitTab() {
               )}
             </Panel>
 
+            <ExitRolling />
+
             <ExitRuns />
           </div>
         );
@@ -315,6 +345,48 @@ function ExitTab() {
 }
 
 const pp = (v: number | null) => (v === null ? "–" : `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`);
+
+/** The newest exit lab run's rolling exam: the rule picked before each day, graded on the day. */
+function ExitRolling() {
+  const q = usePolling<{ runs: ExitModelRun[] }>("/admin/models/exit", 5 * 60_000);
+  return (
+    <Panel
+      title="Day by day"
+      note="The newest run's rolling exam: for each of the last 14 days, the rule with the best mean return on every call before that day, replayed on the day's calls beside the bot's ladder. It grades a pick a day, so a rule that only fits one week shows. The learned trader isn't refitted per day; this grades the rule."
+    >
+      <Load q={q}>
+        {(d) => {
+          const rolling = d.runs[0]?.rolling;
+          if (!rolling)
+            return <p className="muted small">No rolling exam yet: it lands with the next exit lab run.</p>;
+          return (
+            <>
+              <p className="small">
+                All days: <span className="num">{n(rolling.pooled.trades)}</span> trades,{" "}
+                <span className="num">{returnText(rolling.pooled.meanReturnPct)}</span> a trade against the
+                ladder's <span className="num">{returnText(rolling.pooled.ladderMeanPct)}</span>; the pick
+                changed <span className="num">{n(rolling.pooled.planChanges)}</span> times.
+              </p>
+              <Table
+                head={["Day", "Picked on", "Trades", "Picked rule", "Ladder", "Rule picked"]}
+                rows={[...rolling.days]
+                  .reverse()
+                  .map((day) => [
+                    day.day,
+                    <span className="num">{n(day.trainTrades)}</span>,
+                    <span className="num">{n(day.trades)}</span>,
+                    <span className="num">{returnText(day.meanReturnPct)}</span>,
+                    <span className="num">{returnText(day.ladderMeanPct)}</span>,
+                    <span className="small">{describeSavedPlan(day.plan) ?? "–"}</span>,
+                  ])}
+              />
+            </>
+          );
+        }}
+      </Load>
+    </Panel>
+  );
+}
 
 /** The exit model's saved runs: what each run picked and how it did on its held-out coins. */
 function ExitRuns() {
