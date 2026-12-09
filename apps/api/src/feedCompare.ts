@@ -29,6 +29,13 @@ export interface FeedMixRecord {
   hitRate10xPct: number | null;
   /** Average simulated return per graded call under the exit plan, in percent; null with none. */
   avgReturnPct: number | null;
+  /**
+   * The same calls on the exit model, each bought at its own alert (CuratedAlert.exitReturnPct,
+   * user picks 2026-12-09): average net return and how many were priced. What Profit shows; null
+   * with none priced.
+   */
+  exitReturnPct: number | null;
+  exitPriced: number;
   /** Average run size per graded call, in doublings (as the board's run size); null with none graded. */
   avgRunDoublings: number | null;
   /** The share of the window's runners the mix called at a winning moment (the Coverage Meter's rule). */
@@ -56,6 +63,8 @@ interface MixRow {
   sim_calls: bigint;
   sum_sim: number | null;
   sum_run: number | null;
+  exit_priced: bigint;
+  exit_sum: number | null;
 }
 
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
@@ -86,6 +95,8 @@ export async function mixFeedRecord(
       hitRate4xPct: null,
       hitRate10xPct: null,
       avgReturnPct: null,
+      exitReturnPct: null,
+      exitPriced: 0,
       avgRunDoublings: null,
       catch: catchOf(),
     };
@@ -116,7 +127,8 @@ export async function mixFeedRecord(
              COALESCE(a."peak1hReturnPct", co."peak1hReturnPct") AS peak,
              COALESCE(a."peak24hReturnPct", co."peak24hReturnPct") AS run,
              COALESCE(a."maxDrawdown1hPct", co."maxDrawdown1hPct") AS dd,
-             COALESCE(a."simReturnPct", co."simReturnPct") AS sim
+             COALESCE(a."simReturnPct", co."simReturnPct") AS sim,
+             a."exitReturnPct" AS exit_ret
       FROM "CuratedAlert" a
       JOIN seats ON seats.model = a."model" AND a."createdAt" >= seats.since
         AND (seats.lane = '-' OR a."modelName" IS NULL OR a."modelName" IN (seats.lane, seats.shown))
@@ -132,7 +144,9 @@ export async function mixFeedRecord(
            count(*) FILTER (WHERE hit2x IS NOT NULL AND (NOT (hit2x AND NOT dq) OR hit10x IS NOT NULL)) AS ten_x_graded,
            count(sim) FILTER (WHERE hit2x IS NOT NULL) AS sim_calls,
            sum(sim) FILTER (WHERE hit2x IS NOT NULL)::float8 AS sum_sim,
-           sum(${RUN_DOUBLINGS}) FILTER (WHERE hit2x IS NOT NULL)::float8 AS sum_run
+           sum(${RUN_DOUBLINGS}) FILTER (WHERE hit2x IS NOT NULL)::float8 AS sum_run,
+           count(exit_ret) AS exit_priced,
+           sum(exit_ret)::float8 AS exit_sum
     FROM calls`;
   const graded = Number(r?.graded ?? 0);
   const simCalls = Number(r?.sim_calls ?? 0);
@@ -144,6 +158,11 @@ export async function mixFeedRecord(
     hitRate4xPct: pct(Number(r?.goals ?? 0), graded),
     hitRate10xPct: pct(Number(r?.ten_x ?? 0), Number(r?.ten_x_graded ?? 0)),
     avgReturnPct: simCalls > 0 ? Math.round(((r?.sum_sim ?? 0) / simCalls) * 10) / 10 : null,
+    exitReturnPct:
+      Number(r?.exit_priced ?? 0) > 0
+        ? Math.round(((r?.exit_sum ?? 0) / Number(r!.exit_priced)) * 10) / 10
+        : null,
+    exitPriced: Number(r?.exit_priced ?? 0),
     avgRunDoublings: graded > 0 ? Math.round(((r?.sum_run ?? 0) / graded) * 100) / 100 : null,
     catch: catchOf(),
   };

@@ -103,6 +103,12 @@ export interface CallRecord {
    * a page that reports that rule (liveCallRecords' `fill`); no score reads it.
    */
   fill?: { graded: number; wins: number; sumReturnPct: number };
+  /**
+   * The calls on the exit model (CuratedAlert.exitReturnPct, user picks 2026-12-09): calls priced,
+   * each bought at its own alert and sold by the exit model serving then, and the sum of their net
+   * returns in percent. Live records only; shown as Profit, no score reads it (display only).
+   */
+  exit?: { priced: number; sumReturnPct: number };
 }
 
 /** labelValue is log2 of the peak multiple for clean wins: the 4x goal is labelValue >= 2. */
@@ -253,6 +259,12 @@ export interface RecordSummary {
   totalSimReturnPct: number | null;
   /** This record's score on its own, 0-100; null with nothing graded. */
   score: number | null;
+  /**
+   * Profit (user picks 2026-12-09, "Exit model only, every alert"): calls priced on the exit model
+   * and their average net return, each bought at its own alert; null with none priced.
+   */
+  exitPriced: number;
+  avgExitReturnPct: number | null;
 }
 
 export function summarizeRecord(record: CallRecord, targets: PrecisionTargets): RecordSummary {
@@ -279,6 +291,9 @@ export function summarizeRecord(record: CallRecord, targets: PrecisionTargets): 
     avgSimReturnPct: simCalls > 0 ? round1((record.sumSimReturnPct ?? 0) / simCalls) : null,
     totalSimReturnPct: simCalls > 0 ? round1(record.sumSimReturnPct ?? 0) : null,
     score: recordScore(record, targets),
+    exitPriced: record.exit?.priced ?? 0,
+    avgExitReturnPct:
+      record.exit && record.exit.priced > 0 ? round1(record.exit.sumReturnPct / record.exit.priced) : null,
   };
 }
 

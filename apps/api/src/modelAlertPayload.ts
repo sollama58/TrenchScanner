@@ -89,7 +89,7 @@ export function modelAlertArrivedAfterConnect(alertedAt: Date, openedAtMs: numbe
   return alertedAt.getTime() >= openedAtMs;
 }
 
-const alertSelect = {
+export const modelAlertSelect = {
   id: true,
   createdAt: true,
   model: true,
@@ -145,7 +145,7 @@ const alertSelect = {
 type AlertRow = NonNullable<Awaited<ReturnType<typeof readAlert>>>;
 
 async function readAlert(alertId: string) {
-  return prisma.curatedAlert.findUnique({ where: { id: alertId }, select: alertSelect });
+  return prisma.curatedAlert.findUnique({ where: { id: alertId }, select: modelAlertSelect });
 }
 
 function modelNameOf(model: string | null, stored: string | null): string | null {

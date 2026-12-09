@@ -7,6 +7,13 @@ import { modelColor } from "../modelColor";
 import { styleOf } from "../modelStyle";
 import { windowLong } from "./modelShared";
 import { onScale, rateScalePct, SHOWN_GOAL_2X_PCT } from "../shownGoals";
+import {
+  TRADING_MODELS_HREF,
+  TRADING_MODELS_TITLE,
+  TradingModelsGlyph,
+  exitProfit,
+  exitProfitNote,
+} from "../tradingProfit";
 
 /**
  * The top of a model's window, as a player card (user decision 2026-12-08, design H): its animated
@@ -39,7 +46,8 @@ export function verdictOf(
     parts.push(`hits 2x on ${pct(live.winRatePct)} of its alerts`);
   }
   let text = parts.length > 0 ? parts.join(" and ") : `${live.graded.toLocaleString()} graded alerts`;
-  const ret = live.avgSimReturnPct ?? null;
+  // Profit on the exit model (tradingProfit.ts), each alert bought when it fired.
+  const ret = live.avgExitReturnPct ?? null;
   if (ret !== null) {
     text +=
       ret >= 0
@@ -54,6 +62,8 @@ interface Dial {
   label: string;
   value: string;
   sub: string;
+  /** The label links here (Profit: the Trading Models page). */
+  href?: string;
   /** How full the ring is, 0 to 1. */
   fill: number;
   tone: "rate" | "catch" | "gain" | "loss";
@@ -70,7 +80,8 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
   const clamp = (n: number) => Math.min(1, Math.max(0, n));
   const lift = e.vsMarket?.lift ?? null;
   const market = e.vsMarket?.marketRatePct ?? null;
-  const ret = live.avgSimReturnPct ?? null;
+  const exit = exitProfit(live);
+  const ret = exit.value;
   const c = e.liveCatch;
   return [
     {
@@ -98,7 +109,8 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
     {
       label: "Profit",
       value: signedPct(ret, 1),
-      sub: "per alert after costs",
+      sub: `per alert on the exit model · ${exitProfitNote(exit)}`,
+      href: TRADING_MODELS_HREF,
       // 50% either way fills the ring.
       fill: clamp(Math.abs(ret ?? 0) / 50),
       tone: ret !== null && ret < 0 ? "loss" : "gain",
@@ -247,7 +259,16 @@ export function PlayerCard({
                   </svg>
                   <span className="pc-ring-value num">{d.value}</span>
                 </span>
-                <strong>{d.label}</strong>
+                {d.href ? (
+                  <a className="trm-link" href={d.href} title={TRADING_MODELS_TITLE}>
+                    <strong>{d.label}</strong>
+                    <span className="trm-chip compact" aria-hidden>
+                      <TradingModelsGlyph />
+                    </span>
+                  </a>
+                ) : (
+                  <strong>{d.label}</strong>
+                )}
                 <span className="muted small">{d.sub}</span>
               </div>
             ))}
@@ -287,7 +308,7 @@ export function PlayerCard({
   );
 }
 
-/** A bigger-run rate as a bar scaled to its goal, with the goal marked. */
+/** A bigger-run rate as a bar on its tier's own scale (shownGoals.ts). */
 function RunBar({
   label,
   value,

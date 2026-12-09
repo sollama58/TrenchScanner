@@ -158,7 +158,7 @@ export function ModelPicker({
             <div className="mp-head" aria-hidden>
               <span title={`Numbered by 2x rate over the 24h to ${dayEnd}`}># by 24h 2x rate</span>
               <span>2x rate</span>
-              <span>Avg return</span>
+              <span title="Per alert on the exit model, last 24 hours">Profit</span>
             </div>
           ) : null}
           {rows.map((e, i) => {
@@ -167,7 +167,8 @@ export function ModelPicker({
             const day = e.last24h ?? null;
             const ranked = daily && day?.qualifies === true;
             const rate = day?.hitRate2xPct ?? null;
-            const ret = day?.avgReturnPct ?? null;
+            // Profit on the exit model (tradingProfit.ts), per alert; display only.
+            const ret = day?.exitReturnPct ?? null;
             return (
               <label
                 key={e.id}

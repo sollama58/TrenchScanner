@@ -48,9 +48,8 @@ export type HeartbeatJob =
   | "trade-canary"
   | "newpairs"
   | "newpairs-holders"
-  | "entry-timer"
-  | "entry-timer-training"
-  | "price-path-backfill";
+  | "price-path-backfill"
+  | "alert-exit-pricing";
 
 /**
  * Which worker process runs a job. The worker is deployed as two processes (render.yaml): the
@@ -139,13 +138,10 @@ export const HEARTBEAT_JOB_ROLE: Record<HeartbeatJob, JobRole> = {
   // The scanner holds the Jupiter and Helius keys; always on.
   newpairs: "scanner",
   "newpairs-holders": "scanner",
-  // The entry timer's shadow watch (entryTimerJob.ts): it reads the curve tape, which lives in the
-  // scanner's memory, at seconds-old checkpoints after each alert.
-  "entry-timer": "scanner",
-  // Fits the entry timer on the recorded price paths (entryTimerTrainingJob.ts): batch CPU, like coin-sim.
-  "entry-timer-training": "trainer",
   // Rebuilds called coins' price paths from their trade tapes (pricePathBackfill.ts): database only.
   "price-path-backfill": "trainer",
+  // Prices each call on the exit model from its recorded path (alertExitPricing.ts): database only.
+  "alert-exit-pricing": "trainer",
 };
 
 /** Whether a process in `role` schedules `job`. */
@@ -301,8 +297,8 @@ export const JOB_LOCKED_JOBS: readonly HeartbeatJob[] = [
   "coin-sim",
   "newpairs",
   "newpairs-holders",
-  "entry-timer-training",
   "price-path-backfill",
+  "alert-exit-pricing",
 ];
 
 /**

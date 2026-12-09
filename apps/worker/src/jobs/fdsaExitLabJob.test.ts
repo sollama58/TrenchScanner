@@ -4,6 +4,7 @@ import {
   EXIT_MODEL_KEEP,
   exitLabMeta,
   loadLabTrades,
+  pathReach,
   runFdsaExitLabJob,
   saveExitModel,
 } from "./fdsaExitLabJob.js";
@@ -26,7 +27,7 @@ function popAndDie(): PathSecond[] {
   return rows;
 }
 
-async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?: boolean }) {
+async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?: boolean; tape?: boolean }) {
   const token = await prisma.token.create({ data: { mintAddress: `${TAG}-${i}`, symbol: `C${i}` } });
   // The path starts a minute before the alert, so it covers it.
   const alertAt = new Date(NOW.getTime() - (i + 1) * 3_600_000);
@@ -41,7 +42,7 @@ async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?
       createdAt: alertAt,
     },
   });
-  // A later alert on the same coin: the lab replays from the first.
+  // A later alert on the same coin: the lab replays it too, at its own moment.
   await prisma.curatedAlert.create({
     data: {
       tokenId: token.id,
@@ -59,10 +60,11 @@ async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?
       data: {
         mint: token.mintAddress,
         startAt,
-        endAt: new Date(startAt.getTime() + 600_000),
+        // A path rebuilt from the trade tape vouches for half an hour from the first alert only.
+        endAt: opts.tape ? new Date(alertAt.getTime() + 1_800_000) : new Date(startAt.getTime() + 600_000),
         seconds: rows.length,
         bytes: data.length,
-        reason: "aged",
+        reason: opts.tape ? "tape" : "aged",
         data,
       },
     });
@@ -88,9 +90,24 @@ async function coin(i: number, opts: { path: boolean; shortlist?: boolean; plan?
   return { token, alert };
 }
 
+describe("path reach", () => {
+  it("gives the quartiles in minutes and the share reaching an hour and two", () => {
+    expect(pathReach([600, 1_800, 3_600, 7_200])).toEqual({
+      calls: 4,
+      p25Min: 30,
+      p50Min: 60,
+      p75Min: 120,
+      reach1h: 0.5,
+      reach2h: 0.25,
+    });
+    expect(pathReach([])).toMatchObject({ calls: 0, p50Min: null, reach1h: null });
+  });
+});
+
 describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
   beforeAll(async () => {
     for (let i = 0; i < 40; i++) await coin(i, { path: i < 36, shortlist: i % 3 === 0, plan: i === 1 });
+    await coin(40, { path: true, tape: true });
   });
   afterAll(async () => {
     await prisma.pricePathRecord.deleteMany({ where: { mint: { startsWith: TAG } } });
@@ -98,16 +115,32 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     await prisma.$disconnect();
   });
 
-  it("loads each coin's first alert with the path covering it", async () => {
-    const { trades } = await loadLabTrades(NOW);
+  it("loads every alert with the path covering it, each at its own moment", async () => {
+    const { trades, cutShort, reach } = await loadLabTrades(NOW);
     const ours = trades.filter((t) => t.mint.startsWith(TAG));
-    expect(ours).toHaveLength(36);
-    const first = ours.find((t) => t.mint === `${TAG}-0`)!;
-    expect(first.alertAt.toISOString()).toBe(new Date(NOW.getTime() - 3_600_000).toISOString());
+    // Both alerts of the 36 recorded coins, and the tape-rebuilt coin's first alert only: its
+    // window ends 25 minutes into the second alert's half hour.
+    expect(ours).toHaveLength(36 * 2 + 1);
+    expect(ours.filter((t) => t.mint === `${TAG}-40`)).toHaveLength(1);
+    expect(cutShort).toBeGreaterThanOrEqual(1);
+    const byTime = (mint: string) =>
+      ours.filter((t) => t.mint === mint).sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
+    const [first, later] = byTime(`${TAG}-0`);
+    expect(first!.alertAt.toISOString()).toBe(new Date(NOW.getTime() - 3_600_000).toISOString());
     // The path started 60 s before the alert: replay starts at the alert's own price.
-    expect(first.points[0]).toEqual({ sec: 0, rel: 1 });
-    expect(first.shortlisted).toBe(true);
-    expect(ours.find((t) => t.mint === `${TAG}-1`)!.claudePlan).toEqual(FDSA_DEFAULT_EXIT_PLAN);
+    expect(first!.points[0]).toEqual({ sec: 0, rel: 1 });
+    expect(first!.shortlisted).toBe(true);
+    // The later alert is bought at its own price, five minutes on.
+    expect(later!.alertAt.getTime() - first!.alertAt.getTime()).toBe(300_000);
+    expect(later!.points[0]!.rel).toBe(1);
+    expect(later!.coveredSec).toBe(240);
+    // Claude planned the coin once: the plan goes with its first alert.
+    const [planned, plannedLater] = byTime(`${TAG}-1`);
+    expect(planned!.claudePlan).toEqual(FDSA_DEFAULT_EXIT_PLAN);
+    expect(plannedLater!.claudePlan).toBeNull();
+    // How far the paths reach past their alerts.
+    expect(reach.calls).toBe(trades.length);
+    expect(reach.p50Min).not.toBeNull();
   });
 
   it("reports the tuned plan, the baselines and Claude's plans as heartbeat meta", async () => {
@@ -130,10 +163,11 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     expect(exam.tuned).toBeTruthy();
     expect(exam.learnedModel).toBeUndefined();
     expect(saved.learner === null).toBe(exam.learned === null);
-    // The stack exam on the later coins: with too few coins to fit an entry timer, the baseline
-    // (16 s, ladder) and the exit model alone, each with net return and the goal hit rate.
-    const stack = exam.stack as { coins: number; entryModel: boolean; layers: { name: string }[] };
-    expect(stack.entryModel).toBe(false);
+    // The stack exam on the later coins: every call at its alert, sold on the ladder (baseline)
+    // and on the exit model, each with net return and the goal hit rate. No entry layers since the
+    // entry model's removal (2026-12-09).
+    const stack = exam.stack as { coins: number; entryModel?: boolean; layers: { name: string }[] };
+    expect(stack.entryModel).toBeUndefined();
     expect(stack.layers.map((l) => l.name)).toEqual(["baseline", "exit"]);
     expect(meta.stackCoins).toBe(stack.coins);
     expect(meta.stack_baseline).toMatchObject({ trades: stack.coins });
@@ -141,7 +175,7 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
 
   it("carries each trade's pre-call seconds and how far its recording reaches", async () => {
     const { trades } = await loadLabTrades(NOW);
-    const t = trades.find((x) => x.mint === `${TAG}-1`)!;
+    const t = trades.find((x) => x.mint === `${TAG}-1` && x.claudePlan)!;
     // The path starts 60 s before the alert.
     expect(t.pre!.length).toBeGreaterThan(0);
     expect(t.pre!.every((p) => p.sec < 0 && p.sec >= -60)).toBe(true);

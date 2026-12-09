@@ -6,8 +6,8 @@ import { prisma } from "@trenchscanner/core";
  * fdsaExitLabJob.ts saveExitModel; user ask 2026-12-08, "Build a full stack of entry and exit
  * models"), newest first: each run's tuned rule, the learned trader's cut and size, and the
  * held-out figures of the plans that matter for comparing runs (the tuned rule, the learned trader
- * on it, the bot's ladder and FDSA's default), and the stack exam: the entry timer and the exit
- * model together, each layer's net return with the goal hit rate beside it. The trader's trees
+ * on it, the bot's ladder and FDSA's default), and the stack exam: the ladder against the exit
+ * model on the same coins, each layer's net return with the goal hit rate beside it. The trader's trees
  * stay in the database. Read-only.
  */
 

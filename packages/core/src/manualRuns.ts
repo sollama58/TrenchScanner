@@ -77,13 +77,13 @@ export const MANUAL_RUN_JOBS: readonly ManualRunJob[] = [
     heavy: false,
   },
   {
-    job: "entry-timer-training",
-    does: "Refits the entry timer (shadow) on the called coins' recorded price paths.",
+    job: "price-path-backfill",
+    does: "Rebuilds the next batch of called coins' price paths from their trade tapes, and checks them against recorded ones.",
     heavy: false,
   },
   {
-    job: "price-path-backfill",
-    does: "Rebuilds the next batch of called coins' price paths from their trade tapes, and checks them against recorded ones.",
+    job: "alert-exit-pricing",
+    does: "Prices the newest calls on the exit model served at each alert, bought at the alert (the Profit stat).",
     heavy: false,
   },
   {

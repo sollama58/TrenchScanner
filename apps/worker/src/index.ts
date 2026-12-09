@@ -127,7 +127,6 @@ import { runKolSideWalletsJob } from "./jobs/kolSideWalletsJob.js";
 import { runWalletCohortJob } from "./jobs/walletCohortJob.js";
 import { runWalletWebJob } from "./jobs/walletWebJob.js";
 import { runCoinSimJob } from "./jobs/coinSimJob.js";
-import { entryTimerDueAt, runEntryTimerPass } from "./jobs/entryTimerJob.js";
 import { runPricePathBackfillJob } from "./jobs/pricePathBackfill.js";
 import { runStackJobOffThread } from "./training/runStackJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
@@ -326,8 +325,6 @@ const PAPER_TRADING_INTERVAL_MS = 10_000;
 const FREE_ACCESS_CLEANUP_INTERVAL_MINUTES = 5;
 /** How often the FDSA exit lab replays its plans (runFdsaExitLabJob). */
 const FDSA_EXIT_LAB_MINUTES = 12 * 60;
-/** The entry timer's fit cadence (entryTimerTrainingJob.ts). */
-const ENTRY_TIMER_TRAINING_MINUTES = 12 * 60;
 /** How often the composite score's weights are refit (runScoreWeightsJob). */
 const SCORE_WEIGHTS_INTERVAL_HOURS = 6;
 
@@ -900,35 +897,6 @@ async function main() {
       },
     );
   });
-  // The entry timer's shadow watch (entryTimerJob.ts; owner decision 2026-12-08): scores each new
-  // call at its checkpoints off the curve tape and grades it half an hour on. Woken by a written
-  // alert and by the next checkpoint falling due, so a checkpoint is scored within a second of it.
-  schedule("entry-timer", () => {
-    let written = false;
-    onAlertWritten(() => {
-      written = true;
-    });
-    return scheduleInterval(
-      "entry-timer",
-      async () => {
-        written = false;
-        return runEntryTimerPass(curveTapeView);
-      },
-      1,
-      {
-        deadlineMinutes: 2,
-        abandonOnDeadline: true,
-        runEarly: {
-          everyMs: 500,
-          quiet: true,
-          due: async () => {
-            const due = entryTimerDueAt();
-            return written || (due > 0 && Date.now() >= due);
-          },
-        },
-      },
-    );
-  });
   // The trading bot (admin-only): settles swaps, walks open positions through their exit plans,
   // and buys the signals each enabled bot follows - see packages/core/src/trading/engine.ts.
   if (role === "trader" && !env.TRADING_BOT_ENABLED) {
@@ -1456,27 +1424,6 @@ async function main() {
       },
     ),
   );
-  // The entry timer's fit (entryTimerTrainingJob.ts; owner decision 2026-12-08, shadow first),
-  // every 12 hours on the recorded price paths, on a thread of its own like the exit lab's. The
-  // first boot fits within ten minutes.
-  schedule("entry-timer-training", () =>
-    scheduleInterval(
-      "entry-timer-training",
-      takingRunNow("entry-timer-training", () =>
-        withJobLock("entry-timer-training", () => runStackJobOffThread("entry-timer-training")),
-      ),
-      ENTRY_TIMER_TRAINING_MINUTES,
-      {
-        deadlineMinutes: 30,
-        runEarly: onRunNow("entry-timer-training"),
-        firstRunDelayMs: async () => {
-          const last = await lastSuccessfulRunAt("entry-timer-training");
-          if (!last) return 10 * 60_000;
-          return Math.max(0, last.getTime() + ENTRY_TIMER_TRAINING_MINUTES * 60_000 - Date.now());
-        },
-      },
-    ),
-  );
   // The price path backfill (pricePathBackfill.ts; owner decision 2026-12-08, "Backfill and keep 90
   // days"): every 15 minutes, a batch of called coins' paths rebuilt from their trade tapes, until
   // caught up to the recorder's own window; after that each run handles the day's leftovers.
@@ -1488,6 +1435,18 @@ async function main() {
       ),
       15,
       { deadlineMinutes: 15, runEarly: onRunNow("price-path-backfill") },
+    ),
+  );
+  // The calls priced on the exit model (alertExitPricing.ts; user ask 2026-12-09, the Profit
+  // stat): every 15 minutes, on the stack's own thread like the models' fits.
+  schedule("alert-exit-pricing", () =>
+    scheduleInterval(
+      "alert-exit-pricing",
+      takingRunNow("alert-exit-pricing", () =>
+        withJobLock("alert-exit-pricing", () => runStackJobOffThread("alert-exit-pricing")),
+      ),
+      15,
+      { deadlineMinutes: 15, runEarly: onRunNow("alert-exit-pricing") },
     ),
   );
   // The dev launch scores (devLaunchRiskJob.ts), hourly, a quarter hour off wallet-risk's slot so

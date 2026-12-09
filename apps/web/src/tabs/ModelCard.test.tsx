@@ -11,7 +11,7 @@ const entry = (over: {
 }) =>
   ({
     composite: {
-      live: { graded: over.graded ?? 100, winRatePct: over.r2 ?? 20, avgSimReturnPct: over.ret ?? null },
+      live: { graded: over.graded ?? 100, winRatePct: over.r2 ?? 20, avgExitReturnPct: over.ret ?? null },
     },
     liveCatch: over.caught === null ? null : { runners: 100, caught: 50, pct: over.caught ?? 52.4 },
     vsMarket: over.lift === null ? null : { lift: over.lift ?? 1.44, marketRatePct: 15, graded: 90 },

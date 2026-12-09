@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TAB_DATA, isLoginHash, resolveTab, tabFromHash } from "./routes";
+import { TAB_DATA, connectRequestId, isLoginHash, resolveTab, tabFromHash } from "./routes";
 
 // The FDSA page (user ask 2026-11-01): any reader opens it at #fdsa, but nothing links to it or
 // warms it. Its controls are Admin > FDSA, which only an admin wallet sees.
@@ -56,5 +56,39 @@ describe("#login", () => {
     expect(isLoginHash()).toBe(false);
     at("#login/x");
     expect(isLoginHash()).toBe(false);
+  });
+});
+
+describe("connecting an AI app", () => {
+  const id = "a".repeat(16) + "B-_9".repeat(4);
+
+  it("is what #connect?request= asks for, never warmed", () => {
+    at(`#connect?request=${id}`);
+    expect(tabFromHash()).toBe("connect");
+    expect(resolveTab("connect", { isAdmin: false, portfolioOn: false })).toBe("connect");
+    expect(TAB_DATA.connect).toEqual([]);
+  });
+
+  it("reads only a well-formed request id", () => {
+    expect(connectRequestId(`#connect?request=${id}`)).toBe(id);
+    expect(connectRequestId("#connect?request=short")).toBeNull();
+    expect(connectRequestId(`#connect?request=${id}/../x`)).toBeNull();
+    expect(connectRequestId("#connect")).toBeNull();
+  });
+});
+
+describe("the Trading Models page", () => {
+  it("is what #tradingmodels asks for, drawn for every reader and never warmed", () => {
+    at("#tradingmodels");
+    expect(tabFromHash()).toBe("tradingmodels");
+    expect(resolveTab("tradingmodels", { isAdmin: false, portfolioOn: false })).toBe("tradingmodels");
+    expect(TAB_DATA.tradingmodels).toEqual([]);
+  });
+
+  it("reads the readers' API and changes nothing", () => {
+    const page = readFileSync(resolve(import.meta.dirname, "tabs/TradingModelsTab.tsx"), "utf8");
+    expect(page).toMatch(/\/trading-models`/);
+    expect(page).not.toMatch(/\/admin\//);
+    expect(page).not.toMatch(/method: "POST"|<button/);
   });
 });

@@ -16,6 +16,7 @@ import {
   recordScore,
   scoreBand,
   scoreParts,
+  summarizeRecord,
   tenXGradedOf,
   withLiveCatch,
   type CallRecord,
@@ -557,5 +558,16 @@ describe("feedCatch", () => {
       pct: null,
       since: null,
     });
+  });
+});
+
+describe("summarizeRecord on the exit model", () => {
+  it("averages the priced calls' exit-model returns, and scores nothing on them", () => {
+    const base = { ...emptyRecord(), calls: 4, graded: 4, wins: 2, simCalls: 4, sumSimReturnPct: -40 };
+    const priced = summarizeRecord({ ...base, exit: { priced: 4, sumReturnPct: -6 } }, targets);
+    expect(priced).toMatchObject({ exitPriced: 4, avgExitReturnPct: -1.5, avgSimReturnPct: -10 });
+    // Display only: the score is the same with or without the exit figures.
+    expect(priced.score).toBe(summarizeRecord(base, targets).score);
+    expect(summarizeRecord(base, targets)).toMatchObject({ exitPriced: 0, avgExitReturnPct: null });
   });
 });

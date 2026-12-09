@@ -1,13 +1,19 @@
 import { Worker } from "node:worker_threads";
 import { createLogger } from "@trenchscanner/core";
-import { runEntryTimerTrainingJob } from "../jobs/entryTimerTrainingJob.js";
 import { runFdsaExitLabJob } from "../jobs/fdsaExitLabJob.js";
+import { runAlertExitPricingJob } from "../jobs/alertExitPricing.js";
 import type { JobRunMeta } from "../scheduler.js";
 
 const logger = createLogger("stack-training");
 
-/** The entry and exit models' training jobs, each run on a thread of its own. */
-export type StackJob = "fdsa-exit-lab" | "entry-timer-training";
+/** The exit model's jobs (its lab and its pricing of every call), each run on a thread of its own. */
+export type StackJob = "fdsa-exit-lab" | "alert-exit-pricing";
+
+/** Each stack job's run, as the thread (stackJobThread.ts) and the inline path call it. */
+export const STACK_JOBS: Record<StackJob, () => Promise<JobRunMeta>> = {
+  "fdsa-exit-lab": () => runFdsaExitLabJob(),
+  "alert-exit-pricing": () => runAlertExitPricingJob(),
+};
 
 type ThreadMessage = { ok: true; meta: JobRunMeta } | { ok: false; error: string };
 
@@ -18,8 +24,8 @@ type ThreadMessage = { ok: true; meta: JobRunMeta } | { ok: false; error: string
 const THREAD_MAX_HEAP_MB = 1024;
 
 /**
- * A stack training job (the exit lab, fdsaExitLabJob.ts, or the entry timer's fit,
- * entryTimerTrainingJob.ts), on its own thread (user decision 2026-12-09, "Own thread on the
+ * A stack job (the exit lab, fdsaExitLabJob.ts, or the calls' pricing on the exit model,
+ * alertExitPricing.ts), on its own thread (user decision 2026-12-09, "Own thread on the
  * trainer"). With 90 days of coins each is minutes of replays and boosting; on the main thread they
  * shared the event loop with the seats' training and every other trainer job, which ran only in the
  * gaps they yielded. On a thread the OS schedules them alongside. The main thread keeps the
@@ -31,7 +37,7 @@ const THREAD_MAX_HEAP_MB = 1024;
  */
 export async function runStackJobOffThread(job: StackJob): Promise<JobRunMeta> {
   if (import.meta.url.endsWith(".ts")) {
-    return job === "fdsa-exit-lab" ? runFdsaExitLabJob() : runEntryTimerTrainingJob();
+    return STACK_JOBS[job]();
   }
   const threadUrl = new URL("./stackJobThread.js", import.meta.url);
   return new Promise<JobRunMeta>((resolve, reject) => {

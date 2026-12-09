@@ -1459,6 +1459,13 @@ export interface RecordSummary {
   simCalls?: number;
   avgSimReturnPct?: number | null;
   totalSimReturnPct?: number | null;
+  /**
+   * The same calls on the exit model, each bought at its own alert (#tradingmodels): calls priced
+   * and their average net return. What Profit shows (owner decisions 2026-12-09, display only).
+   * Absent from older API builds.
+   */
+  exitPriced?: number;
+  avgExitReturnPct?: number | null;
   score: number | null;
 }
 
@@ -1623,6 +1630,8 @@ export interface LeaderboardEntry {
     graded: number;
     hitRate2xPct: number | null;
     avgReturnPct: number | null;
+    /** Per alert on the exit model, what Profit shows; absent from older API builds. */
+    exitReturnPct?: number | null;
     qualifies: boolean;
   } | null;
   status: "calling" | "silent" | "untrained";
@@ -1882,6 +1891,9 @@ export interface FeedMixRecord {
   hitRate10xPct: number | null;
   /** Average simulated return per graded call under the exit plan, in percent. */
   avgReturnPct: number | null;
+  /** The same calls on the exit model, each bought at its alert: average net return (Profit). */
+  exitReturnPct?: number | null;
+  exitPriced?: number;
   avgRunDoublings: number | null;
   /** The share of the window's runners the mix called at a winning moment. */
   catch: LiveCatch;
@@ -2204,6 +2216,30 @@ export interface ModelAlertKey {
 export interface ModelAlertKeyList {
   keys: ModelAlertKey[];
   limit: number;
+}
+
+/** GET /oauth/requests/:id: an app asking to connect to this account's MCP server. */
+export interface OAuthConnectRequest {
+  client: {
+    name: string;
+    uri: string | null;
+    /** Identified by a client metadata document at an https address (`idHost`), not self-registered. */
+    verified: boolean;
+    idHost: string | null;
+  };
+  /** Where the answer is sent: an origin, or a custom scheme ("cursor://"). */
+  redirectTo: string;
+  scope: string;
+  expiresAt: string;
+}
+
+/** GET /settings/connected-apps. */
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  uri: string | null;
+  connectedAt: string;
+  lastUsedAt: string | null;
 }
 
 /** POST /settings/model-alert-keys. `secret` is shown once, in this response only. */

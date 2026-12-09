@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  buysByCheckpoint,
   describePlan,
   describeSavedPlan,
-  entryExamRows,
-  entryRollingRows,
   entryExitTabFromHash,
   exitMixText,
   exitRunFigures,
@@ -32,41 +29,13 @@ const summary = (meanReturnPct: number, extra: Record<string, number> = {}) => (
   ...extra,
 });
 
-describe("entry figures", () => {
+describe("figures", () => {
   it("writes a hit rate with its range and a signed return", () => {
     expect(hitText({ hitRate: 0.337, hitLower: 0.305, hitUpper: 0.37 })).toBe("33.7% (30.5-37.0%)");
     expect(hitText({ hitRate: null, hitLower: null, hitUpper: null })).toBe("–");
     expect(returnText(5.3, 4.5)).toBe("+5.3% ±4.5");
     expect(returnText(-9.12)).toBe("-9.1%");
     expect(returnText(null)).toBe("–");
-  });
-
-  it("reads the exam into the 16-second baseline and the timer's buys", () => {
-    const rows = entryExamRows({
-      coins: 200,
-      baseWins: 40,
-      baseReturnPct: -8,
-      buys: 40,
-      buyWins: 14,
-      buyReturnPct: 5,
-      buysBySec: {},
-    });
-    expect(rows.map((r) => [r.trades, r.hitRate, r.returnPct])).toEqual([
-      [200, 0.2, -8],
-      [40, 0.35, 5],
-    ]);
-    expect(entryExamRows(null)).toEqual([]);
-    expect(entryExamRows({ coins: 0 })[1]!.hitRate).toBeNull();
-  });
-
-  it("lists every checkpoint in order with its share of the buys", () => {
-    const rows = buysByCheckpoint({ "0": 3, "90": 1 });
-    expect(rows[0]).toEqual({ sec: 0, buys: 3, share: 0.75 });
-    expect(rows.find((r) => r.sec === 30)).toEqual({ sec: 30, buys: 0, share: 0 });
-    expect(rows.map((r) => r.sec)).toEqual([0, 15, 30, 45, 60, 90, 120, 180, 240, 300]);
-    // A stored model's buys at the old 16 s checkpoint still get a row.
-    expect(buysByCheckpoint({ "16": 1 }).map((r) => r.sec)).toContain(16);
-    expect(buysByCheckpoint({}).every((r) => r.share === 0)).toBe(true);
   });
 });
 
@@ -139,10 +108,11 @@ describe("exit lab meta", () => {
   });
 });
 
-describe("entry + exit tabs", () => {
-  it("opens the tab the hash names, Stack otherwise", () => {
+describe("exit model tabs", () => {
+  it("opens the tab the hash names, Against the ladder otherwise", () => {
     expect(entryExitTabFromHash("#admin/entryexit/exit")).toBe("exit");
-    expect(entryExitTabFromHash("#admin/entryexit/entry")).toBe("entry");
+    // The removed Entry tab's old links land on the default.
+    expect(entryExitTabFromHash("#admin/entryexit/entry")).toBe("stack");
     expect(entryExitTabFromHash("#admin/entryexit")).toBe("stack");
     expect(entryExitTabFromHash("#admin/entryexit/nope")).toBe("stack");
   });
@@ -212,40 +182,14 @@ describe("stack exam view", () => {
     expect(stackLayerReturn(got?.stack, "stack")).toBe(4);
     expect(stackLayerReturn(got?.stack, "entry")).toBeNull();
     expect(latestStack([run("x", undefined)])).toBeNull();
-    expect(STACK_LAYER_LABEL.stack.label).toBe("Full stack");
-  });
-});
-
-describe("entry rolling rows", () => {
-  const exam = (coins: number, buys: number, buyWins: number) => ({
-    coins,
-    baseWins: 0,
-    baseReturnPct: -4,
-    buys,
-    buyWins,
-    buyReturnPct: 6,
-    buysBySec: {},
+    expect(STACK_LAYER_LABEL.stack.label).toBe("Entry + exit (removed)");
   });
 
-  it("lists the days newest first, then the pooled total", () => {
-    const rows = entryRollingRows({
-      ...exam(40, 8, 2),
-      rolling: {
-        days: [
-          { day: "2026-12-07", trainCoins: 300, exam: exam(20, 4, 1) },
-          { day: "2026-12-08", trainCoins: 320, exam: exam(20, 0, 0) },
-        ],
-        pooled: exam(40, 4, 1),
-      },
-    });
-    expect(rows.map((r) => r.day)).toEqual(["2026-12-08", "2026-12-07", "All days"]);
-    expect(rows[0]).toMatchObject({ trainCoins: 320, buys: 0, buyHitRate: null, buyReturnPct: null });
-    expect(rows[1]).toMatchObject({ coins: 20, baseReturnPct: -4, buyHitRate: 0.25, buyReturnPct: 6 });
-    expect(rows[2]!.trainCoins).toBeNull();
-  });
-
-  it("is empty on a model without one", () => {
-    expect(entryRollingRows(exam(1, 0, 0))).toEqual([]);
-    expect(entryRollingRows(null)).toEqual([]);
+  it("reads a run since the entry model's removal: baseline and exit only", () => {
+    const stack = { coins: 10, learnedTrader: true, layers: [layer("baseline", -9), layer("exit", -3)] };
+    const got = latestStack([run("new", stack)]);
+    expect(stackLayerReturn(got?.stack, "exit")).toBe(-3);
+    expect(stackLayerReturn(got?.stack, "baseline")).toBe(-9);
+    expect(STACK_LAYER_LABEL.exit.label).toBe("Exit model");
   });
 });
