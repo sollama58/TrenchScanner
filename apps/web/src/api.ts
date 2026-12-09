@@ -2218,6 +2218,30 @@ export interface ModelAlertKeyList {
   limit: number;
 }
 
+/** GET /oauth/requests/:id: an app asking to connect to this account's MCP server. */
+export interface OAuthConnectRequest {
+  client: {
+    name: string;
+    uri: string | null;
+    /** Identified by a client metadata document at an https address (`idHost`), not self-registered. */
+    verified: boolean;
+    idHost: string | null;
+  };
+  /** Where the answer is sent: an origin, or a custom scheme ("cursor://"). */
+  redirectTo: string;
+  scope: string;
+  expiresAt: string;
+}
+
+/** GET /settings/connected-apps. */
+export interface ConnectedApp {
+  id: string;
+  name: string;
+  uri: string | null;
+  connectedAt: string;
+  lastUsedAt: string | null;
+}
+
 /** POST /settings/model-alert-keys. `secret` is shown once, in this response only. */
 export interface ModelAlertKeyCreated extends ModelAlertKey {
   secret: string;

@@ -81,6 +81,8 @@ import { registerBuddyWalletRoutes } from "./routes/buddyWallets.js";
 import { registerExtensionRoutes } from "./routes/extension.js";
 import { registerModelAlertSocket } from "./routes/modelAlertSocket.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
+import { registerOAuthRoutes } from "./routes/oauth.js";
+import type { MetadataFetcher } from "./oauth/clients.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerUtilityRoutes } from "./routes/utilities.js";
 import { registerAdminNewPairRoutes, registerNewPairRoutes } from "./routes/newPairs.js";
@@ -183,7 +185,11 @@ export function routesOf(app: FastifyInstance): readonly RegisteredRoute[] {
   return registeredRoutes.get(app) ?? [];
 }
 
-export async function buildServer(env: Env): Promise<FastifyInstance> {
+export async function buildServer(
+  env: Env,
+  /** Test seams: the OAuth client metadata fetch (routes/oauth.ts) reads the web otherwise. */
+  deps: { fetchClientMetadata?: MetadataFetcher } = {},
+): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: fastifyLogger(),
     disableRequestLogging: true,
@@ -895,6 +901,8 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   await app.register(registerModelAlertSocket, { hub: modelAlertHub, env });
   // The MCP server for users' own trading agents (routes/mcp.ts), on the same API keys.
   await app.register(registerMcpRoutes, { env, reports });
+  // Its OAuth sign-in for claude.ai, ChatGPT and other MCP clients (routes/oauth.ts).
+  await app.register(registerOAuthRoutes, { env, fetchMetadata: deps.fetchClientMetadata });
   // The browser extension overlay: Settings mints and revokes its keys, /ext/v1 is what it reads.
   await app.register(registerExtensionKeyRoutes, { prefix: "/settings", env });
   // Trade Buddy's other wallets, linked by a signature (Card 11): the only ones /ext/v1/buddy follows.

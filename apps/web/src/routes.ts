@@ -13,7 +13,8 @@ export type Tab =
   | "fdsa"
   | "simulator"
   | "hackathon"
-  | "tradingmodels";
+  | "tradingmodels"
+  | "connect";
 
 /**
  * #login: the signed-out sign-in page (user ask 2026-12-09), apart from the home page at the bare
@@ -37,6 +38,9 @@ export function tabFromHash(): Tab {
   // The Trading Models page (user ask 2026-12-09): the entry and exit models, view-only, opened from
   // any Profit figure's link, with no tab-bar entry.
   if (h === "tradingmodels") return "tradingmodels";
+  // Connecting an AI app (claude.ai, ChatGPT) to the MCP server (Agentic Trading, 2026-12-09): the
+  // OAuth authorize endpoint sends the browser here with the request's id after a "?".
+  if (h.startsWith("connect?")) return "connect";
   // Top filters used to be its own tab; it is a card on the Filters tab now, so old links land there.
   if (h === "top") return "filters";
   // The trading bot was its own tab; it is a section of Admin now. A section lives at #admin/<id>.
@@ -54,6 +58,13 @@ export function tabFromHash(): Tab {
     h === "fdsa"
     ? h
     : "live";
+}
+
+/** The OAuth request id in #connect?request=<id> (32 base64url characters), or null. */
+export function connectRequestId(hash: string): string | null {
+  const query = hash.replace(/^#/, "").split("?")[1] ?? "";
+  const id = new URLSearchParams(query).get("request");
+  return id && /^[A-Za-z0-9_-]{32}$/.test(id) ? id : null;
 }
 
 /**
@@ -76,6 +87,7 @@ type FdsaTabModule = typeof import("./tabs/FdsaTab");
 type SimulatorTabModule = typeof import("./tabs/SimulatorTab");
 type HackathonTabModule = typeof import("./tabs/HackathonTab");
 type TradingModelsTabModule = typeof import("./tabs/TradingModelsTab");
+type ConnectTabModule = typeof import("./tabs/ConnectTab");
 type SignInModule = typeof import("./components/Landing");
 
 /**
@@ -93,6 +105,7 @@ export const loaded: {
   simulator?: SimulatorTabModule;
   hackathon?: HackathonTabModule;
   tradingmodels?: TradingModelsTabModule;
+  connect?: ConnectTabModule;
   /**
    * The sign-in page. index.html starts its code with the page's on a first visit, so it is
    * usually here before the session check says "signed out"; rendered through React.lazy it still
@@ -115,6 +128,8 @@ export const loadHackathonTab = () => import("./tabs/HackathonTab").then((m) => 
 /** Loaded when someone opens #tradingmodels (a Profit figure's link): never warmed. */
 export const loadTradingModelsTab = () =>
   import("./tabs/TradingModelsTab").then((m) => (loaded.tradingmodels = m));
+/** Loaded when an AI app's sign-in sends someone to #connect: never warmed. */
+export const loadConnectTab = () => import("./tabs/ConnectTab").then((m) => (loaded.connect = m));
 export const loadSignIn = () => import("./components/Landing").then((m) => (loaded.signin = m));
 
 /**
@@ -183,4 +198,6 @@ export const TAB_DATA: Record<Tab, string[]> = {
   hackathon: [],
   // Nothing warmed: opened from a Profit figure's link.
   tradingmodels: [],
+  // Nothing warmed: opened by an AI app's sign-in link.
+  connect: [],
 };
