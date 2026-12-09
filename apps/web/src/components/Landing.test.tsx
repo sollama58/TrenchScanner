@@ -34,17 +34,6 @@ describe("the sign-in steps", () => {
   });
 });
 
-describe("the trench scene", () => {
-  it("draws pixel rows as one path per colour, skipping the empty cells", async () => {
-    const { pixels } = await import("./TrenchScene");
-    const paints = pixels(["ab", ".a"], { a: "#111", b: "#222" }, 10, 20);
-    expect(paints).toEqual([
-      { fill: "#111", d: "M10 20h1v1h-1zM11 21h1v1h-1z" },
-      { fill: "#222", d: "M11 20h1v1h-1z" },
-    ]);
-  });
-});
-
 describe("the styles' windows", () => {
   it("say how every style decides", async () => {
     const { STYLES } = await import("../modelStyle");

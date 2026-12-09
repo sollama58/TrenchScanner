@@ -254,7 +254,7 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 14px;
   margin: 0;
-  padding: 16px 0 40px;
+  padding: 16px 0 56px;
   list-style: none;
 }
 .arc-cast button {
@@ -296,10 +296,6 @@
   margin-top: 6px;
   font: 400 10px var(--arc-px);
   color: var(--arc-dim);
-}
-
-.arc-scene {
-  margin-bottom: 64px;
 }
 
 /* ---------- A style's window (from a bot tile) ---------- */

@@ -12,7 +12,6 @@ import type { GuestPage } from "../tabs/GuestLiveTab";
 import { fmt, type ShowcaseBest, useSignInFlow } from "./SignIn";
 import { ArcadeCard, ArcadeSteps } from "./ArcadeParts";
 import { PixelBot } from "./PixelBot";
-import { TrenchScene } from "./TrenchScene";
 import { InstallAppButton } from "./InstallApp";
 import "./arcade.css";
 
@@ -85,9 +84,6 @@ function HomeScreen({ onGuest }: { onGuest: () => void }) {
         <BestCall />
       </section>
       <Cast />
-      <ArcadeCard title="IN THE TRENCH" className="arc-scene">
-        <TrenchScene />
-      </ArcadeCard>
     </main>
   );
 }
