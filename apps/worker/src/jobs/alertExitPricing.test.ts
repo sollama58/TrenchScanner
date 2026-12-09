@@ -2,7 +2,7 @@
 import "../bootstrap-env.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { FDSA_DEFAULT_EXIT_PLAN, prisma } from "@trenchscanner/core";
-import { runAlertExitPricingJob, servedAt } from "./alertExitPricing.js";
+import { examWindowSec, runAlertExitPricingJob, servedAt } from "./alertExitPricing.js";
 import { packPath, type PathSecond } from "./pricePathRecorder.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
@@ -127,5 +127,14 @@ describe.skipIf(!dbAvailable)("alert exit pricing", () => {
   it("leaves a priced call alone on the next run", async () => {
     const meta = await runAlertExitPricingJob({ now: () => NOW });
     expect(meta).toMatchObject({ priced: 0, waiting: 1 });
+  });
+});
+
+describe("examWindowSec", () => {
+  it("reads the window a model was fitted on, the half hour before models saved one", () => {
+    expect(examWindowSec({ windowSec: 10_800 })).toBe(10_800);
+    expect(examWindowSec({})).toBe(1_800);
+    expect(examWindowSec(null)).toBe(1_800);
+    expect(examWindowSec({ windowSec: "x" })).toBe(1_800);
   });
 });
