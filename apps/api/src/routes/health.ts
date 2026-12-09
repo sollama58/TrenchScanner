@@ -130,6 +130,9 @@ const STALE_THRESHOLD_MS: Record<string, number> = {
   "entry-timer": 30 * 60_000,
   // Every 12 hours: fits the entry timer (entryTimerTrainingJob.ts). Nothing live waits on it.
   "entry-timer-training": 36 * 3_600_000,
+  // Every 15 minutes until caught up, then still every 15 (a quick no-op): the price path backfill
+  // (pricePathBackfill.ts). Nothing live waits on it.
+  "price-path-backfill": 3 * 3_600_000,
 };
 const DEFAULT_STALE_THRESHOLD_MS = 30 * 60_000;
 /** The worker's deadline on a training run (curator-training's deadlineMinutes in apps/worker/src/index.ts). */
