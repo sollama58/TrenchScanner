@@ -1,14 +1,20 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { prisma } from "@trenchscanner/core";
+import {
+  prisma,
+  summarizeStackLayer,
+  type StackCallOutcomes,
+  type StackLayer,
+  type StackLayerName,
+} from "@trenchscanner/core";
 import { wilsonBounds } from "@trenchscanner/core/wilson";
 
 /**
  * GET /admin/models/entry-timer (and /stats/ops/models/entry-timer): the entry timer's shadow
  * record (core's curation/entryTimer.ts; owner decision 2026-12-08, shadow first). Over the
  * graded calls of the last `days`: every call bought at 16 s, against the calls the timer bought,
- * at the checkpoint it bought at. Plus the decisions not graded yet, and the newest model's exam.
- * Read-only.
+ * at the checkpoint it bought at. Plus the decisions not graded yet, the newest model's exam, and
+ * the stack's layers on those calls (liveStack). Read-only.
  */
 
 const querySchema = z.object({ days: z.coerce.number().int().min(1).max(90).default(7) });
@@ -68,6 +74,7 @@ export async function buildEntryTimerReport(days: number, now = Date.now()) {
         returnPct: true,
         baseWon: true,
         baseReturnPct: true,
+        stack: true,
       },
     }),
     prisma.entryTimerModel.findFirst({
@@ -100,6 +107,30 @@ export async function buildEntryTimerReport(days: number, now = Date.now()) {
     ),
     buysBySec,
     model,
+    liveStack: liveStack(graded.map((c) => c.stack as StackCallOutcomes | null)),
+  };
+}
+
+/**
+ * The stack on live calls (user ask 2026-12-08: shadow exits): each graded call's layers as the
+ * scanner replayed them on its tape (entryTimerJob.ts), summed the way the exit lab's stack exam
+ * is (core's fdsa/stackExam.ts), so the two read side by side. Null before any call carries one.
+ */
+export function liveStack(
+  stacks: readonly (StackCallOutcomes | null)[],
+): { calls: number; layers: StackLayer[] } | null {
+  const rows = stacks.filter((s): s is StackCallOutcomes => s !== null && typeof s === "object");
+  if (rows.length === 0) return null;
+  const names: StackLayerName[] = ["baseline", "entry", "exit", "stack"];
+  return {
+    calls: rows.length,
+    layers: names.map((name) =>
+      summarizeStackLayer(
+        name,
+        rows.length,
+        rows.flatMap((r) => (r[name] ? [{ returnPct: r[name].returnPct, hit: r[name].hit }] : [])),
+      ),
+    ),
   };
 }
 

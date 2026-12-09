@@ -138,6 +138,55 @@ describe.skipIf(!dbAvailable)("entry timer shadow watch", () => {
     expect(call.gradedAt).not.toBeNull();
   });
 
+  it("grades the stack's layers on the call's tape with the newest exit model", async () => {
+    const t0 = NOW + 30 * 3_600_000;
+    await useModel(0.4, t0);
+    // Newer than any other suite's, so the grade uses this one: sell everything at 1.5x.
+    const exitModel = await prisma.exitModel.create({
+      data: {
+        trainedAt: new Date(t0),
+        trainTrades: 0,
+        testTrades: 0,
+        plan: {
+          stopMultiple: 0.5,
+          lockIns: [],
+          trail: [],
+          partials: [{ atMultiple: 1.5, sellFraction: 1 }],
+          maxHoldMinutes: 30,
+          stall: null,
+        },
+        exam: {},
+      },
+    });
+    try {
+      const token = await alertOn("stack", t0);
+      const clock = { now: t0 + 5_000 };
+      // Flat at 1 to four minutes, then a climb to 3x over the next ten.
+      const price = (s: number) => (s < 360 ? 1 : Math.min(3, 1 + (2 * (s - 360)) / 600));
+      const tape = fakeTape(
+        new Map([[token.mintAddress, ticks(t0 - 120_000, t0 + 2_000_000, price)]]),
+        clock,
+      );
+      await runEntryTimerPass(tape, clock.now);
+      clock.now = t0 + 17_500;
+      await runEntryTimerPass(tape, clock.now);
+      clock.now = t0 + (ENTRY_TIMER_WINDOW_SEC + 5) * 1_000;
+      expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ graded: 1 });
+      const call = await prisma.entryTimerCall.findUniqueOrThrow({ where: { tokenId: token.id } });
+      expect(call.exitModelId).toBe(exitModel.id);
+      const stack = call.stack as Record<string, { returnPct: number; hit: boolean; reason: string } | null>;
+      // The exit model sold everything at 1.5x; the ladder rode on to 3x.
+      expect(stack.exit).toMatchObject({ hit: true, reason: "partial" });
+      expect(stack.baseline!.hit).toBe(true);
+      expect(stack.baseline!.returnPct).toBeGreaterThan(stack.exit!.returnPct);
+      // Bought at 16 s by the timer too: its layers match the 16-second ones.
+      expect(stack.stack).toEqual(stack.exit);
+      expect(stack.entry).toEqual(stack.baseline);
+    } finally {
+      await prisma.exitModel.delete({ where: { id: exitModel.id } });
+    }
+  });
+
   it("skips a call none of whose checkpoints clears the cutoff, and still grades it at 16 s", async () => {
     const t0 = NOW + 2 * 3_600_000;
     await useModel(0.6, t0);

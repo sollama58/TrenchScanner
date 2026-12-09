@@ -3980,6 +3980,11 @@ model EntryTimerCall {
   exit           String?
   baseWon        Boolean?
   baseReturnPct  Float?
+  /// The stack's layers on this call's tape, graded with it (core's fdsa/stackExam.ts
+  /// StackCallOutcomes): bought at 16 s or at the timer's buy, sold on the bot's ladder or on the
+  /// exit model `exitModelId` (ExitModel, not a relation: old models are pruned). Shadow only.
+  exitModelId    String?
+  stack          Json?
   createdAt      DateTime  @default(now())
 
   @@index([alertAt])

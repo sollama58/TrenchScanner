@@ -139,7 +139,8 @@ export function goalHitFrom(trade: LabTrade, entrySec: number, fillPenaltyPct: n
   return last >= windowSec ? false : null;
 }
 
-function layer(
+/** One layer's figures from its trades' outcomes; `coins` is the exam's pool (skips are the rest). */
+export function summarizeStackLayer(
   name: StackLayerName,
   coins: number,
   results: readonly { returnPct: number; hit: boolean | null }[],
@@ -209,14 +210,70 @@ export function examStack(
   };
   const ladder = (t: LabTrade, f: LabFrictions) => replayExitPlan(t, opts.ladder, f);
 
-  const layers = [layer("baseline", pool.length, run(false, ladder))];
-  if (opts.entry) layers.push(layer("entry", pool.length, run(true, ladder)));
-  layers.push(layer("exit", pool.length, run(false, exitModel)));
-  if (opts.entry) layers.push(layer("stack", pool.length, run(true, exitModel)));
+  const layers = [summarizeStackLayer("baseline", pool.length, run(false, ladder))];
+  if (opts.entry) layers.push(summarizeStackLayer("entry", pool.length, run(true, ladder)));
+  layers.push(summarizeStackLayer("exit", pool.length, run(false, exitModel)));
+  if (opts.entry) layers.push(summarizeStackLayer("stack", pool.length, run(true, exitModel)));
   return {
     coins: pool.length,
     entryModel: opts.entry !== null,
     learnedTrader: opts.learned !== null,
     layers,
+  };
+}
+
+/** One trade's result under a layer: net return and the goal hit from its fill. */
+export interface StackOutcome {
+  returnPct: number;
+  hit: boolean | null;
+  /** How the position closed (exitLab.ts LabExitReason). */
+  reason: string;
+}
+
+/** Every layer's trade for one live call, as the scanner's shadow grades it (entryTimerJob.ts). */
+export interface StackCallOutcomes {
+  /** Bought at 16 s, sold on the ladder / on the exit model. */
+  baseline: StackOutcome | null;
+  exit: StackOutcome | null;
+  /** Bought at the entry timer's checkpoint (null for a skip), sold on the ladder / the exit model. */
+  entry: StackOutcome | null;
+  stack: StackOutcome | null;
+}
+
+/**
+ * One call's four layers (user ask 2026-12-08: shadow exits on live calls). `buySec` is the
+ * entry timer's live buy, null for a skip. The same replay as the exam, on the call's own tape.
+ */
+export function stackCallOutcomes(
+  trade: LabTrade,
+  buySec: number | null,
+  opts: {
+    ladder: FdsaExitPlan;
+    exitPlan: FdsaExitPlan;
+    learned: LearnedTrader | null;
+    frictions: LabFrictions;
+  },
+): StackCallOutcomes {
+  const fr = opts.frictions;
+  const at = (sec: number | null, useModel: boolean): StackOutcome | null => {
+    if (sec === null) return null;
+    const f = { ...fr, entryDelaySec: sec };
+    const r = useModel
+      ? opts.learned
+        ? replayLearned(opts.learned, trade, f)
+        : replayExitPlan(trade, opts.exitPlan, f)
+      : replayExitPlan(trade, opts.ladder, f);
+    if (!r) return null;
+    return {
+      returnPct: Number(r.returnPct.toFixed(2)),
+      hit: goalHitFrom(trade, sec, fr.fillPenaltyPct),
+      reason: r.reason,
+    };
+  };
+  return {
+    baseline: at(fr.entryDelaySec, false),
+    exit: at(fr.entryDelaySec, true),
+    entry: at(buySec, false),
+    stack: at(buySec, true),
   };
 }

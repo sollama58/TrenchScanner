@@ -9,10 +9,20 @@ import {
   entrySeries,
   entryTimerDecision,
   entryTimerFeatures,
+  FDSA_LAB_FRICTIONS,
   gradeEntry,
+  LADDER_AS_FDSA_PLAN,
+  labPointsFromPath,
   prisma,
+  readFdsaExitPlan,
   scoreEntryTimer,
+  stackCallOutcomes,
+  summarizeLab,
+  type BoostedCuratorParams,
   type CurveTape,
+  type FdsaExitPlan,
+  type LabTrade,
+  type LearnedTrader,
   type EntrySeries,
   type EntryTapeSecond,
   type EntryTimerParams,
@@ -64,6 +74,7 @@ export function entryTimerDueAt(): number {
 /** Forgets the cached model and due time (tests). */
 export function resetEntryTimer(): void {
   cached = null;
+  cachedExit = null;
   nextDueAt = 0;
 }
 
@@ -75,6 +86,72 @@ async function currentModel(now: number): Promise<Cached | null> {
   });
   cached = row ? { id: row.id, params: row.params as unknown as EntryTimerParams, readAt: now } : null;
   return cached;
+}
+
+/** The newest exit model (ExitModel), as the stack's shadow grades a call with it. */
+interface CachedExit {
+  id: string;
+  plan: FdsaExitPlan;
+  learned: LearnedTrader | null;
+  readAt: number;
+}
+let cachedExit: CachedExit | null = null;
+
+async function currentExitModel(now: number): Promise<CachedExit | null> {
+  if (cachedExit && now - cachedExit.readAt < MODEL_REFRESH_MS) return cachedExit;
+  const row = await prisma.exitModel.findFirst({
+    orderBy: { trainedAt: "desc" },
+    select: { id: true, plan: true, learner: true, learnerCut: true },
+  });
+  const plan = row ? readFdsaExitPlan(row.plan) : null;
+  cachedExit =
+    row && plan
+      ? {
+          id: row.id,
+          plan,
+          // A trader whose cut is "never" sells as the rule alone does.
+          learned:
+            row.learner && row.learnerCut !== null
+              ? {
+                  model: row.learner as unknown as Omit<BoostedCuratorParams, "threshold">,
+                  cut: row.learnerCut,
+                  plan,
+                  rows: 0,
+                  sellShare: 0,
+                  // Only the replay reads it (model, cut, plan); the fit-time figures stay on ExitModel.
+                  train: summarizeLab([]),
+                }
+              : null,
+          readAt: now,
+        }
+      : null;
+  return cachedExit;
+}
+
+/**
+ * The call's tape as an exit lab trade (core's fdsa/exitLab.ts): the same per-second fold the
+ * recorder saves, relative to the price at the alert. Null without a price at the alert.
+ */
+export function liveLabTrade(
+  tape: EntryTimerTape,
+  call: { id: string; mint: string; alertAt: Date },
+  now: number,
+): LabTrade | null {
+  const read = tape.ticksAfter(call.mint, call.alertAt.getTime() - 1_000);
+  if (!read) return null;
+  const ticks = read.prior ? [read.prior, ...read.ticks] : read.ticks;
+  const { startAt, rows } = foldSeconds(ticks, read.quoteIsSol);
+  const points = labPointsFromPath(rows, new Date(startAt), call.alertAt)?.filter(
+    (p) => p.sec <= ENTRY_TIMER_WINDOW_SEC,
+  );
+  if (!points || points.length < 2) return null;
+  return {
+    id: call.id,
+    mint: call.mint,
+    alertAt: call.alertAt,
+    points,
+    coveredSec: Math.floor((Math.min(read.confirmedAt, now) - call.alertAt.getTime()) / 1_000),
+  };
 }
 
 /** The call's series off the live tape, from a minute before the alert to `now`; null without a price. */
@@ -229,6 +306,19 @@ export async function runEntryTimerPass(tape: EntryTimerTape, now = Date.now()):
     const base = gradeEntry(series, ENTRY_TIMER_FIRST_SEC);
     const own = call.buySec === null ? null : gradeEntry(series, call.buySec);
     if (base === null || (call.buySec !== null && own === null)) continue;
+    // The stack's layers on the same tape (user ask 2026-12-08: shadow exits on live calls): the
+    // 16 s buy and the timer's buy, each sold on the bot's ladder and on the newest exit model.
+    const exitModel = await currentExitModel(now);
+    const trade = exitModel ? liveLabTrade(tape, call, now) : null;
+    const stack =
+      exitModel && trade
+        ? stackCallOutcomes(trade, call.buySec, {
+            ladder: LADDER_AS_FDSA_PLAN,
+            exitPlan: exitModel.plan,
+            learned: exitModel.learned,
+            frictions: FDSA_LAB_FRICTIONS,
+          })
+        : null;
     await prisma.entryTimerCall.update({
       where: { id: call.id },
       data: {
@@ -236,6 +326,7 @@ export async function runEntryTimerPass(tape: EntryTimerTape, now = Date.now()):
         baseWon: base.won,
         baseReturnPct: base.returnPct,
         ...(own ? { won: own.won, returnPct: own.returnPct, exit: own.exit } : {}),
+        ...(stack ? { stack: stack as never, exitModelId: exitModel!.id } : {}),
       },
     });
     meta.graded += 1;

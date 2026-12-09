@@ -24,6 +24,7 @@ import {
   type EntryTimerReport,
   type ExitLabResponse,
   type ExitModelRun,
+  type StackLayerView,
 } from "./adminEntryExitView";
 
 /**
@@ -390,20 +391,7 @@ function StackTab() {
                       : ", exit model's rule alone"}
                     .
                   </p>
-                  <Table
-                    head={["Layer", "How it trades", "Bought", "Net return a trade", "Hit rate", "Total"]}
-                    rows={latest.stack.layers.map((l) => [
-                      <strong>{STACK_LAYER_LABEL[l.name]?.label ?? l.name}</strong>,
-                      <span className="small">{STACK_LAYER_LABEL[l.name]?.note ?? ""}</span>,
-                      <span className="num">
-                        {n(l.trades)}
-                        {l.skipped > 0 && <span className="faint"> ({n(l.skipped)} skipped)</span>}
-                      </span>,
-                      <span className="num">{returnText(l.meanReturnPct, l.returnHalfWidthPct)}</span>,
-                      <span className="num">{hitText(l)}</span>,
-                      <span className="num">{returnText(l.totalReturnPct)}</span>,
-                    ])}
-                  />
+                  <StackLayersTable layers={latest.stack.layers} />
                 </>
               ) : (
                 <p className="muted small">
@@ -411,6 +399,8 @@ function StackTab() {
                 </p>
               )}
             </Panel>
+
+            <LiveStack />
 
             <Panel title="Run by run" note="Net return a trade of each layer, newest run first.">
               <Table
@@ -429,5 +419,53 @@ function StackTab() {
         );
       }}
     </Load>
+  );
+}
+
+function StackLayersTable({ layers }: { layers: readonly StackLayerView[] }) {
+  return (
+    <Table
+      head={["Layer", "How it trades", "Bought", "Net return a trade", "Hit rate", "Total"]}
+      rows={layers.map((l) => [
+        <strong>{STACK_LAYER_LABEL[l.name]?.label ?? l.name}</strong>,
+        <span className="small">{STACK_LAYER_LABEL[l.name]?.note ?? ""}</span>,
+        <span className="num">
+          {n(l.trades)}
+          {l.skipped > 0 && <span className="faint"> ({n(l.skipped)} skipped)</span>}
+        </span>,
+        <span className="num">{returnText(l.meanReturnPct, l.returnHalfWidthPct)}</span>,
+        <span className="num">{hitText(l)}</span>,
+        <span className="num">{returnText(l.totalReturnPct)}</span>,
+      ])}
+    />
+  );
+}
+
+/** The same layers on live calls: the scanner replays each graded call's own tape (shadow). */
+function LiveStack() {
+  const [days, setDays] = useState(7);
+  const q = usePolling<EntryTimerReport>(`/admin/models/entry-timer?days=${days}`, 60_000, String(days));
+  return (
+    <Panel
+      title="On live calls"
+      note="The same four layers on the calls the scanner graded live: each call's own tape, half an hour after its alert, bought at 16 s or where the entry timer bought, sold on the bot's ladder or on the newest exit model. Positions still open at 30 minutes are marked at the last price. Shadow: no bot trades on it."
+      actions={<WindowPicker days={days} setDays={setDays} />}
+    >
+      <Load q={q}>
+        {(r) =>
+          r.liveStack ? (
+            <>
+              <p className="muted small">{n(r.liveStack.calls)} graded calls.</p>
+              <StackLayersTable layers={r.liveStack.layers} />
+            </>
+          ) : (
+            <p className="muted small">
+              No live call graded with an exit model yet: the first lands half an hour after a call, once an
+              exit model is saved.
+            </p>
+          )
+        }
+      </Load>
+    </Panel>
   );
 }
