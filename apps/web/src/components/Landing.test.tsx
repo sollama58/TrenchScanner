@@ -33,3 +33,10 @@ describe("the sign-in steps", () => {
     expect(html.match(/<li/g)).toHaveLength(3);
   });
 });
+
+describe("the styles' windows", () => {
+  it("say how every style decides", async () => {
+    const { STYLES } = await import("../modelStyle");
+    for (const s of STYLES) expect(s.decides.length).toBeGreaterThan(20);
+  });
+});
