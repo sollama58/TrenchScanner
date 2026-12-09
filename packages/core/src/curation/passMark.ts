@@ -245,6 +245,16 @@ export async function loadBenchedSeats(): Promise<Set<string>> {
   return new Set(rows.map((r) => r.contestant));
 }
 
+/**
+ * Every seat's stored verdict, by seat. The readers that explain a quiet seat (the ops reads, Admin
+ * > Models) show it: until 2026-12-09 a benched seat read only as "silent", and a health check
+ * took five seats the pass mark had benched overnight for a broken training run.
+ */
+export async function loadPassMarks(): Promise<Map<string, PassMarkRecord>> {
+  const rows = await prisma.curatorPassMark.findMany();
+  return new Map(rows.map((r) => [r.contestant, r]));
+}
+
 /** The roster with each benched seat marked tracking-only, for the readers that only ask "does it call". */
 export function withPassMark(
   roster: readonly ContestantSpec[],

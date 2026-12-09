@@ -25,6 +25,8 @@ import {
   NEVER_EMIT_THRESHOLD,
   rankFromQuantiles,
   loadLiveScales,
+  loadPassMarks,
+  type PassMarkRecord,
   maskTokenSageXReuseLoss,
   onLiveMembers,
   seatLiveCutoff,
@@ -364,6 +366,20 @@ export function combinerRule(params: ContestantParams, memberCount: number): str
   }
 }
 
+function passMarkOf(r: PassMarkRecord | undefined): SeatExplain["passMark"] {
+  if (!r) return null;
+  return {
+    calling: r.calling,
+    reason: r.reason,
+    liveLiftLower: r.liveLiftLower,
+    examLift: r.examLift,
+    graded: r.graded,
+    wins: r.wins,
+    judgedAt: r.judgedAt,
+    changedAt: r.changedAt,
+  };
+}
+
 function callsTopPct(rank: number | null | undefined): number | null {
   return rank === null || rank === undefined ? null : Math.round((1 - rank) * 1000) / 10;
 }
@@ -413,6 +429,21 @@ export interface SeatExplain {
   otherSignals: { label: string; weightPct: number; direction: 1 | -1 }[] | null;
   rule: string | null;
   rules: { source: string; lines: string[]; reason: string; teacherName: string | null } | null;
+  /**
+   * The pass mark's stored verdict on the seat (curation/passMark.ts): whether it may call and why.
+   * A seat it benched reads "silent" above with a live cutoff that would still call; this says so.
+   * Null for a seat it doesn't judge (hand-set tracking-only, retired) or hasn't judged yet.
+   */
+  passMark: {
+    calling: boolean;
+    reason: string;
+    liveLiftLower: number | null;
+    examLift: number | null;
+    graded: number;
+    wins: number;
+    judgedAt: Date;
+    changedAt: Date;
+  } | null;
 }
 
 export interface ModelLineup {
@@ -469,7 +500,7 @@ async function callCounts() {
 export async function buildModelLineup(env: Env): Promise<ModelLineup> {
   const state = await contestState(env);
   const since = new Date(Date.now() - ATTRIBUTION_SAMPLE_HOURS * HOUR_MS);
-  const [calls, sampleRows, moments24h, live] = await Promise.all([
+  const [calls, sampleRows, moments24h, live, passMarks] = await Promise.all([
     callCounts(),
     prisma.candidateOutcome.findMany({
       where: { sampleKind: "event", anchorAt: { gte: since } },
@@ -482,6 +513,7 @@ export async function buildModelLineup(env: Env): Promise<ModelLineup> {
     }),
     // The cutoffs and member ranks the worker decides on (curation/liveScale.ts).
     loadLiveScales(env.CURATED_HIGH_CONVICTION_RANK, env.TOKENSAGE_XREUSE_RESTORED_AT),
+    loadPassMarks(),
   ]);
   // Read as the worker scored them: TokenSage's X-reuse and wave counts are missing in their
   // lost window (maskTokenSageXReuseLoss).
@@ -575,6 +607,7 @@ export async function buildModelLineup(env: Env): Promise<ModelLineup> {
             teacherName: metrics.rulesInUse.teacher?.name ?? null,
           }
         : null,
+      passMark: passMarkOf(passMarks.get(spec.id)),
     };
     if (params && "calibration" in params && params.calibration) {
       const c = params.calibration;

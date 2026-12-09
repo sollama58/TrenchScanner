@@ -74,6 +74,17 @@ interface Seat {
   otherSignals: { label: string; weightPct: number; direction: 1 | -1 }[] | null;
   rule: string | null;
   rules: { source: string; lines: string[]; reason: string; teacherName: string | null } | null;
+  /** The pass mark's verdict (curation/passMark.ts); absent from older API builds. */
+  passMark?: {
+    calling: boolean;
+    reason: string;
+    liveLiftLower: number | null;
+    examLift: number | null;
+    graded: number;
+    wins: number;
+    judgedAt: string;
+    changedAt: string;
+  } | null;
 }
 
 interface Lineup {
@@ -392,7 +403,7 @@ function Lineup({
                   <span className="model-name">{s.name}</span>
                   {s.isDefault && <Tag tone="ok">default</Tag>}
                   {s.control && <Tag tone="muted">control</Tag>}
-                  {s.status !== "calling" && <Tag tone="warn">{s.status}</Tag>}
+                  {s.status !== "calling" && <Tag tone="warn">{benched(s) ? "benched" : s.status}</Tag>}
                 </td>
                 <td className="muted">{ROLE_TEXT[s.role]}</td>
                 <td className="r num">
@@ -411,6 +422,11 @@ function Lineup({
       </div>
     </Panel>
   );
+}
+
+/** Whether the pass mark (not a hand-set switch or a missing model) is what keeps a seat quiet. */
+function benched(s: Pick<Seat, "passMark">): boolean {
+  return s.passMark?.calling === false;
 }
 
 function leansOn(s: Seat): string {
@@ -494,6 +510,13 @@ function SeatPanel({
             </div>
           ))}
         </div>
+
+        {benched(seat) && (
+          <p className="muted small">
+            Benched by the pass mark {when(seat.passMark!.changedAt)}: it scores and is banked, but sends
+            nothing until its record clears again. {seat.passMark!.reason}
+          </p>
+        )}
 
         <CutoffView seat={seat} />
 
