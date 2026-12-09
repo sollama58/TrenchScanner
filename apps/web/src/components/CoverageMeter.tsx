@@ -3,7 +3,6 @@ import { pct, signedPct } from "../format";
 import { intervalText, wilsonOfRate } from "../rates";
 import { onScale, rateScalePct, SHOWN_GOAL_PCT } from "../shownGoals";
 import { CheckIcon, TargetIcon } from "./Icons";
-import { TradingModelsLink } from "../tradingProfit";
 
 /** Runners below which the meter's share reads as early rather than as a verdict. */
 export const MIN_RUNNERS_FOR_COVERAGE = 10;
@@ -182,9 +181,7 @@ function MixRates({ board }: { board: Leaderboard }) {
         const width = profit ? Math.abs(r.fill - 50) : r.fill;
         return (
           <div className="cov-mix-row" key={r.id}>
-            <span className="cov-mix-label muted small">
-              {profit ? <TradingModelsLink compact>{r.label}</TradingModelsLink> : r.label}
-            </span>
+            <span className="cov-mix-label muted small">{r.label}</span>
             <span className="cov-track sm" aria-hidden>
               <span
                 className={`cov-fill${early ? " early" : ""}${r.onGoal ? " on-goal" : ""}${

@@ -13,7 +13,7 @@ import { STYLES, styleOf, type StyleKind, type TradingStyle } from "../modelStyl
 import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
-import { TradingModelsLink, exitProfit, exitProfitNote } from "../tradingProfit";
+import { exitProfit, exitProfitNote } from "../tradingProfit";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -339,9 +339,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                     <dd className="num">{pct(f.catches, 1)}</dd>
                   </div>
                   <div>
-                    <dt>
-                      <TradingModelsLink compact>Profit</TradingModelsLink>
-                    </dt>
+                    <dt>Profit</dt>
                     <dd className="num" title={exitProfitNote(f.exit)}>
                       <Profit value={f.ret} />
                     </dd>
@@ -442,8 +440,7 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
                       </div>
                       <div className="tb-card-foot small">
                         <span className="muted" title={exitProfitNote(f.exit)}>
-                          <TradingModelsLink compact>Profit per alert</TradingModelsLink>{" "}
-                          <Profit value={f.ret} />
+                          Profit per alert <Profit value={f.ret} />
                         </span>
                         {add?.adds && !on ? (
                           <span className="tb-gain">
@@ -585,9 +582,7 @@ function RateTile({ r }: { r: MixRate }) {
   return (
     <div className={`tb-rate r-${r.id}`}>
       <div className="tb-row">
-        <span className="small muted">
-          {profit ? <TradingModelsLink>{RATE_LABEL[r.id]}</TradingModelsLink> : RATE_LABEL[r.id]}
-        </span>
+        <span className="small muted">{RATE_LABEL[r.id]}</span>
         <span
           className={`num${profit && r.value !== null ? (r.value < 0 ? " tone-loss" : " tone-gain") : ""}`}
         >

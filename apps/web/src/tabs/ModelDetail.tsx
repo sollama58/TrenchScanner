@@ -13,7 +13,7 @@ import type {
 import { IN_SAMPLE_LABEL, runExamRates } from "../api";
 import { CutoffCurve, HBarChart } from "../components/Charts";
 import { ExitPlanInfo } from "../components/ExitPlanInfo";
-import { TradingModelsLink, exitProfit, exitProfitNote } from "../tradingProfit";
+import { exitProfit, exitProfitNote } from "../tradingProfit";
 import { cutoffPoints, perHourText } from "../cutoffCurve";
 import { toggledModels } from "../components/ModelPicker";
 import { ScoreBar } from "../components/ScoreBar";
@@ -288,9 +288,7 @@ function ModelDetail({
                 digits={1}
               />
               <div className="model-fig">
-                <label>
-                  <TradingModelsLink>Profit per alert</TradingModelsLink>
-                </label>
+                <label>Profit per alert</label>
                 <span className={`num ${profitTone(live.avgExitReturnPct ?? null)}`}>
                   {signedPct(live.avgExitReturnPct ?? null)}
                 </span>
@@ -338,9 +336,7 @@ function ModelDetail({
                     <th className="r">2x</th>
                     <th className="r">4x</th>
                     <th className="r">10x</th>
-                    <th className="r">
-                      <TradingModelsLink compact>Profit</TradingModelsLink>
-                    </th>
+                    <th className="r">Profit</th>
                     <th className="r">
                       Fixed plan
                       <ExitPlanInfo />
@@ -858,9 +854,7 @@ function PerfBreakdown({ entry, api, days }: { entry: LeaderboardEntry; api: str
         <span role="columnheader">4x</span>
         <span role="columnheader">10x</span>
         <span role="columnheader">Catch</span>
-        <span role="columnheader">
-          <TradingModelsLink compact>Profit</TradingModelsLink>
-        </span>
+        <span role="columnheader">Profit</span>
         <span role="columnheader" className="pc-perf-graded">
           Graded
         </span>
