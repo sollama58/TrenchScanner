@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TAB_DATA, resolveTab, tabFromHash } from "./routes";
+import { TAB_DATA, isLoginHash, resolveTab, tabFromHash } from "./routes";
 
 // The FDSA page (user ask 2026-11-01): any reader opens it at #fdsa, but nothing links to it or
 // warms it. Its controls are Admin > FDSA, which only an admin wallet sees.
@@ -44,5 +44,17 @@ describe("the unlinked FDSA page", () => {
     expect(main).not.toMatch(/fdsa/i);
     const html = readFileSync(resolve(import.meta.dirname, "../index.html"), "utf8");
     expect(html).not.toMatch(/fdsa/i);
+  });
+});
+
+describe("#login", () => {
+  it("is the sign-in page's address, and reads as the Live tab", () => {
+    at("#login");
+    expect(isLoginHash()).toBe(true);
+    expect(tabFromHash()).toBe("live");
+    at("");
+    expect(isLoginHash()).toBe(false);
+    at("#login/x");
+    expect(isLoginHash()).toBe(false);
   });
 });

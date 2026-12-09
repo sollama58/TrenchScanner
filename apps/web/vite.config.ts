@@ -32,7 +32,7 @@ function fontPreload(): Plugin {
  * from one build to the next.
  */
 const BOOT_CHUNKS: Record<string, string> = {
-  signin: "src/components/SignIn.tsx",
+  signin: "src/components/Landing.tsx",
   model: "src/tabs/ModelTab.tsx",
   lighthouse: "src/tabs/LighthouseTab.tsx",
   filters: "src/tabs/FiltersTab.tsx",
