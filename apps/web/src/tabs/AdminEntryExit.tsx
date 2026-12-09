@@ -313,7 +313,7 @@ function ExitTab() {
 
             <Panel
               title="Learned trader"
-              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
+              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It reads the position, the last two minutes of the tape and the call: the seat's confidence and odds, the market cap at the call and the coin's run into it. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
             >
               {learned ? (
                 <Table

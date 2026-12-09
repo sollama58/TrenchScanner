@@ -13,11 +13,13 @@ import {
   gradeEntry,
   LADDER_AS_FDSA_PLAN,
   labPointsFromPath,
+  labPrePointsFromPath,
   prisma,
   scoreEntryTimer,
   stackCallOutcomes,
   type CurveTape,
   type FdsaExitPlan,
+  type LabCallContext,
   type LabTrade,
   type LearnedTrader,
   type EntrySeries,
@@ -110,8 +112,10 @@ export function liveLabTrade(
   tape: EntryTimerTape,
   call: { id: string; mint: string; alertAt: Date },
   now: number,
+  context?: LabCallContext,
 ): LabTrade | null {
-  const read = tape.ticksAfter(call.mint, call.alertAt.getTime() - 1_000);
+  // From the pre-call seconds the learned trader's context reads (learnedTrader.ts), as in the lab.
+  const read = tape.ticksAfter(call.mint, call.alertAt.getTime() - (ENTRY_TIMER_PRE_SEC + 1) * 1_000);
   if (!read) return null;
   const ticks = read.prior ? [read.prior, ...read.ticks] : read.ticks;
   const { startAt, rows } = foldSeconds(ticks, read.quoteIsSol);
@@ -124,7 +128,9 @@ export function liveLabTrade(
     mint: call.mint,
     alertAt: call.alertAt,
     points,
+    pre: labPrePointsFromPath(rows, new Date(startAt), call.alertAt, ENTRY_TIMER_PRE_SEC),
     coveredSec: Math.floor((Math.min(read.confirmedAt, now) - call.alertAt.getTime()) / 1_000),
+    ...(context ? { context } : {}),
   };
 }
 
@@ -272,8 +278,27 @@ export async function runEntryTimerPass(tape: EntryTimerTape, now = Date.now()):
   const gradeTo = new Date(now - (ENTRY_TIMER_WINDOW_SEC + 1) * 1_000);
   const toGrade = await prisma.entryTimerCall.findMany({
     where: { status: { in: ["buy", "skip"] }, gradedAt: null, alertAt: { gte: gradeFrom, lte: gradeTo } },
-    select: { id: true, mint: true, alertAt: true, buySec: true },
+    select: { id: true, mint: true, alertAt: true, buySec: true, curatedAlertId: true },
   });
+  // The calls' alerts, for the exit model's context inputs (learnedTrader.ts).
+  const alertIds = toGrade.flatMap((c) => (c.curatedAlertId ? [c.curatedAlertId] : []));
+  const alerts =
+    alertIds.length > 0
+      ? await prisma.curatedAlert.findMany({
+          where: { id: { in: alertIds } },
+          select: { id: true, confidence: true, calibratedPct: true, anchorMcapUsd: true },
+        })
+      : [];
+  const contextOf = new Map(
+    alerts.map((a) => [
+      a.id,
+      {
+        confidence: a.confidence,
+        calibratedPct: a.calibratedPct,
+        mcapUsd: a.anchorMcapUsd,
+      } as LabCallContext,
+    ]),
+  );
   for (const call of toGrade) {
     const series = liveSeries(tape, call.mint, call.alertAt.getTime(), now);
     if (!series) continue;
@@ -283,7 +308,9 @@ export async function runEntryTimerPass(tape: EntryTimerTape, now = Date.now()):
     // The stack's layers on the same tape (user ask 2026-12-08: shadow exits on live calls): the
     // 16 s buy and the timer's buy, each sold on the bot's ladder and on the newest exit model.
     const exitModel = await currentExitModel(now);
-    const trade = exitModel ? liveLabTrade(tape, call, now) : null;
+    const trade = exitModel
+      ? liveLabTrade(tape, call, now, call.curatedAlertId ? contextOf.get(call.curatedAlertId) : undefined)
+      : null;
     const stack =
       exitModel && trade
         ? stackCallOutcomes(trade, call.buySec, {
