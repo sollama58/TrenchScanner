@@ -130,6 +130,39 @@ export function AgentKitTab({ guest = false }: { guest?: boolean }) {
       <section className="panel">
         <header className="section-head">
           <div>
+            <span className="eyebrow">Downloads</span>
+            <h2>Skill and webhook bridge</h2>
+          </div>
+        </header>
+        <ul className="small">
+          <li>
+            <a href="/agent-kit/trenchscanner-trader.zip" download>
+              Claude skill
+            </a>{" "}
+            (zip): teaches Claude the review routine above. In Claude, open Customize (or Settings), then
+            Skills, and upload the zip. In Claude Code, save{" "}
+            <a href="/agent-kit/SKILL.md" download>
+              SKILL.md
+            </a>{" "}
+            as <code>~/.claude/skills/trenchscanner-trader/SKILL.md</code>.
+          </li>
+          <li>
+            <a href="/agent-kit/webhook-bridge.mjs" download>
+              Webhook bridge
+            </a>{" "}
+            (Node 18+, no dependencies): receives your Settings webhook, checks each signature, drops replays,
+            and passes alerts to your own model at <code>FORWARD_URL</code> or prints them. Run it behind
+            https.
+          </li>
+        </ul>
+        <p className="small muted">
+          Both are open source in the TrenchScanner repository under <code>apps/web/public/agent-kit</code>.
+        </p>
+      </section>
+
+      <section className="panel">
+        <header className="section-head">
+          <div>
             <span className="eyebrow">Reference</span>
             <h2>What your agent can read</h2>
           </div>
