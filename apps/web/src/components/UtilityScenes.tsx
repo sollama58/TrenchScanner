@@ -96,8 +96,51 @@ export function NewPairsScene() {
   );
 }
 
+/**
+ * A lighthouse on its rock, its beam turning over a night sea: the Market Lighthouse's card (user ask
+ * 2026-12-09). The beam is one cone scaled from right to left and back, so it reads as turning, and
+ * the lamp flares as the beam faces the reader.
+ */
+function LighthouseScene() {
+  // A swell 40 wide, repeated past both edges, so sliding it one swell along loops without a seam.
+  const waves = (y: number) => `M-40 ${y}${" q10 -5 20 0 t20 0".repeat(8)} V112 H-40Z`;
+  return (
+    <svg className="uscene uscene-small uscene-lighthouse" viewBox="0 0 240 112" aria-hidden="true">
+      <defs>
+        <linearGradient id="uscene-lh-beam" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" className="beam-stop-near" />
+          <stop offset="1" className="beam-stop-far" />
+        </linearGradient>
+      </defs>
+      <circle className="star" cx={34} cy={18} r={1.6} />
+      <circle className="star" cx={198} cy={14} r={1.4} style={{ animationDelay: "0.7s" }} />
+      <circle className="star" cx={70} cy={40} r={1.2} style={{ animationDelay: "1.3s" }} />
+      <circle className="star" cx={214} cy={52} r={1.2} style={{ animationDelay: "0.4s" }} />
+      <polygon className="beam" points="120,27 236,8 236,46" fill="url(#uscene-lh-beam)" />
+      <circle className="glow" cx={120} cy={27} r={11} />
+      <path className="rock" d="M84 96 Q92 80 108 82 L134 80 Q150 80 158 96Z" />
+      <path className="tower" d="M110 84 L113 38 H127 L130 84Z" />
+      <path className="band" d="M111.2 70 L111.8 62 H128.2 L128.8 70Z" />
+      <path className="band" d="M112.4 54 L113 46 H127 L127.6 54Z" />
+      <rect className="gallery" x={109} y={35} width={22} height={3} rx={1} />
+      <rect className="lantern" x={113} y={22} width={14} height={13} rx={1.5} />
+      <circle className="lamp" cx={120} cy={28.5} r={3.2} />
+      <path className="tower" d="M111 22 L120 13 L129 22Z" />
+      <g className="sea">
+        <path className="wave" d={waves(94)} />
+        <path className="wave wave-front" d={waves(101)} />
+      </g>
+    </svg>
+  );
+}
+
 /** The small scenes on the illustrated cards. */
-export function SmallScene({ kind }: { kind: "sim" | "watchlist" | "watch" | "labels" | "recent" }) {
+export function SmallScene({
+  kind,
+}: {
+  kind: "sim" | "watchlist" | "watch" | "labels" | "recent" | "lighthouse";
+}) {
+  if (kind === "lighthouse") return <LighthouseScene />;
   return (
     <svg className={`uscene uscene-small uscene-${kind}`} viewBox="0 0 240 112" aria-hidden="true">
       {kind === "sim" && (

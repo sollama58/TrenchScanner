@@ -4262,6 +4262,70 @@ legend {
   stroke-width: 3;
   stroke-linecap: round;
 }
+/* The Lighthouse card: a warm beam turning over a night sea (user ask 2026-12-09). */
+.util-ill-lighthouse .util-card-scene {
+  background:
+    radial-gradient(60% 90% at 50% 30%, color-mix(in srgb, var(--brand-b) 16%, transparent), transparent 70%),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--fomo) 14%, var(--surface-2, var(--surface-solid))),
+      var(--surface-2, var(--surface-solid))
+    );
+}
+.uscene-lighthouse .star {
+  fill: var(--ink);
+  opacity: 0.3;
+  animation: util-pulse 2.4s ease-in-out 3;
+}
+.uscene-lighthouse .beam {
+  transform-box: view-box;
+  transform-origin: 120px 27px;
+  animation: util-beam 4s ease-in-out 3;
+}
+.uscene-lighthouse .beam-stop-near {
+  stop-color: var(--brand-b);
+  stop-opacity: 0.85;
+}
+.uscene-lighthouse .beam-stop-far {
+  stop-color: var(--brand-b);
+  stop-opacity: 0;
+}
+.uscene-lighthouse .glow {
+  fill: var(--brand-b);
+  opacity: 0.2;
+  animation: util-beacon 2s ease-in-out 6;
+}
+.uscene-lighthouse .lamp {
+  fill: var(--brand-ink);
+}
+.uscene-lighthouse .tower {
+  fill: var(--surface-solid);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.uscene-lighthouse .band {
+  fill: var(--brand-b);
+}
+.uscene-lighthouse .gallery,
+.uscene-lighthouse .lantern {
+  fill: color-mix(in srgb, var(--brand-b) 18%, var(--surface-solid));
+  stroke: var(--ink);
+  stroke-width: 1.4;
+}
+.uscene-lighthouse .rock {
+  fill: color-mix(in srgb, var(--ink) 28%, var(--surface-solid));
+}
+.uscene-lighthouse .wave {
+  fill: color-mix(in srgb, var(--fomo) 22%, var(--surface-solid));
+  animation: util-swell 3s linear 4;
+}
+.uscene-lighthouse .wave-front {
+  fill: color-mix(in srgb, var(--fomo) 34%, var(--surface-solid));
+  animation-duration: 2s;
+  animation-iteration-count: 6;
+  animation-direction: reverse;
+}
 .uscene .spin {
   transform-box: fill-box;
   transform-origin: center;
@@ -4305,6 +4369,32 @@ legend {
 @keyframes util-tick {
   to {
     transform: translateY(calc(-50% - 3px));
+  }
+}
+/* One cone scaled through nothing to its mirror and back: the beam turning right, toward the
+   reader, left and back again. */
+@keyframes util-beam {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+}
+/* The lamp flares as the beam passes the reader (scaleX through 0 at a quarter and three quarters). */
+@keyframes util-beacon {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+@keyframes util-swell {
+  to {
+    transform: translateX(40px);
   }
 }
 @keyframes util-float {

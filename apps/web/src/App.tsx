@@ -28,16 +28,15 @@ import { GuestLiveTab } from "./tabs/GuestLiveTab";
 import {
   BookIcon,
   BubblesIcon,
-  BrainIcon,
   FlameIcon,
   GearIcon,
-  LighthouseIcon,
   ToolsIcon,
   LogoMark,
   LockIcon,
   MenuIcon,
   PhoneIcon,
   PulseIcon,
+  RobotIcon,
   ShieldIcon,
   SlidersIcon,
   WalletIcon,
@@ -71,7 +70,7 @@ import { closeSage, useSageMint } from "./sage";
 import { closeWallet, useWalletAddress } from "./walletModal";
 import { PageLoader } from "./components/PageLoader";
 import { beginWait, markNavigation } from "./loadTracker";
-import { unbindAppearance, useAppearance } from "./appearance";
+import { unbindAppearance } from "./appearance";
 import { TokenModalHost } from "./components/TokenModalHost";
 import { closeTokenModal, openTokenModal } from "./tokenModal";
 import {
@@ -139,11 +138,10 @@ const PrivyRoot = lazy(() => import("./privy"));
 
 const TABS: { id: Tab; label: string; Icon: typeof PulseIcon }[] = [
   { id: "live", label: "Live", Icon: PulseIcon },
-  // Filters sits right after Live: it is where the feed is tuned and where alerts are set up.
+  // Models right under Live, with a bot icon (user ask 2026-12-09).
+  { id: "model", label: "Models", Icon: RobotIcon },
+  // Filters is where the feed is tuned and where alerts are set up.
   { id: "filters", label: "Filters", Icon: SlidersIcon },
-  { id: "model", label: "Models", Icon: BrainIcon },
-  // Shown unless switched off in Settings (FeedAppearance.hideLighthouseTab); #lighthouse links still open it.
-  { id: "lighthouse", label: "Lighthouse", Icon: LighthouseIcon },
   // Lookups paid for with Burn Credits, on top of a subscription.
   { id: "utilities", label: "Utilities", Icon: ToolsIcon },
   { id: "settings", label: "Settings", Icon: GearIcon },
@@ -156,6 +154,11 @@ const ADMIN_TAB = { id: "admin" as Tab, label: "Admin", Icon: ShieldIcon };
 const FDSA_TAB = { id: "fdsa" as Tab, label: "FDSA" };
 /** The coin simulator (user ask 2026-12-05): its own page, linked from Utilities rather than the tab bar. */
 const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
+/**
+ * The Market Lighthouse (user ask 2026-12-09): out of the tab bar, opened from its Utilities card or
+ * any #lighthouse link. Replaced the Settings switch that showed or hid it as a tab.
+ */
+const LIGHTHOUSE_TAB = { id: "lighthouse" as Tab, label: "Lighthouse" };
 /**
  * The Long Tail hackathon page (user ask 2026-12-06): Overhang's one home, at #hackathon, off the
  * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
@@ -557,29 +560,25 @@ export function App() {
       stopRecheck();
     };
   }, [signedIn]);
-  const appearance = useAppearance();
-  // The Lighthouse tab unless switched off, or while the reader is on it (a #lighthouse URL), so the
-  // open page always has its tab highlighted.
-  const lighthouseOn = !appearance.hideLighthouseTab || wantedTab === "lighthouse";
   // The Portfolio tab only for Pro Mode wallets (user decision 2026-10-18).
   const portfolioOn = !!pro?.pro;
-  const shownTabs = TABS.filter((t) => t.id !== "lighthouse" || lighthouseOn);
-  const tabs = isAdmin ? [...shownTabs, ADMIN_TAB] : shownTabs;
+  const tabs = isAdmin ? [...TABS, ADMIN_TAB] : TABS;
   // #admin without an admin wallet reads as the Live tab, so a tab is always the
   // highlighted one and a hidden tab is never drawn for anyone else (routes.ts resolveTab).
   const tab: Tab = resolveTab(wantedTab, { isAdmin, portfolioOn });
   // A new tab, or signing in or out, is a new page: its load gets the full loader.
   useEffect(markNavigation, [tab, session.state]);
   const tabLabel =
-    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB, HACKATHON_TAB].find((t) => t.id === tab)
-      ?.label ?? "";
+    [...TABS, ADMIN_TAB, PORTFOLIO_TAB, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB, HACKATHON_TAB].find(
+      (t) => t.id === tab,
+    )?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
       ? `Loading ${tabLabel || "TrenchScanner"}`
       : "Loading TrenchScanner";
-  // The tab bar's button for this view, when it shows one (a hidden Lighthouse tab opened from a
+  // The tab bar's button for this view, when it shows one (the Lighthouse, opened from Utilities or a
   // link, and Portfolio, which the wallet menu opens, have none): it names the tab panel.
-  const tabButtonShown = (guest ? shownTabs : tabs).some((t) => t.id === tab);
+  const tabButtonShown = (guest ? TABS : tabs).some((t) => t.id === tab);
   const panelProps = {
     role: "tabpanel",
     id: TAB_PANEL_ID,
@@ -596,7 +595,7 @@ export function App() {
 
   // The sidebar for a session or a guest; the sign-in page and the loading screens keep the plain bar.
   const shell = (signedIn || guest) && !tradeWindow;
-  const sidebarTabs = guest ? shownTabs : tabs;
+  const sidebarTabs = guest ? TABS : tabs;
 
   return (
     <div
@@ -752,7 +751,10 @@ export function App() {
                 </Suspense>
               ) : (
                 <GuestLocked
-                  label={[...TABS, FDSA_TAB, SIMULATOR_TAB].find((t) => t.id === tab)?.label ?? "this"}
+                  label={
+                    [...TABS, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB].find((t) => t.id === tab)?.label ??
+                    "this"
+                  }
                   onConnect={connectWallet}
                 />
               )}

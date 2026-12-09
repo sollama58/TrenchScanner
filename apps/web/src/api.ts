@@ -2036,11 +2036,6 @@ export interface FeedAppearance {
    * Stream switch on the Live tab (user ask 2026-10-18).
    */
   streamTab: boolean;
-  /**
-   * The Lighthouse tab, shown unless switched off in Settings (absent from older API builds: shown).
-   * Replaced lighthouseTab (opt-in) on 2026-10-15, so every account starts with the tab on.
-   */
-  hideLighthouseTab: boolean;
   /** Hide the safety pill in the token view's header; the Safety section stays (absent from older API builds: shown). */
   hideSafetyPill: boolean;
   /** The token window's desktop layout: Pro (the terminal) or Classic (absent from older API builds: Pro). */

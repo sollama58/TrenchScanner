@@ -236,8 +236,8 @@ export const feedAppearanceSchema = z
     /** The retired opt-in Lighthouse switch (replaced 2026-10-15): accepted from older tabs, ignored. */
     lighthouseTab: z.boolean().optional(),
     /**
-     * Hide the Lighthouse tab; off by default, so every account has the tab (user ask 2026-10-15). A
-     * new key rather than lighthouseTab flipped, since that one's stored "off" was mostly the old default.
+     * Hid the Lighthouse tab (user ask 2026-10-15). Retired 2026-12-09 when the Lighthouse left the tab
+     * bar for a Utilities card and its Settings switch went: still accepted and stored, read by nothing.
      */
     hideLighthouseTab: z.boolean().default(false),
     /** Hide the safety screen's pill in the token view's header; the Safety section stays (user ask 2026-10-16). */

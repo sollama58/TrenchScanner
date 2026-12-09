@@ -135,8 +135,8 @@ export function Sidebar({
         <nav className="sb-nav" aria-label="Sections">
           <div role="tablist" aria-orientation="vertical">
             {tabs.map(({ id, label, Icon }) => {
-              // Live, Models and the Lighthouse work read-only without a wallet; the rest are saved to one.
-              const locked = guest && id !== "live" && id !== "model" && id !== "lighthouse";
+              // Live and Models work read-only without a wallet; the rest are saved to one.
+              const locked = guest && id !== "live" && id !== "model";
               return (
                 <button
                   key={id}

@@ -385,7 +385,7 @@ function tourSlides(t: Targets, guest: boolean, win: WinTargetView, measured: Me
       body: (
         <>
           <p className="tour-lead">
-            The Lighthouse has its own tab, next to Models. It&apos;s a look at the whole market, not just
+            The Lighthouse lives in Utilities, as its own card. It&apos;s a look at the whole market, not just
             your alerts: how every coin that got past the bouncer did, and which stories (narratives) new
             coins are riding.
           </p>

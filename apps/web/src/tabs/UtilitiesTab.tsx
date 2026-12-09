@@ -29,6 +29,7 @@ import {
   EditIcon,
   EyeIcon,
   FlameIcon,
+  LighthouseIcon,
   RocketIcon,
   SearchIcon,
   SlidersIcon,
@@ -339,14 +340,17 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
 /** Each tool behind a tile: the modal it opens. The coin simulator is a page of its own instead. */
 const TOOL_IDS = ["token", "wallet", "sides", "newpairs", "watchlist", "watch", "labels", "recent"] as const;
 type ToolId = (typeof TOOL_IDS)[number];
-type CardTool = "sim" | "watchlist" | "watch" | "labels" | "recent";
+type CardTool = "lighthouse" | "sim" | "watchlist" | "watch" | "labels" | "recent";
+/** The cards that open a page of their own rather than a modal. */
+type PageTool = "lighthouse" | "sim";
+const TOOL_PAGES: Record<PageTool, string> = { lighthouse: "#lighthouse", sim: "#simulator" };
 
 /** The illustrated cards under the main tools, in order. */
-const MORE_TOOLS: CardTool[] = ["sim", "watchlist", "watch", "labels", "recent"];
+const MORE_TOOLS: CardTool[] = ["lighthouse", "sim", "watchlist", "watch", "labels", "recent"];
 
 /** What each tile says: its name, icon and a line on what it does. */
 const TOOL_INFO: Record<
-  ToolId | "sim",
+  ToolId | PageTool,
   { title: string; blurb: string; Icon: (p: IconProps) => React.ReactElement }
 > = {
   token: {
@@ -371,6 +375,11 @@ const TOOL_INFO: Record<
     blurb:
       "Fresh graduations to a real pool, best first, with rugs, fake holder books and copycats left out.",
     Icon: RocketIcon,
+  },
+  lighthouse: {
+    title: "Market Lighthouse",
+    blurb: "How the coins we screen are doing across the market, what is running hot and its trends.",
+    Icon: LighthouseIcon,
   },
   sim: {
     title: "Coin simulator",
@@ -485,10 +494,15 @@ function UtilCard({
       </span>
     </>
   );
-  // The simulator is its own page (#simulator, user ask 2026-12-05), so its card is a link.
-  if (tool === "sim")
+  // The simulator (#simulator, user ask 2026-12-05) and the Lighthouse (#lighthouse, out of the tab
+  // bar since 2026-12-09) are pages of their own, so their cards are links.
+  if (tool === "sim" || tool === "lighthouse")
     return (
-      <a className="util-ill" href="#simulator" onClick={() => window.scrollTo({ top: 0 })}>
+      <a
+        className={`util-ill util-ill-${tool}`}
+        href={TOOL_PAGES[tool]}
+        onClick={() => window.scrollTo({ top: 0 })}
+      >
         {inner}
       </a>
     );
