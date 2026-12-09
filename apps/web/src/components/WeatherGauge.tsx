@@ -33,7 +33,7 @@ const CONDITION_LABEL: Record<MarketWeather["condition"], string> = {
 
 /**
  * The dial itself, on a 560x220 canvas. `ratio` null draws it with no needle (too few graded
- * moments to read). The tour (TourArt) draws it with a made-up reading.
+ * moments to read).
  */
 export function GaugeDial({
   ratio,
