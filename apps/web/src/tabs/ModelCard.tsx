@@ -6,13 +6,7 @@ import { pct, signedPct } from "../format";
 import { modelColor } from "../modelColor";
 import { styleOf } from "../modelStyle";
 import { windowLong } from "./modelShared";
-import {
-  TRADING_MODELS_HREF,
-  TRADING_MODELS_TITLE,
-  TradingModelsGlyph,
-  exitProfit,
-  exitProfitNote,
-} from "../tradingProfit";
+import { exitProfit, exitProfitNote } from "../tradingProfit";
 
 /**
  * The top of a model's window, as a player card (user decision 2026-12-08, design H): its animated
@@ -61,8 +55,6 @@ interface Dial {
   label: string;
   value: string;
   sub: string;
-  /** The label links here (Profit: the Trading Models page). */
-  href?: string;
   /** How full the ring is, 0 to 1. */
   fill: number;
   tone: "rate" | "catch" | "gain" | "loss";
@@ -106,7 +98,6 @@ export function dialsOf(e: LeaderboardEntry, board: Leaderboard): Dial[] {
       label: "Profit",
       value: signedPct(ret, 1),
       sub: `per alert on the exit model · ${exitProfitNote(exit)}`,
-      href: TRADING_MODELS_HREF,
       // 50% either way fills the ring.
       fill: clamp(Math.abs(ret ?? 0) / 50),
       tone: ret !== null && ret < 0 ? "loss" : "gain",
@@ -255,16 +246,7 @@ export function PlayerCard({
                   </svg>
                   <span className="pc-ring-value num">{d.value}</span>
                 </span>
-                {d.href ? (
-                  <a className="trm-link" href={d.href} title={TRADING_MODELS_TITLE}>
-                    <strong>{d.label}</strong>
-                    <span className="trm-chip compact" aria-hidden>
-                      <TradingModelsGlyph />
-                    </span>
-                  </a>
-                ) : (
-                  <strong>{d.label}</strong>
-                )}
+                <strong>{d.label}</strong>
                 <span className="muted small">{d.sub}</span>
               </div>
             ))}

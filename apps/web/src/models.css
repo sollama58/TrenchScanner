@@ -1770,51 +1770,6 @@
   }
 }
 
-/* ---------- Profit on the trading models (tradingProfit.tsx, user ask 2026-12-09) ----------
-   Every Profit label links to #tradingmodels: the label, then a small brand chip naming the
-   models behind the figure. */
-.trm-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: inherit;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.trm-link:hover > :first-child,
-.trm-link:focus-visible > :first-child {
-  text-decoration: underline dotted;
-  text-underline-offset: 2px;
-}
-.trm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 7px 1px 5px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand-a) 40%, transparent);
-  background: color-mix(in srgb, var(--brand-a) 10%, transparent);
-  color: var(--brand-ink);
-  font-size: 10.5px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0.01em;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-.trm-chip.compact {
-  padding: 2px;
-  width: 16px;
-  height: 16px;
-  justify-content: center;
-}
-.trm-link:hover .trm-chip,
-.trm-link:focus-visible .trm-chip {
-  background: color-mix(in srgb, var(--brand-a) 22%, transparent);
-  border-color: var(--brand-a);
-}
-
 /* ---------- The Trading Models page (tabs/TradingModelsTab.tsx) ---------- */
 .trm-hero {
   display: grid;

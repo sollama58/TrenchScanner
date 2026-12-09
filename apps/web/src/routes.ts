@@ -131,7 +131,7 @@ export const loadFdsaTab = () => import("./tabs/FdsaTab").then((m) => (loaded.fd
 export const loadSimulatorTab = () => import("./tabs/SimulatorTab").then((m) => (loaded.simulator = m));
 /** Loaded when someone opens #hackathon: never warmed. */
 export const loadHackathonTab = () => import("./tabs/HackathonTab").then((m) => (loaded.hackathon = m));
-/** Loaded when someone opens #tradingmodels (a Profit figure's link): never warmed. */
+/** Loaded when someone opens #tradingmodels (the model detail's Profit note links it): never warmed. */
 export const loadTradingModelsTab = () =>
   import("./tabs/TradingModelsTab").then((m) => (loaded.tradingmodels = m));
 /** Loaded when an AI app's sign-in sends someone to #connect: never warmed. */

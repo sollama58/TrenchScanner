@@ -170,8 +170,9 @@ const LIGHTHOUSE_TAB = { id: "lighthouse" as Tab, label: "Lighthouse" };
  */
 const HACKATHON_TAB = { id: "hackathon" as Tab, label: "Overhang" };
 /**
- * The Trading Models page (user ask 2026-12-09): the entry and exit models behind every Profit
- * figure, view-only, off the tab bar; each Profit links to #tradingmodels.
+ * The Trading Models page (user ask 2026-12-09): the exit model behind every Profit figure,
+ * view-only, off the tab bar. The Profit labels' links were taken off (user ask 2026-12-09); the
+ * model detail's Profit note still links to #tradingmodels.
  */
 const TRADING_MODELS_TAB = { id: "tradingmodels" as Tab, label: "Trading models" };
 /**
