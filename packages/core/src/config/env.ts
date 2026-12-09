@@ -35,6 +35,15 @@ const optionalPositive = z.preprocess(
   z.coerce.number().positive().optional(),
 );
 
+/**
+ * When TokenSage's X-reuse and wave counts were whole again, read when TOKENSAGE_XREUSE_RESTORED_AT
+ * is unset. Measured on production's event rows (/stats/features, 2026-12-09): x.reuse_count was
+ * 0-3% present from 10-23 02:00 to 10-23 20:00 UTC and back to 39-60% from 10-24 02:00, and the 24 h
+ * wave count back at its old 10-20 average from 10-23 20:00. Plus a day, as the 24 h counts need
+ * the day before to hold our reads again.
+ */
+export const TOKENSAGE_XREUSE_RESTORED_DEFAULT = "2026-10-25T00:00:00Z";
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
 
@@ -1378,19 +1387,19 @@ const envSchema = z.object({
   TOKENSAGE_MAX_BATCHES_PER_CYCLE: z.coerce.number().int().min(0).default(4),
   TOKENSAGE_EARLY_FULL_MAX_AGE_MINUTES: z.coerce.number().min(0).default(10),
   TOKENSAGE_POLL_SECONDS: z.coerce.number().min(0).default(8),
-  // When TokenSage's X-reuse and referent-wave counts are whole again (ISO time, e.g.
-  // "2026-10-24T12:00:00Z"). From TokenSage #81 (TOKENSAGE_XREUSE_LOST_FROM in
-  // curation/features.ts) our reads stopped feeding them and they read about 0; TokenSage #85
-  // fixes it once TRUSTED_HINT_KEYS is set on TokenSage's worker. Until this is set, every reading
-  // since #81 of those inputs is read as missing by training, the live scales and the live
-  // decision; the rows keep what they stored. Set it to the time TRUSTED_HINT_KEYS went live
-  // plus a day: the 24 h wave counts only fill back in once the day before holds our reads again.
-  // Set it on the worker, the trainer and the api alike, or they read the same row differently.
+  // When TokenSage's X-reuse and referent-wave counts were whole again (ISO time). From TokenSage
+  // #81 (TOKENSAGE_XREUSE_LOST_FROM in curation/features.ts) our reads stopped feeding them and they
+  // read about 0; TokenSage #85 (merged 2026-10-22 20:46 UTC) fixed it. Every reading between #81
+  // and this time is read as missing by training, the live scales and the live decision; the rows
+  // keep what they stored. Unset, it is TOKENSAGE_XREUSE_RESTORED_DEFAULT (owner, 2026-12-09: the
+  // setting was never set, so the six inputs sat out of every model for seven weeks after the
+  // counts came back). Setting it overrides the default on the service it is set on, so set it the
+  // same on the worker, the trainer and the api, or they read the same row differently.
   TOKENSAGE_XREUSE_RESTORED_AT: z
     .string()
     .optional()
-    .transform((v, ctx) => {
-      if (v === undefined) return null;
+    .transform((v, ctx): Date | null => {
+      if (v === undefined) return new Date(TOKENSAGE_XREUSE_RESTORED_DEFAULT);
       const at = new Date(v.trim());
       if (Number.isNaN(at.getTime())) {
         ctx.addIssue({
