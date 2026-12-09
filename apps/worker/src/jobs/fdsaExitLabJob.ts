@@ -58,6 +58,30 @@ export const EXIT_MODEL_KEEP = 30;
 const MINT_BATCH = 500;
 /** Points kept per coin: the first half hour after the alert, as far as the tape follows anyway. */
 export const LAB_MAX_SEC_AFTER_ALERT = 30 * 60;
+/**
+ * The long window (owner ask 2026-12-09, "Make all fixes now", item 5): three hours, the plans'
+ * own maxHoldMinutes. Paths reach it only for calls recorded since #1454 (a called coin's path is
+ * saved while it is followed, 2 h and up to 6 h while it trades); before it they stopped at a
+ * median 23.5 minutes and none reached an hour, so a longer window there would only sell more
+ * runners at wherever the recording stopped.
+ */
+export const LAB_LONG_SEC_AFTER_ALERT = 3 * 3_600;
+/** When #1454 (merged 2026-12-09 16:32 UTC) was serving: calls from here on carry long paths. */
+export const LAB_LONG_PATHS_FROM = new Date("2026-12-09T17:00:00Z");
+/**
+ * Calls since LAB_LONG_PATHS_FROM the lab needs before it replays them alone on the long window:
+ * the 6,000 the lab ran on before 2026-12-09, enough for its exams to tell a plan from noise.
+ * Until then it replays every call on the half hour, as before. All or nothing, so one run never
+ * mixes a half-hour call with a three-hour one.
+ */
+export const LAB_LONG_MIN_TRADES = 6_000;
+
+/** The replay window, in seconds after the alert, a call is priced on by a model fitted on `windowSec`. */
+export function labWindowFor(alertAt: Date, windowSec: number): number {
+  return windowSec > LAB_MAX_SEC_AFTER_ALERT && alertAt >= LAB_LONG_PATHS_FROM
+    ? windowSec
+    : LAB_MAX_SEC_AFTER_ALERT;
+}
 
 interface AlertRow {
   id: string;
@@ -157,6 +181,8 @@ export function callLabTrade(
   c: { id: string; mint: string; alertAt: Date; mcapUsd: number | null },
   byMint: ReadonlyMap<string, readonly StoredPath[]>,
   unpacked: Map<StoredPath, ReturnType<typeof unpackPath> | null>,
+  /** How far past the alert the replay runs (LAB_MAX_SEC_AFTER_ALERT, or the long window). */
+  windowSec: number = LAB_MAX_SEC_AFTER_ALERT,
 ): { trade: LabTrade; reachSec: number } | "no-path" | "cut-short" {
   const mintPaths = byMint.get(c.mint) ?? [];
   const covering = mintPaths.find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
@@ -165,10 +191,8 @@ export function callLabTrade(
   if (!stitched) return "no-path";
   const { rows } = stitched;
   const reachSec = Math.floor((stitched.endAt.getTime() - c.alertAt.getTime()) / 1_000);
-  if (covering.reason === "tape" && reachSec < LAB_MAX_SEC_AFTER_ALERT) return "cut-short";
-  const points = labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
-    (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
-  );
+  if (covering.reason === "tape" && reachSec < windowSec) return "cut-short";
+  const points = labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter((p) => p.sec <= windowSec);
   if (!points || points.length < 2) return "no-path";
   return {
     reachSec,
@@ -179,7 +203,7 @@ export function callLabTrade(
       points,
       // The learned trader's run-in inputs (the seconds before the call) and how far the recording reaches.
       pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
-      coveredSec: Math.min(LAB_MAX_SEC_AFTER_ALERT, reachSec),
+      coveredSec: Math.min(windowSec, reachSec),
       context: labCallContext(c),
     },
   };
@@ -219,8 +243,19 @@ export async function loadLabTrades(now = new Date()): Promise<{
   outageAlerts: number;
   cutShort: number;
   reach: ReturnType<typeof pathReach>;
+  /** The replay window this run used (LAB_MAX_SEC_AFTER_ALERT or LAB_LONG_SEC_AFTER_ALERT). */
+  windowSec: number;
 }> {
-  const since = new Date(now.getTime() - LAB_DAYS * 86_400_000);
+  // The long window once enough calls carry long paths (LAB_LONG_MIN_TRADES), on those calls alone;
+  // a call needs its whole window behind it before it can be replayed.
+  const longReady = new Date(now.getTime() - (LAB_LONG_SEC_AFTER_ALERT + 15 * 60) * 1_000);
+  const [counted] = await prisma.$queryRaw<{ n: number }[]>`
+    SELECT count(*)::int AS n FROM "CuratedAlert"
+    WHERE "createdAt" >= ${LAB_LONG_PATHS_FROM} AND "createdAt" <= ${longReady}`;
+  const long = (counted?.n ?? 0) >= LAB_LONG_MIN_TRADES;
+  const windowSec = long ? LAB_LONG_SEC_AFTER_ALERT : LAB_MAX_SEC_AFTER_ALERT;
+  const since = long ? LAB_LONG_PATHS_FROM : new Date(now.getTime() - LAB_DAYS * 86_400_000);
+  const until = long ? longReady : now;
   // An alert whose replayed half hour a Helius data gap touched (core's dataOutages.ts): the
   // path recorder's tape went quiet or thin through it, so the replay would trade on holes.
   const outages = await loadDataOutages(now.getTime());
@@ -234,7 +269,7 @@ export async function loadLabTrades(now = new Date()): Promise<{
       a."anchorMcapUsd" AS "mcapUsd",
       a."createdAt" = MIN(a."createdAt") OVER (PARTITION BY a."tokenId") AS first
     FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
-    WHERE a."createdAt" >= ${since}
+    WHERE a."createdAt" >= ${since} AND a."createdAt" <= ${until}
     ORDER BY a."createdAt" DESC`;
   const shortlistedRows = await prisma.$queryRaw<{ tokenId: string }[]>`
     SELECT DISTINCT "tokenId" FROM "FdsaReview"
@@ -264,11 +299,11 @@ export async function loadLabTrades(now = new Date()): Promise<{
     for (const mint of batchMints) {
       for (const a of byCoin.get(mint) ?? []) {
         if (trades.length >= LAB_MAX_TRADES) break;
-        if (outages.overlaps(a.alertAt, a.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) {
+        if (outages.overlaps(a.alertAt, a.alertAt.getTime() + windowSec * 1_000)) {
           outageAlerts += 1;
           continue;
         }
-        const got = callLabTrade(a, byMint, unpacked);
+        const got = callLabTrade(a, byMint, unpacked, windowSec);
         if (got === "cut-short") cutShort += 1;
         if (typeof got === "string") continue;
         reachSec.push(got.reachSec);
@@ -282,7 +317,7 @@ export async function loadLabTrades(now = new Date()): Promise<{
     }
     await yieldLoop();
   }
-  return { trades, alerts: alerts.length, outageAlerts, cutShort, reach: pathReach(reachSec) };
+  return { trades, alerts: alerts.length, outageAlerts, cutShort, reach: pathReach(reachSec), windowSec };
 }
 
 const roundPct = (x: number | null | undefined) => (x == null ? null : Math.round(x * 100) / 100);
@@ -348,7 +383,7 @@ export function exitLabMeta(report: ExitLabReport, alerts: number): JobRunMeta {
 }
 
 export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
-  const { trades, alerts, outageAlerts, cutShort, reach } = await loadLabTrades(now);
+  const { trades, alerts, outageAlerts, cutShort, reach, windowSec } = await loadLabTrades(now);
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
@@ -371,12 +406,14 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     stackRun && lab.testFrom
       ? await runSeatExam(
           new Date(lab.testFrom),
-          new Date(now.getTime() - (LAB_MAX_SEC_AFTER_ALERT + 300) * 1_000),
+          new Date(now.getTime() - (windowSec + 300) * 1_000),
           trainMints,
           stackRun.models,
+          windowSec,
         )
       : null;
-  const report = { ...lab, stack, rolling, seats: seatRun };
+  // windowSec rides on the saved exam: the alert pricing replays a call on its model's window.
+  const report = { ...lab, stack, rolling, seats: seatRun, windowSec };
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
   const exitModelId = await saveExitModel(report, learnedModel ?? null);
   return {
@@ -403,6 +440,7 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     outageAlerts,
     cutShortAlerts: cutShort,
     pathReach: reach,
+    windowMin: windowSec / 60,
     exitModelId,
   };
 }
@@ -456,6 +494,7 @@ export async function runSeatExam(
   until: Date,
   trainMints: ReadonlySet<string>,
   models: StackModels,
+  windowSec: number = LAB_MAX_SEC_AFTER_ALERT,
 ): Promise<{ seats: StackSeatRow[]; calls: number; replayed: number; noPath: number }> {
   const exam = new StackSeatExam(models);
   const outages = await loadDataOutages(until.getTime());
@@ -478,8 +517,8 @@ export async function runSeatExam(
     );
     const unpacked = new Map<StoredPath, ReturnType<typeof unpackPath> | null>();
     for (const c of batch) {
-      if (outages.overlaps(c.alertAt, c.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) continue;
-      const got = callLabTrade(c, byMint, unpacked);
+      if (outages.overlaps(c.alertAt, c.alertAt.getTime() + windowSec * 1_000)) continue;
+      const got = callLabTrade(c, byMint, unpacked, windowSec);
       if (typeof got === "string") {
         noPath += 1;
         continue;
@@ -518,6 +557,7 @@ export async function saveExitModel(
   report: Omit<ExitLabReport, "learnedModel"> & {
     stack?: StackExam | null;
     rolling?: ExitRollingExam | null;
+    windowSec?: number;
   },
   learner: LearnedTraderModel | null,
 ): Promise<string | null> {
