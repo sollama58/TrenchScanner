@@ -45,6 +45,10 @@ GRANDFATHERED=(
   # creates its own new table and neither reads the other's.
   20261028000000_asyl_caps
   20261028000000_web_push_alert_sent
+  # Merged into main three minutes apart on 2026-12-09 (#1445, then #1446, whose CI ran before the
+  # first landed): one deletes two heartbeat rows, the other creates the OAuth tables.
+  20261209060000_oauth_mcp
+  20261209060000_retire_entry_timer
 )
 
 names=$(find "$MIGRATIONS" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort)
