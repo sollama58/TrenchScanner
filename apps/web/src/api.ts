@@ -1837,6 +1837,8 @@ export interface TierRates {
   r2x: number | null;
   r4x: number | null;
   r10x: number | null;
+  /** Average simulated return per pick under the exit plan, after costs, in percent (absent from older API builds). */
+  ret?: number | null;
 }
 
 /** The typical KOL over one window: the median (and mean) of the rates of KOLs with minPicks graded picks. */
@@ -1861,6 +1863,11 @@ export interface ModelsVsKols {
   models: VsRow[];
   /** One per window, in the same order. */
   kol: KolTypical[];
+  /**
+   * The typical KOL over each window a model's own window can show (24h, 3, 5 and 7 days), for the
+   * comparison on its player card. Absent from older API builds.
+   */
+  kolBoard?: KolTypical[];
   rule: { topModels: number };
   computedAt: string;
 }

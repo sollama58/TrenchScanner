@@ -34,18 +34,23 @@ const logger = createLogger("fdsa-exit-lab");
  * changes what the desk runs.
  */
 
-/** Days of alerts replayed; price paths are kept PRICE_PATH_RETENTION_DAYS (21). */
-export const LAB_DAYS = 14;
+/**
+ * Days of alerts replayed: the price paths' whole retention (PRICE_PATH_RETENTION_DAYS, 90 since
+ * 2026-12-09, with paths rebuilt from the trade tape back to 2026-10-13; owner decision
+ * 2026-12-08, "Backfill and keep 90 days"). 14 before.
+ */
+export const LAB_DAYS = 90;
 /**
  * Most coins replayed, the latest kept: a few hundred points each in memory, and 972 plans over
- * each on the trainer's CPU (about a minute and a half at this size, the loop handed back between plans).
+ * each on the trainer's CPU (about a minute and a half at 6,000, the loop handed back between
+ * plans; 6,000 before 2026-12-09, raised with the window so the exams can tell a plan from noise).
  */
-export const LAB_MAX_TRADES = 6_000;
+export const LAB_MAX_TRADES = 15_000;
 /** Exit model runs kept (ExitModel): two a day, so about two weeks of picks to compare. */
 export const EXIT_MODEL_KEEP = 30;
 const MINT_BATCH = 500;
 /** Points kept per coin: the first half hour after the alert, as far as the tape follows anyway. */
-const MAX_SEC_AFTER_ALERT = 30 * 60;
+export const LAB_MAX_SEC_AFTER_ALERT = 30 * 60;
 
 interface AlertRow {
   id: string;
@@ -92,7 +97,7 @@ export async function loadLabTrades(
     for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
     for (const a of batch) {
       if (trades.length >= LAB_MAX_TRADES) break;
-      if (outages.overlaps(a.alertAt, a.alertAt.getTime() + MAX_SEC_AFTER_ALERT * 1_000)) {
+      if (outages.overlaps(a.alertAt, a.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) {
         outageAlerts += 1;
         continue;
       }
@@ -106,7 +111,7 @@ export async function loadLabTrades(
         continue;
       }
       const points = labPointsFromPath(rows, covering.startAt, a.alertAt)?.filter(
-        (p) => p.sec <= MAX_SEC_AFTER_ALERT,
+        (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
       );
       if (!points || points.length < 2) continue;
       trades.push({
@@ -117,7 +122,7 @@ export async function loadLabTrades(
         // For the stack exam's entry timer: its pre-call inputs and how far the recording reaches.
         pre: labPrePointsFromPath(rows, covering.startAt, a.alertAt, ENTRY_TIMER_PRE_SEC),
         coveredSec: Math.min(
-          MAX_SEC_AFTER_ALERT,
+          LAB_MAX_SEC_AFTER_ALERT,
           Math.floor((covering.endAt.getTime() - a.alertAt.getTime()) / 1_000),
         ),
         shortlisted: shortlisted.has(a.tokenId),
@@ -205,7 +210,8 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
  * The stack exam (core's fdsa/stackExam.ts; user decision 2026-12-08, "Net return, hit rate
  * beside"): the entry timer and the exit model together on the lab's later coins. Both are fitted
  * on the lab's earlier coins only: the exit model is the lab's own pick, and an entry timer is
- * fitted here on the same earlier coins (the served one saw the later coins too). Null when the
+ * fitted here on the same earlier coins (the served one saw the later coins too), labelled by what
+ * each buy returns sold on that exit model. Null when the
  * lab picked no plan.
  */
 export async function runStackExam(
@@ -217,8 +223,6 @@ export async function runStackExam(
   const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
   const train = sorted.slice(0, lab.trades.train);
   const test = sorted.slice(lab.trades.train);
-  const entry = await fitStackEntryTimer(train);
-  await yieldLoop();
   const learned: LearnedTrader | null =
     learnedModel && lab.learned
       ? {
@@ -230,6 +234,9 @@ export async function runStackExam(
           train: lab.learned.train,
         }
       : null;
+  // The timer learns on what a buy returns sold on this run's exit model (entryOnExit.ts).
+  const entry = await fitStackEntryTimer(train, { plan: lab.tuned.plan, learned }, lab.frictions);
+  await yieldLoop();
   return examStack(test, {
     entry,
     ladder: LADDER_AS_FDSA_PLAN,

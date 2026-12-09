@@ -32,7 +32,13 @@ import { READ_KEEPS_WARM_MS } from "./marketLighthouse.js";
  * every KOL with at least KOL_MIN_PICKS graded picks in it counts, one KOL one vote, and both the
  * median and the mean of their own rates are served. The dashboard shows the mean (owner's call the
  * same day): with a floor of a handful of picks most KOLs land no 4x or 10x, so the median KOL read
- * 0% there while the mean still shows the spread. Read-only
+ * 0% there while the mean still shows the spread.
+ *
+ * Each model's window compares the model with the typical KOL too (user ask 2026-12-09): the same
+ * typical KOL over the windows that window opens with (KOL_BOARD_WINDOWS, `kolBoard`), and beside the
+ * three rates a return: each pick's simulated return under the one exit plan a model's alert is
+ * scored with (CandidateOutcome.simReturnPct, from the anchor), averaged per KOL and then across KOLs
+ * like the rates. Read-only
  * aggregates over tables the worker keeps; a fill makes no outside calls.
  */
 
@@ -42,7 +48,13 @@ export const VS_KOLS_WINDOWS = [1, 3, 7] as const;
  * Graded picks a KOL needs in a window to count in it: about one a day, more in a day's window so a
  * rate rests on more than one or two coins. Below it a KOL's rate is mostly noise (one coin = 0% or 100%).
  */
-export const KOL_MIN_PICKS: Readonly<Record<number, number>> = { 1: 3, 3: 6, 7: 10 };
+export const KOL_MIN_PICKS: Readonly<Record<number, number>> = { 1: 3, 3: 6, 5: 8, 7: 10 };
+/**
+ * The windows a model's own window can show (the Models page's 24h, 3 and 7 days, the Team page's 5
+ * days): the typical KOL over each, for the comparison under the model's rates. All inside the
+ * longest VS_KOLS_WINDOWS, so the one read of KOL picks covers them.
+ */
+export const KOL_BOARD_WINDOWS = [1, 3, 5, 7] as const;
 /** Coin rows read, at most: bounds a fill whatever the roster grows to. */
 const MAX_ROWS = 60_000;
 
@@ -59,6 +71,9 @@ export interface VsTiers {
   won10x: number;
   /** Graded calls whose 10x is settled: every loss, and every clean win whose hour has closed. */
   tenXGraded: number;
+  /** KOL side only: graded picks with a simulated return, and the sum of those returns (percent). */
+  simCalls?: number;
+  sumSim?: number;
 }
 
 export interface VsRow {
@@ -73,6 +88,8 @@ export interface TierRates {
   r2x: number | null;
   r4x: number | null;
   r10x: number | null;
+  /** Average simulated return per pick under the exit plan, after costs, in percent. */
+  ret: number | null;
 }
 
 /** The typical KOL over one window. */
@@ -94,6 +111,8 @@ export interface ModelsVsKols {
   models: VsRow[];
   /** One per VS_KOLS_WINDOWS, in that order. */
   kol: KolTypical[];
+  /** The typical KOL over each KOL_BOARD_WINDOWS window, for a model's own window. */
+  kolBoard: KolTypical[];
   rule: { topModels: number };
   computedAt: string;
 }
@@ -110,6 +129,8 @@ export interface KolCall {
   hit4x: boolean | null;
   hit10x: boolean | null;
   tenXGraded: boolean;
+  /** The coin's return under the exit plan from the anchor; null until simulated. */
+  simReturnPct: number | null;
 }
 
 const emptyTiers = (days: number): VsTiers => ({
@@ -120,6 +141,8 @@ const emptyTiers = (days: number): VsTiers => ({
   won4x: 0,
   won10x: 0,
   tenXGraded: 0,
+  simCalls: 0,
+  sumSim: 0,
 });
 
 function add(t: VsTiers, c: KolCall) {
@@ -130,6 +153,10 @@ function add(t: VsTiers, c: KolCall) {
   if (c.hit4x) t.won4x++;
   if (c.hit10x) t.won10x++;
   if (c.tenXGraded) t.tenXGraded++;
+  if (c.simReturnPct !== null && Number.isFinite(c.simReturnPct)) {
+    t.simCalls = (t.simCalls ?? 0) + 1;
+    t.sumSim = (t.sumSim ?? 0) + c.simReturnPct;
+  }
 }
 
 /** Each window's tiers over `calls` (already one per coin), the window counted back from `now`. */
@@ -160,14 +187,15 @@ export function typicalKol(perKol: readonly VsTiers[], days: number, minPicks: n
   const r2 = counted.map((t) => (t.won2x / t.graded) * 100);
   const r4 = counted.map((t) => (t.won4x / t.graded) * 100);
   const r10 = counted.filter((t) => t.tenXGraded > 0).map((t) => (t.won10x / t.tenXGraded) * 100);
+  const ret = counted.filter((t) => (t.simCalls ?? 0) > 0).map((t) => (t.sumSim ?? 0) / t.simCalls!);
   return {
     days,
     minPicks,
     kols: counted.length,
     active: perKol.filter((t) => t.graded > 0).length,
     picks: counted.reduce((n, t) => n + t.graded, 0),
-    median: { r2x: median(r2), r4x: median(r4), r10x: median(r10) },
-    mean: { r2x: mean(r2), r4x: mean(r4), r10x: mean(r10) },
+    median: { r2x: median(r2), r4x: median(r4), r10x: median(r10), ret: median(ret) },
+    mean: { r2x: mean(r2), r4x: mean(r4), r10x: mean(r10), ret: mean(ret) },
   };
 }
 
@@ -179,6 +207,7 @@ interface RawCall {
   hit4x: boolean | null;
   hit10x: boolean | null;
   ten_x_graded: boolean;
+  sim: number | null;
 }
 
 /** Every KOL's calls over the longest window: one row per KOL (Known Sides folded in) and coin. */
@@ -193,7 +222,8 @@ export async function readKolCalls(since: Date): Promise<KolCall[]> {
            COALESCE(co."hit4xIn1h", false) AND NOT COALESCE(co."disqualified", false) AS hit4x,
            COALESCE(co."hit10xIn1h", false) AND NOT COALESCE(co."disqualified", false) AS hit10x,
            COALESCE(co."hit10xIn1h" IS NOT NULL
-                    OR NOT (co."hit2xIn1h" AND NOT COALESCE(co."disqualified", false)), false) AS ten_x_graded
+                    OR NOT (co."hit2xIn1h" AND NOT COALESCE(co."disqualified", false)), false) AS ten_x_graded,
+           co."simReturnPct" AS sim
     FROM "TokenWalletActivity" a
     JOIN tracked t ON t."wallet" = a."wallet"
     JOIN "TokenTradeTape" tp ON tp."tokenId" = a."tokenId"
@@ -216,12 +246,13 @@ export async function readKolCalls(since: Date): Promise<KolCall[]> {
     hit4x: r.hit4x,
     hit10x: r.hit10x,
     tenXGraded: r.hit2x !== null && !!r.ten_x_graded,
+    simReturnPct: r.hit2x === null ? null : r.sim,
   }));
 }
 
 export async function buildModelsVsKols(env: Env, now = Date.now()): Promise<ModelsVsKols> {
   const windows = VS_KOLS_WINDOWS;
-  const longest = Math.max(...windows);
+  const longest = Math.max(...windows, ...KOL_BOARD_WINDOWS);
   const state = await contestState(env);
   // The top-3 pick, best first; the champion the default feed adds after it is not one of them.
   const topIds = state.defaultModels.slice(0, TOP_MODELS_COUNT);
@@ -256,19 +287,24 @@ export async function buildModelsVsKols(env: Env, now = Date.now()): Promise<Mod
     if (list) list.push(c);
     else byWho.set(c.who, [c]);
   }
-  const perKol = [...byWho.values()].map((list) => windowTiers(list, now, windows));
-  const kol = windows.map((days, i) =>
-    typicalKol(
-      perKol.map((w) => w[i]!),
-      days,
-      KOL_MIN_PICKS[days] ?? days,
-    ),
-  );
+  const typicalOver = (over: readonly number[]) => {
+    const perKol = [...byWho.values()].map((list) => windowTiers(list, now, over));
+    return over.map((days, i) =>
+      typicalKol(
+        perKol.map((w) => w[i]!),
+        days,
+        KOL_MIN_PICKS[days] ?? days,
+      ),
+    );
+  };
+  const kol = typicalOver(windows);
+  const kolBoard = typicalOver(KOL_BOARD_WINDOWS);
 
   return {
     windows,
     models,
     kol,
+    kolBoard,
     rule: { topModels: TOP_MODELS_COUNT },
     computedAt: new Date(now).toISOString(),
   };

@@ -7,6 +7,7 @@ import type {
   ModelRun,
   ModelWeights,
   ModelRunHistory,
+  ModelsVsKols,
   RecordSummary,
 } from "../api";
 import { IN_SAMPLE_LABEL, runExamRates } from "../api";
@@ -178,12 +179,17 @@ function ModelDetail({
   const seat = board.evolution.history.filter((h) => h.slot === e.id);
   const basis = e.composite.basis ?? null;
   const weights = usePolling<ModelWeights>(`${api}/models/${encodeURIComponent(e.id)}/weights`, 600_000);
+  // The average KOL over this window, for the card's comparison (the Models tab's head to head
+  // reads the same answer, so it is usually already cached).
+  const vsKols = usePolling<ModelsVsKols>(`${api}/models/vs-kols`, 300_000);
+  const kol = vsKols.data?.kolBoard?.find((k) => k.days === days) ?? null;
 
   return (
     <div className="about-body model-detail">
       <PlayerCard
         entry={e}
         board={board}
+        kol={kol}
         weights={weights.data}
         days={days}
         guest={guest}

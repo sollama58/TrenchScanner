@@ -25,6 +25,7 @@ const call = (over: Partial<KolCall>): KolCall => ({
   hit4x: false,
   hit10x: false,
   tenXGraded: true,
+  simReturnPct: null,
   ...over,
 });
 
@@ -41,17 +42,27 @@ const tiers = (graded: number, won2x: number): VsTiers => ({
 describe("windowTiers", () => {
   it("counts each window back from now and leaves ungraded calls out of the rates", () => {
     const calls = [
-      call({ mint: "a", hit2x: true, hit4x: true, hit10x: true }),
+      call({ mint: "a", hit2x: true, hit4x: true, hit10x: true, simReturnPct: 120 }),
       // A clean 2x still inside its hour: graded, its 10x not settled yet.
       call({ mint: "b", hit2x: true, tenXGraded: false, boughtAt: new Date(NOW - 30 * HOUR) }),
       // Still inside its 15 minutes: a call, not graded.
       call({ mint: "c", hit2x: null, hit4x: null, hit10x: null, tenXGraded: false }),
-      call({ mint: "d", boughtAt: new Date(NOW - 5 * 24 * HOUR) }),
+      call({ mint: "d", boughtAt: new Date(NOW - 5 * 24 * HOUR), simReturnPct: -40 }),
     ];
     const [day, three, week] = windowTiers(calls, NOW, [1, 3, 7]);
-    expect(day).toEqual({ days: 1, calls: 2, graded: 1, won2x: 1, won4x: 1, won10x: 1, tenXGraded: 1 });
+    expect(day).toEqual({
+      days: 1,
+      calls: 2,
+      graded: 1,
+      won2x: 1,
+      won4x: 1,
+      won10x: 1,
+      tenXGraded: 1,
+      simCalls: 1,
+      sumSim: 120,
+    });
     expect(three).toMatchObject({ calls: 3, graded: 2, won2x: 2, won4x: 1, tenXGraded: 1 });
-    expect(week).toMatchObject({ calls: 4, graded: 3, won2x: 2, tenXGraded: 2 });
+    expect(week).toMatchObject({ calls: 4, graded: 3, won2x: 2, tenXGraded: 2, simCalls: 2, sumSim: 80 });
   });
 });
 
@@ -92,7 +103,25 @@ describe("typicalKol", () => {
     expect(typicalKol([kol(10, 2, 0), kol(10, 4, 5, 1)], 3, 6).median.r10x).toBeCloseTo(20);
     const none = typicalKol([kol(2, 1)], 1, 3);
     expect(none).toMatchObject({ kols: 0, active: 1, picks: 0 });
-    expect(none.median).toEqual({ r2x: null, r4x: null, r10x: null });
+    expect(none.median).toEqual({ r2x: null, r4x: null, r10x: null, ret: null });
+  });
+
+  it("averages each KOL's return per pick, then across KOLs, leaving out KOLs with none simulated", () => {
+    const t = typicalKol(
+      [
+        { ...kol(10, 2), simCalls: 10, sumSim: -200 },
+        { ...kol(10, 4), simCalls: 5, sumSim: 100 },
+        // Past the floor but nothing simulated yet: no return to count.
+        { ...kol(10, 1), simCalls: 0, sumSim: 0 },
+        // Under the floor: left out.
+        { ...kol(2, 2), simCalls: 2, sumSim: 400 },
+      ],
+      5,
+      8,
+    );
+    expect(t.kols).toBe(3);
+    expect(t.mean.ret).toBeCloseTo((-20 + 20) / 2);
+    expect(t.median.ret).toBeCloseTo(0);
   });
 });
 
@@ -118,8 +147,8 @@ describe.skipIf(!dbAvailable)("readKolCalls", () => {
     });
     // anchor: when our clock started; buy: minutes from the anchor the KOL bought (negative = before).
     const coins = [
-      { won: true, anchor: now - HOUR, buy: -2, dq: false },
-      { won: false, anchor: now - 2 * HOUR, buy: 0, dq: false },
+      { won: true, anchor: now - HOUR, buy: -2, dq: false, sim: 85 },
+      { won: false, anchor: now - 2 * HOUR, buy: 0, dq: false, sim: -35 },
       // Bought after the clock started: the coin may already have run, so it isn't a call.
       { won: true, anchor: now - 3 * HOUR, buy: 5, dq: false },
       // A 2x after the stop: graded a loss.
@@ -145,6 +174,7 @@ describe.skipIf(!dbAvailable)("readKolCalls", () => {
           hit4xIn1h: c.won,
           hit10xIn1h: c.won ? false : null,
           disqualified: c.dq,
+          ...("sim" in c ? { simReturnPct: c.sim } : {}),
           ...("labelRule" in c ? { labelRule: c.labelRule } : {}),
         },
       });
@@ -179,7 +209,16 @@ describe.skipIf(!dbAvailable)("readKolCalls", () => {
     expect(calls.map((c) => c.mint).sort()).toEqual([`${TAG}-0`, `${TAG}-1`, `${TAG}-3`]);
     expect(calls.every((c) => c.who === KOL)).toBe(true);
     const [week] = windowTiers(calls, now, [7]);
-    expect(week).toMatchObject({ calls: 3, graded: 3, won2x: 1, won4x: 1, won10x: 0, tenXGraded: 3 });
+    expect(week).toMatchObject({
+      calls: 3,
+      graded: 3,
+      won2x: 1,
+      won4x: 1,
+      won10x: 0,
+      tenXGraded: 3,
+      simCalls: 2,
+      sumSim: 50,
+    });
   });
 });
 
