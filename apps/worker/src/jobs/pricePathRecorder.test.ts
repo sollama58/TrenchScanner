@@ -4,6 +4,7 @@ import {
   foldSeconds,
   MIN_ACTIVE_SECONDS,
   packPath,
+  recordPathSegment,
   recordPricePath,
   resetPricePathRecorder,
   startPricePathRecorder,
@@ -66,6 +67,34 @@ describe("packPath", () => {
       expect(r.price / rows[i]!.price).toBeCloseTo(1, 6);
       expect(r.netSol).toBeCloseTo(rows[i]!.netSol, 5);
     });
+  });
+});
+
+describe("recordPathSegment", () => {
+  it("writes a called coin's segment from where the last ended, outside the day's cap", async () => {
+    const written: unknown[][] = [];
+    startPricePathRecorder({ maxPerDay: 0 }, async (rows) => written.push(rows));
+    const t = tape(10);
+    const [prior, ...ticks] = t.ticks;
+    expect(recordPathSegment("m", { quoteIsSol: true, prior: prior!, ticks }, "followed")).toBe(true);
+    // Nothing new: nothing written.
+    expect(recordPathSegment("m", { quoteIsSol: true, prior: prior!, ticks: [] }, "followed")).toBe(false);
+    await flushPricePaths();
+    const rows = written[0] as { mint: string; reason: string; startAt: Date; data: Buffer }[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.reason).toBe("followed");
+    // It opens on the change in force where the last segment ended.
+    expect(rows[0]!.startAt.getTime()).toBe(Math.floor(prior!.at / 1_000) * 1_000);
+    const secs = unpackPath(rows[0]!.data);
+    expect(secs[0]).toMatchObject({ sec: 0, changes: 0 });
+    expect(secs).toHaveLength(11);
+    expect(takePricePathStats()).toMatchObject({ segments: 1, recorded: 0, written: 1 });
+  });
+
+  it("does nothing while the recorder is off", () => {
+    expect(recordPathSegment("m", { quoteIsSol: true, prior: null, ticks: tape(3).ticks }, "pool")).toBe(
+      false,
+    );
   });
 });
 

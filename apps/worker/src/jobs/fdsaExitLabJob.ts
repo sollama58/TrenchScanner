@@ -106,25 +106,66 @@ export function pathsByMint(paths: readonly StoredPath[]): Map<string, StoredPat
  * window's edge rather than where the coin went. `reachSec` is how far the path reaches past the
  * alert, uncapped.
  */
+/**
+ * The path covering a call, carried on through the mint's later segments (the curve tape's
+ * "followed" and "pool" saves, user ask 2026-12-09: "track it till it dies") that pick up where it
+ * ends: their seconds shifted onto the covering path's clock, the one each repeats where the last
+ * ended dropped. Stops at the first gap. Null when a path doesn't read.
+ */
+export function stitchPath(
+  covering: StoredPath,
+  mintPaths: readonly StoredPath[],
+  unpacked: Map<StoredPath, ReturnType<typeof unpackPath> | null>,
+): { rows: ReturnType<typeof unpackPath>; endAt: Date } | null {
+  const read = (p: StoredPath) => {
+    if (!unpacked.has(p)) {
+      try {
+        unpacked.set(p, unpackPath(Buffer.from(p.data)));
+      } catch (err) {
+        logger.warn("unreadable price path", { mint: p.mint, error: String(err) });
+        unpacked.set(p, null);
+      }
+    }
+    return unpacked.get(p) ?? null;
+  };
+  const first = read(covering);
+  if (!first) return null;
+  const rows = [...first];
+  let endAt = covering.endAt;
+  const later = mintPaths
+    .filter((p) => (p.reason === "followed" || p.reason === "pool") && p.startAt > covering.startAt)
+    .sort((a, b) => a.startAt.getTime() - b.startAt.getTime());
+  for (const p of later) {
+    if (p.endAt <= endAt) continue;
+    if (p.startAt.getTime() > endAt.getTime() + SEGMENT_GAP_MS) break;
+    const seg = read(p);
+    if (!seg) break;
+    const offset = Math.round((p.startAt.getTime() - covering.startAt.getTime()) / 1_000);
+    for (const r of seg) {
+      const sec = r.sec + offset;
+      if (rows.length === 0 || sec > rows[rows.length - 1]!.sec) rows.push({ ...r, sec });
+    }
+    endAt = p.endAt;
+  }
+  return { rows, endAt };
+}
+
+/** Most time between one saved path's end and the next segment's start for them to be joined. */
+const SEGMENT_GAP_MS = 2_000;
+
 export function callLabTrade(
   c: { id: string; mint: string; alertAt: Date; mcapUsd: number | null },
   byMint: ReadonlyMap<string, readonly StoredPath[]>,
   unpacked: Map<StoredPath, ReturnType<typeof unpackPath> | null>,
 ): { trade: LabTrade; reachSec: number } | "no-path" | "cut-short" {
-  const covering = (byMint.get(c.mint) ?? []).find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
+  const mintPaths = byMint.get(c.mint) ?? [];
+  const covering = mintPaths.find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
   if (!covering) return "no-path";
-  const reachSec = Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000);
+  const stitched = stitchPath(covering, mintPaths, unpacked);
+  if (!stitched) return "no-path";
+  const { rows } = stitched;
+  const reachSec = Math.floor((stitched.endAt.getTime() - c.alertAt.getTime()) / 1_000);
   if (covering.reason === "tape" && reachSec < LAB_MAX_SEC_AFTER_ALERT) return "cut-short";
-  if (!unpacked.has(covering)) {
-    try {
-      unpacked.set(covering, unpackPath(Buffer.from(covering.data)));
-    } catch (err) {
-      logger.warn("unreadable price path", { mint: c.mint, error: String(err) });
-      unpacked.set(covering, null);
-    }
-  }
-  const rows = unpacked.get(covering);
-  if (!rows) return "no-path";
   const points = labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
     (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
   );

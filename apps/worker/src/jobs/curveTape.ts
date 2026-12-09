@@ -16,7 +16,7 @@ import {
   type PoolVaults,
 } from "@trenchscanner/core";
 import { streamCredits, type HeliusAccountStream } from "../discovery/heliusAccountStream.js";
-import { recordPricePath } from "./pricePathRecorder.js";
+import { recordPathSegment, recordPricePath } from "./pricePathRecorder.js";
 import { curveTapeDropped, type CurveTapeView } from "./curveCandles.js";
 
 const logger = createLogger("curve-tape");
@@ -166,6 +166,10 @@ interface Followed {
   followedAt?: number;
   /** Its path was saved for price pathing as it aged out, while it is followed on (drop). */
   pathSaved?: boolean;
+  /** Called or charted (the cycle's asked list): its path is saved on in segments (savePathSegment). */
+  asked?: boolean;
+  /** The last change its saved path holds (ms epoch): the next segment starts here. */
+  savedTo?: number;
   /** Reads in a row that found no curve account (round): a brand-new coin's is given a moment to confirm. */
   misses?: number;
   /** `curve` is a LaunchLab coin's LaunchLab pool: followed for the chart's candles only. */
@@ -208,6 +212,8 @@ interface PoolFollowed {
   until: number;
   /** When it was first followed (ms epoch). */
   followedAt: number;
+  /** The last change its saved path holds (ms epoch): the next segment starts here (savePathSegment). */
+  savedTo: number;
   /** When the pool was last read by RPC (ms epoch), null before the first read. */
   readAt: number | null;
   /** The vaults' balances (base units) and the pool's virtual quote reserve, as last read. */
@@ -515,6 +521,7 @@ function followPool(mint: string, until: number): void {
     vaults: null,
     until,
     followedAt: Date.now(),
+    savedTo: Date.now(),
     readAt: null,
     base: null,
     quote: null,
@@ -559,6 +566,8 @@ function dropPool(mint: string, save = true): void {
   if (p.timer) clearTimeout(p.timer);
   pools.delete(mint);
   unwatchPool(mint);
+  // What its pool traded since the last segment (the coin let go: dead, idle or past its hours).
+  if (save) savePathSegment(mint, p, poolTape, "pool", Date.now(), true);
   if (save) curveTapeDropped(mint, poolTape, Date.now(), "pool");
   poolTape.forget(mint);
 }
@@ -695,6 +704,13 @@ export function followYoungCurves(
     }
     f.rank = w.rank;
     f.until = Math.max(w.until, w.asked ? w.until : f.bornAt + maxAgeMs);
+    if (w.asked) f.asked = true;
+    // A called coin first followed past the young age: its path is saved in segments from here,
+    // not once from the tape's last 31 minutes when it is let go.
+    if (!f.pathSaved && !f.launchLab && f.asked && (f.followedAt ?? 0) > f.bornAt + maxAgeMs) {
+      f.pathSaved = true;
+      f.savedTo = f.followedAt ?? now;
+    }
     // Followed from young past the young age (near the band, called or charted): its young path is
     // saved for price pathing as it ages, as it was when the coin was let go then (the tape keeps
     // 31 minutes). A coin first followed when older is saved when let go, as before.
@@ -705,8 +721,13 @@ export function followYoungCurves(
       (f.followedAt ?? 0) <= f.bornAt + maxAgeMs
     ) {
       f.pathSaved = true;
-      recordPricePath(mint, tape.snapshot(mint), "aged");
+      const snap = tape.snapshot(mint);
+      recordPricePath(mint, snap, "aged");
+      f.savedTo = snap?.ticks.at(-1)?.at ?? now;
     }
+    // A called coin followed on: what its tape gained since, every PATH_SEGMENT_MS, so its path
+    // runs as long as it is followed (the tape itself keeps 31 minutes).
+    if (f.asked && f.savedTo !== undefined) savePathSegment(mint, f, tape, "followed", now);
     // Again every cycle: it keeps the subscription from being evicted as unwatched.
     if (!paused) stream?.watch(keyOf(mint), [f.curve], now, "account");
   }
@@ -716,8 +737,38 @@ export function followYoungCurves(
   // coin's no longer once it stopped trading.
   for (const [mint, p] of pools) {
     if (now > p.until || (idlePools.has(mint) && !askedPools.has(mint))) dropPool(mint);
-    else watchPool(mint, p, now);
+    else {
+      watchPool(mint, p, now);
+      savePathSegment(mint, p, poolTape, "pool", now);
+    }
   }
+}
+
+/**
+ * How often a followed called coin's (or graduated coin's pool's) path is saved on: under the
+ * tape's 31 minutes, so nothing falls off between segments (user ask 2026-12-09, "track it till it
+ * dies").
+ */
+export const PATH_SEGMENT_MS = 20 * 60_000;
+
+/**
+ * Saves what `source` holds for `mint` since `holder.savedTo` as a price path segment
+ * (pricePathRecorder.ts recordPathSegment), once PATH_SEGMENT_MS has passed or when `final` (the
+ * coin is let go). A quiet stretch saves nothing and waits for the next change.
+ */
+function savePathSegment(
+  mint: string,
+  holder: { savedTo?: number },
+  source: CurveTape,
+  reason: "followed" | "pool",
+  now: number,
+  final = false,
+): void {
+  if (holder.savedTo === undefined) return;
+  if (!final && now - holder.savedTo < PATH_SEGMENT_MS) return;
+  const seg = source.ticksAfter(mint, holder.savedTo);
+  if (!seg || seg.ticks.length === 0) return;
+  if (recordPathSegment(mint, seg, reason)) holder.savedTo = seg.ticks.at(-1)!.at;
 }
 
 /**
@@ -884,6 +935,8 @@ function drop(mint: string, forGood: boolean): void {
   // unless it was saved as the coin aged and it was followed on (followYoungCurves).
   if (!f?.pathSaved && !f?.launchLab)
     recordPricePath(mint, tape.snapshot(mint), forGood ? "graduated" : "aged");
+  // A called coin's path since its last segment: to where it died, graduated or was let go.
+  else if (f?.asked) savePathSegment(mint, f, tape, "followed", Date.now(), true);
   // And its last 1-second chart candles (curveCandles.ts).
   curveTapeDropped(mint, tape);
   tape.forget(mint);

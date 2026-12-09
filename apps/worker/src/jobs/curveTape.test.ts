@@ -12,6 +12,7 @@ import {
   NULL_READ_MAX_MISSES,
   onCurveStreamUpdate,
   onPoolStreamUpdate,
+  PATH_SEGMENT_MS,
   POOL_FOLLOW_MS,
   POOL_MISS_LIMIT,
   poolCurveState,
@@ -26,9 +27,9 @@ import {
   VERIFY_GRACE_MS,
 } from "./curveTape.js";
 import { curveCandleRows } from "./curveCandles.js";
-import { recordPricePath } from "./pricePathRecorder.js";
+import { recordPathSegment, recordPricePath } from "./pricePathRecorder.js";
 
-vi.mock("./pricePathRecorder.js", () => ({ recordPricePath: vi.fn() }));
+vi.mock("./pricePathRecorder.js", () => ({ recordPricePath: vi.fn(), recordPathSegment: vi.fn(() => true) }));
 
 const MINT = "So11111111111111111111111111111111111111112";
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0);
@@ -99,6 +100,7 @@ describe("curve tape", () => {
     resetCurveTape();
     stop?.();
     vi.mocked(recordPricePath).mockClear();
+    vi.mocked(recordPathSegment).mockClear();
   });
 
   const young = {
@@ -561,15 +563,37 @@ describe("curve tape", () => {
     expect(recordPricePath).toHaveBeenCalledTimes(1);
   });
 
-  it("saves the path of a coin first followed when old only when it is let go, as before", () => {
+  it("saves the path of a called coin first followed when old in segments, to when it is let go", async () => {
+    // User ask 2026-12-09, "track it till it dies": the tape keeps 31 minutes, so a called coin's
+    // path is saved on every PATH_SEGMENT_MS while it is followed, then the rest when let go.
     const s = setup(NOW - 1_000, { maxAgeMinutes: 30, alertedMaxAgeMinutes: 120 });
     stop = s.stop;
     const old = { ...young, launchedAt: new Date(NOW - 3 * 3_600_000), askedAt: new Date(NOW) };
     followYoungCurves([], NOW, [old]);
+    await round(NOW);
+    onCurveStreamUpdate(`curve:${MINT}`, curveData(2), 100, null, NOW + 60_000);
     followYoungCurves([], NOW + 60_000, [old]);
-    expect(recordPricePath).not.toHaveBeenCalled();
+    expect(recordPathSegment).not.toHaveBeenCalled();
+    // A read keeps the tape confirmed (it reads 1), then the stream's next change.
+    await round(NOW + PATH_SEGMENT_MS);
+    onCurveStreamUpdate(`curve:${MINT}`, curveData(3), 100, null, NOW + PATH_SEGMENT_MS + 1_000);
+    followYoungCurves([], NOW + PATH_SEGMENT_MS + 1_000, [old]);
+    expect(recordPathSegment).toHaveBeenCalledTimes(1);
+    const [mint, seg, reason] = vi.mocked(recordPathSegment).mock.calls[0]!;
+    expect([mint, reason]).toEqual([MINT, "followed"]);
+    expect(seg.ticks.map((t) => t.price)).toEqual([2, 3]);
+    // Quiet since: nothing new to save, even past the next segment's time.
+    followYoungCurves([], NOW + 2 * PATH_SEGMENT_MS + 2_000, [old]);
+    expect(recordPathSegment).toHaveBeenCalledTimes(1);
+    // A last change, then let go past its hours: the rest saved, and never the whole tape again.
+    await round(NOW + 2 * PATH_SEGMENT_MS + 2_500);
+    onCurveStreamUpdate(`curve:${MINT}`, curveData(4), 100, null, NOW + 2 * PATH_SEGMENT_MS + 3_000);
     followYoungCurves([], NOW + 121 * 60_000, [old]);
-    expect(recordPricePath).toHaveBeenCalledTimes(1);
+    expect(recordPathSegment).toHaveBeenCalledTimes(2);
+    const last = vi.mocked(recordPathSegment).mock.calls[1]![1];
+    expect(last.prior?.price).toBe(3);
+    expect(last.ticks.map((t) => t.price)).toEqual([4]);
+    expect(recordPricePath).not.toHaveBeenCalled();
   });
 
   // Audit 2026-10-23 (WC-2): grading only the asked coins on intra-minute wicks would tie the

@@ -117,7 +117,7 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let flushing: Promise<boolean> | null = null;
 let day = "";
 let today = 0;
-let stats = { recorded: 0, skipped: 0, capped: 0, written: 0, bytes: 0, failed: 0 };
+let stats = { recorded: 0, skipped: 0, capped: 0, segments: 0, written: 0, bytes: 0, failed: 0 };
 
 /**
  * Starts the recorder (the flush timer); returns its stop, which writes what is left: it waits out
@@ -184,6 +184,50 @@ export function recordPricePath(
 }
 
 /**
+ * A called coin's tape since its last saved segment (user ask 2026-12-09: "if a coin is still
+ * alive post-30min, we should track it till it dies"). A called coin is followed live for hours
+ * (CURVE_TAPE_ALERTED_MINUTES while it trades), but the tape keeps 31 minutes and its path used to
+ * be saved once, so nothing past about half an hour after the call was kept. The curve tape now
+ * saves what it gained every SEGMENT_MS while the coin is followed, and the rest when it is let go;
+ * the exit lab stitches a mint's segments back into one path (fdsaExitLabJob.ts stitchPaths).
+ *
+ * `prior` is the change in force where the last segment ended: it opens this one, so segments
+ * meet without a gap and its net SOL counts from there. A segment with no change is not written
+ * (the coin was quiet: the next one picks up from the same place). Outside the daily cap, which
+ * paces coins, not their segments: only called or charted coins make them, a few dozen at once.
+ */
+export function recordPathSegment(
+  mint: string,
+  seg: {
+    quoteIsSol: boolean;
+    prior: { at: number; price: number; realQuote: number } | null;
+    ticks: readonly { at: number; price: number; realQuote: number }[];
+  },
+  reason: "followed" | "pool",
+): boolean {
+  if (!cfg || seg.ticks.length === 0) return false;
+  if (pending.length >= MAX_PENDING) {
+    stats.capped += 1;
+    return false;
+  }
+  const ticks = seg.prior ? [seg.prior, ...seg.ticks] : seg.ticks;
+  const { startAt, rows } = foldSeconds(ticks, seg.quoteIsSol);
+  if (rows.length === 0) return false;
+  const data = packPath(rows);
+  pending.push({
+    mint,
+    startAt: new Date(startAt),
+    endAt: new Date(startAt + rows[rows.length - 1]!.sec * 1_000),
+    seconds: rows.length,
+    bytes: data.length,
+    reason,
+    data,
+  });
+  stats.segments += 1;
+  return true;
+}
+
+/**
  * Writes up to FLUSH_MAX queued paths in one insert. A failure drops them (training data, not
  * records). Answers whether the write went through; with one already in flight, that one's answer.
  */
@@ -214,7 +258,7 @@ export function flushPricePaths(): Promise<boolean> {
 export function takePricePathStats() {
   if (!cfg) return null;
   const out = { ...stats, pending: pending.length, today };
-  stats = { recorded: 0, skipped: 0, capped: 0, written: 0, bytes: 0, failed: 0 };
+  stats = { recorded: 0, skipped: 0, capped: 0, segments: 0, written: 0, bytes: 0, failed: 0 };
   return out;
 }
 
@@ -228,5 +272,5 @@ export function resetPricePathRecorder(): void {
   day = "";
   today = 0;
   write = (rows) => prisma.pricePathRecord.createMany({ data: rows });
-  stats = { recorded: 0, skipped: 0, capped: 0, written: 0, bytes: 0, failed: 0 };
+  stats = { recorded: 0, skipped: 0, capped: 0, segments: 0, written: 0, bytes: 0, failed: 0 };
 }
