@@ -176,6 +176,8 @@ model User {
   /// Keys for the Model Alert websocket. The secret is shown once and stored only as a hash.
   apiKeys           UserApiKey[]
   oauthGrants       OAuthGrant[]
+  /// The user's own alert webhook (Settings > Webhook), sent by the partner webhook dispatcher.
+  alertWebhook      PartnerWebhook?
   /// Read-only keys for the browser extension overlay. The secret is shown once and stored only as a hash.
   extensionKeys     ExtensionKey[]
   buddyWallets      BuddyWallet[]
@@ -388,7 +390,12 @@ model WebPushSubscription {
 /// (packages/core/src/webhooks/dispatch.ts). Added 2026-11-05 for the first outside user.
 model PartnerWebhook {
   id                  String    @id @default(cuid())
+  /// The partner's name from STATS_PARTNER_TOKENS, or "user:<userId>" for a subscriber's own.
   partner             String    @unique
+  /// Set for a subscriber's own webhook (Agentic Trading, 2026-12-09): its owner, whose paid
+  /// access the dispatcher checks before queuing; null for a partner's.
+  userId              String?   @unique
+  user                User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Where the alerts are POSTed. Partner-chosen, so untrusted: https on 443 to a public address
   /// only, checked when saved and again (pinned to the address checked) at every send.
   url                 String

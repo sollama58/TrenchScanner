@@ -14,11 +14,11 @@ import { statsAuth } from "./statsAccess.js";
 const logger = createLogger("stats-webhook");
 
 /** Writes are rare (a partner sets its webhook once); reads a script's pace. */
-const WRITE_RATE_LIMIT = { max: 10, timeWindow: "1 minute" };
-const READ_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
+export const WRITE_RATE_LIMIT = { max: 10, timeWindow: "1 minute" };
+export const READ_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
 const MAX_MODELS = 20;
 
-const putSchema = z
+export const putSchema = z
   .object({
     url: z.string().min(1).max(2048),
     /** Models whose calls it takes; empty or absent = the default feed's (the top models). */
@@ -30,10 +30,10 @@ const putSchema = z
   })
   .strict();
 
-const deliveriesSchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) });
+export const deliveriesSchema = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50) });
 
 /** What a partner sees of its webhook: everything but the secret. */
-const WEBHOOK_SELECT = {
+export const WEBHOOK_SELECT = {
   url: true,
   models: true,
   enabled: true,
@@ -44,7 +44,7 @@ const WEBHOOK_SELECT = {
   updatedAt: true,
 } as const;
 
-const SIGNING = {
+export const SIGNING = {
   header: "X-TrenchScanner-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, `${t}.${raw body}`)>",
   toleranceSeconds: WEBHOOK_TOLERANCE_S,
   maxAttempts: WEBHOOK_MAX_ATTEMPTS,
@@ -199,7 +199,8 @@ export async function registerStatsWebhookRoutes(app: FastifyInstance, opts: { e
 export async function pauseRemovedPartnerWebhooks(env: Env): Promise<number> {
   const names = [...statsAuth(env).partners.keys()];
   const { count } = await prisma.partnerWebhook.updateMany({
-    where: { partner: { notIn: names }, enabled: true },
+    // A subscriber's own webhook (userId set) isn't a partner's: its owner's access governs it.
+    where: { partner: { notIn: names }, userId: null, enabled: true },
     data: { enabled: false, pausedReason: "partner_removed" },
   });
   if (count > 0) logger.warn("paused webhooks of partners no longer configured", { count });

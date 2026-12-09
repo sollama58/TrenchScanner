@@ -82,6 +82,7 @@ import { registerExtensionRoutes } from "./routes/extension.js";
 import { registerModelAlertSocket } from "./routes/modelAlertSocket.js";
 import { registerMcpRoutes } from "./routes/mcp.js";
 import { registerOAuthRoutes } from "./routes/oauth.js";
+import { registerUserWebhookRoutes } from "./routes/userWebhook.js";
 import type { MetadataFetcher } from "./oauth/clients.js";
 import { registerTelegramRoutes } from "./routes/telegram.js";
 import { registerUtilityRoutes } from "./routes/utilities.js";
@@ -903,6 +904,8 @@ export async function buildServer(
   await app.register(registerMcpRoutes, { env, reports });
   // Its OAuth sign-in for claude.ai, ChatGPT and other MCP clients (routes/oauth.ts).
   await app.register(registerOAuthRoutes, { env, fetchMetadata: deps.fetchClientMetadata });
+  // A subscriber's own alert webhook, the push side of the MCP server (routes/userWebhook.ts).
+  await app.register(registerUserWebhookRoutes, { prefix: "/settings/webhook", env });
   // The browser extension overlay: Settings mints and revokes its keys, /ext/v1 is what it reads.
   await app.register(registerExtensionKeyRoutes, { prefix: "/settings", env });
   // Trade Buddy's other wallets, linked by a signature (Card 11): the only ones /ext/v1/buddy follows.

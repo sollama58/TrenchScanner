@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
-import type { AccessState } from "@trenchscanner/core";
+import { isPaidAccess, type AccessState } from "@trenchscanner/core";
 
 /** Active (not revoked) Model Alert keys one user may hold. */
 export const MAX_MODEL_ALERT_KEYS = 3;
@@ -28,7 +28,7 @@ const KEY_SHAPE = /^tsma_[A-Za-z0-9_-]{43}$/;
  * enough here. `none` is not either.
  */
 export function modelAlertKeyAccess(access: AccessState): boolean {
-  return access.reason === "admin" || access.reason === "whitelist" || access.reason === "subscription";
+  return isPaidAccess(access);
 }
 
 /** The 403 body for a wallet that may use the site but not this API. */

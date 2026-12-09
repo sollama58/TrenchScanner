@@ -4,8 +4,9 @@ import type { ClientRequest, IncomingMessage, RequestOptions } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import type { Prisma } from "@prisma/client";
-import type { Env } from "../config/env.js";
+import { adminWalletSet, type Env } from "../config/env.js";
 import { namePassLock, prisma } from "../db.js";
+import { isPaidAccess, resolveAccess } from "../subscription/access.js";
 import { createLogger } from "../logger.js";
 import { loadFeedModelState, type FeedModelState } from "../curation/feedModels.js";
 import { isFetchableUrl, isPublicAddress } from "../telegram/api.js";
@@ -288,6 +289,13 @@ export interface WebhookDeps {
   now?: () => number;
   feedModelState?: () => Promise<FeedModelState>;
   oldestOpenTransaction?: () => Promise<Date | null>;
+  /** Whether a subscriber's webhook owner still has paid access (isPaidAccess). */
+  hasPaidAccess?: (walletAddress: string) => Promise<boolean>;
+}
+
+function defaultPaidAccess(env: Env) {
+  const admins = adminWalletSet(env);
+  return async (walletAddress: string) => isPaidAccess(await resolveAccess(walletAddress, admins));
 }
 
 export interface WebhookSummary {
@@ -328,7 +336,7 @@ async function queuePass(
   const now = deps.now ?? Date.now;
   const hooks = await prisma.partnerWebhook.findMany({
     where: { enabled: true },
-    select: { id: true, models: true, sentThrough: true },
+    select: { id: true, models: true, sentThrough: true, user: { select: { walletAddress: true } } },
   });
   summary.webhooks = hooks.length;
   if (hooks.length === 0) return;
@@ -362,6 +370,19 @@ async function queuePass(
     const theirs = calls.filter(
       (c) => c.createdAt > hook.sentThrough && c.model !== null && models.has(c.model),
     );
+    // A subscriber's own webhook (Settings > Webhook) is paid access, checked when it has calls to
+    // queue: a lapsed one is paused ("no_access") and its owner turns it back on after renewing.
+    if (theirs.length > 0 && hook.user) {
+      const access = await (deps.hasPaidAccess ?? defaultPaidAccess(env))(hook.user.walletAddress);
+      if (!access) {
+        await prisma.partnerWebhook.update({
+          where: { id: hook.id },
+          data: { enabled: false, pausedReason: "no_access" },
+        });
+        summary.paused += 1;
+        continue;
+      }
+    }
     if (theirs.length > 0) {
       const { count } = await prisma.partnerWebhookDelivery.createMany({
         data: theirs.map((c) => ({

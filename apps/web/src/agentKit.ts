@@ -64,6 +64,7 @@ export const CLIENTS: ClientSetup[] = [
       "Generate an API key in Settings. Send it as Authorization: Bearer on every call; never put it in a URL.",
       "Poll: call the MCP tool get_new_alerts, passing back next_cursor each time, about once a minute.",
       "Push: hold the Model Alert websocket below open and send the key as the first message; each alert arrives as JSON the moment it fires.",
+      "Or set a webhook in Settings: each alert is POSTed to your https address, signed with HMAC-SHA256 so you can check it came from us.",
     ],
     snippet: (api) =>
       `curl -s ${mcpUrl(api)} \\\n` +
