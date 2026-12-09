@@ -31,6 +31,9 @@ const exam = {
     ],
     pooled: { trades: 10, meanReturnPct: 3, ladderMeanPct: -2, planChanges: 0 },
   },
+  seats: {
+    seats: [{ seat: "catcher", name: "Catcher", calls: 40, layers: [{ name: "baseline", trades: 40 }] }],
+  },
 };
 
 describe("exit model runs", () => {
@@ -53,11 +56,13 @@ describe("exit model runs", () => {
     expect(v.test.fdsaDefault).toEqual(summary(1));
     expect(v.stack).toEqual(exam.stack);
     expect(v.rolling).toEqual(exam.rolling);
+    expect(v.seats).toEqual(exam.seats.seats);
     const bare = exitRunView({ ...v, learnerCut: null, exam: { tuned: null, learned: null } });
     expect(bare.learner).toBeNull();
     expect(bare.test).toEqual({ tuned: null, learned: null, ladder: null, fdsaDefault: null });
     expect(bare.stack).toBeNull();
     expect(bare.rolling).toBeNull();
+    expect(bare.seats).toBeNull();
   });
 
   describe.skipIf(!dbAvailable)("from the database", () => {

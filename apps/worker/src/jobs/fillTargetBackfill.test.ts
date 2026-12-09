@@ -88,7 +88,8 @@ describe.skipIf(!dbAvailable)("fill-target backfill", () => {
     const graded = await prisma.candidateOutcome.findUniqueOrThrow({ where: { id: row.id } });
     expect(graded.fillSource).toBe("bars-1s");
     expect(graded.fillPriceUsd).toBeCloseTo(1.01);
-    expect(graded.fillAt).toEqual(new Date(ANCHOR + 18_000));
+    // The fill at the alert (no delay since 2026-12-09): the first tick the bars give at or after the call.
+    expect(graded.fillAt).toEqual(new Date(ANCHOR + 4_000));
     expect(graded.fillHit2xAt).not.toBeNull();
     expect(graded.fillWin).toBe(true);
     expect(graded.fillReturnPct).toBeCloseTo((2 * FILL_NET_FACTOR - 1) * 100);

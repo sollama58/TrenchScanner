@@ -4,7 +4,7 @@ import { CURRENT_FEATURE_TRANSFORM } from "../curation/featureTransform.js";
 import { ENTRY_TIMER_FEATURE_NAMES, type EntryTimerParams } from "../curation/entryTimer.js";
 import { FDSA_LAB_FRICTIONS, LADDER_AS_FDSA_PLAN, labPrePointsFromPath, type LabTrade } from "./exitLab.js";
 import { FDSA_DEFAULT_EXIT_PLAN } from "./exitPlan.js";
-import { entrySeriesOfTrade, examStack, goalHitFrom, stackEntrySec } from "./stackExam.js";
+import { StackSeatExam, entrySeriesOfTrade, examStack, goalHitFrom, stackEntrySec } from "./stackExam.js";
 
 /** A trade from a price function of seconds after the alert, one point a second for `secs`. */
 function trade(id: string, rel: (sec: number) => number, secs = 1_800): LabTrade {
@@ -60,12 +60,13 @@ describe("entry series of a lab trade", () => {
     const s = entrySeriesOfTrade(runner("r"))!;
     expect(s).not.toBeNull();
     expect(s.coveredSec).toBe(1_800);
-    expect(entrySeriesOfTrade({ ...runner("r"), points: [{ sec: 0, rel: 1 }], coveredSec: 5 })).toBeNull();
+    // No price at or before the alert: nothing to buy at.
+    expect(entrySeriesOfTrade({ ...runner("r"), pre: [], points: [{ sec: 5, rel: 1 }] })).toBeNull();
   });
 
   it("buys at the first checkpoint at or over the cutoff, or skips", () => {
     const s = entrySeriesOfTrade(runner("r"))!;
-    expect(stackEntrySec(constantTimer(0.4), s)).toBe(16);
+    expect(stackEntrySec(constantTimer(0.4), s)).toBe(0);
     expect(stackEntrySec(constantTimer(0.6), s)).toBeNull();
   });
 });
@@ -123,5 +124,40 @@ describe("stack exam", () => {
     const noTimer = examStack(trades, { ...opts, entry: null });
     expect(noTimer.entryModel).toBe(false);
     expect(noTimer.layers.map((l) => l.name)).toEqual(["baseline", "exit"]);
+  });
+});
+
+describe("stack by seat", () => {
+  it("prices each seat's calls on every layer, the timer's skips as no trade", () => {
+    const exam = new StackSeatExam({
+      entry: constantTimer(0.4),
+      ladder: LADDER_AS_FDSA_PLAN,
+      exitPlan: FDSA_DEFAULT_EXIT_PLAN,
+      learned: null,
+      frictions: FDSA_LAB_FRICTIONS,
+    });
+    expect(exam.add("a", "Alpha", runner("r1"))).toBe(true);
+    expect(exam.add("a", "Alpha 2", dud("d1"))).toBe(true);
+    expect(exam.add("b", null, runner("r2"))).toBe(true);
+    expect(exam.add("b", null, { ...runner("x"), points: [{ sec: 0, rel: 1 }] })).toBe(false);
+    const rows = exam.rows();
+    expect(rows.map((r) => [r.seat, r.name, r.calls])).toEqual([
+      ["a", "Alpha 2", 2],
+      ["b", null, 1],
+    ]);
+    expect(rows[0]!.layers.map((l) => l.name)).toEqual(["baseline", "entry", "exit", "stack"]);
+    expect(rows[1]!.layers[0]!.meanReturnPct!).toBeGreaterThan(0);
+    const skipAll = new StackSeatExam({
+      entry: constantTimer(0.6),
+      ladder: LADDER_AS_FDSA_PLAN,
+      exitPlan: FDSA_DEFAULT_EXIT_PLAN,
+      learned: null,
+      frictions: FDSA_LAB_FRICTIONS,
+    });
+    skipAll.add("a", null, runner("r"));
+    expect(skipAll.rows()[0]!.layers.find((l) => l.name === "stack")).toMatchObject({
+      trades: 0,
+      skipped: 1,
+    });
   });
 });

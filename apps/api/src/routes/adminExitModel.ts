@@ -22,6 +22,8 @@ interface ExamShape {
   stack?: unknown;
   /** The rolling exam (core's fdsa/exitRolling.ts), on runs since it was added. */
   rolling?: unknown;
+  /** Each seat's calls on the stack's layers (core's StackSeatExam), on runs since it was added. */
+  seats?: { seats?: unknown } | null;
 }
 
 /** The figures a run is compared on, from its stored exam. */
@@ -61,6 +63,7 @@ export function exitRunView(row: {
     },
     stack: exam.stack ?? null,
     rolling: exam.rolling ?? null,
+    seats: exam.seats?.seats ?? null,
   };
 }
 

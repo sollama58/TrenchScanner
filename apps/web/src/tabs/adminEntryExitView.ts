@@ -36,7 +36,7 @@ export interface EntryTimerExam {
   } | null;
 }
 
-/** One day of a rolling exam as a table row: every call at 16 s against the timer's buys. */
+/** One day of a rolling exam as a table row: every call at the alert against the timer's buys. */
 export interface EntryRollingRow {
   day: string;
   trainCoins: number | null;
@@ -71,10 +71,10 @@ export interface EntryTimerReport {
   calls: number;
   byStatus: Record<string, number>;
   graded: number;
-  allAt16s: EntrySide;
+  allAtAlert: EntrySide;
   timerBuys: EntrySide;
-  timerBuysAt16s: EntrySide;
-  timerSkipsAt16s: EntrySide;
+  timerBuysAtAlert: EntrySide;
+  timerSkipsAtAlert: EntrySide;
   buysBySec: Record<string, number>;
   model: {
     id: string;
@@ -89,7 +89,7 @@ export interface EntryTimerReport {
 }
 
 /** The checkpoints the timer scores at, in seconds after the call (curation/entryTimer.ts). */
-export const ENTRY_CHECKPOINTS_SEC = [16, 30, 45, 60, 90, 120, 180, 240, 300] as const;
+export const ENTRY_CHECKPOINTS_SEC = [0, 15, 30, 45, 60, 90, 120, 180, 240, 300] as const;
 
 /** "33.7% (30.5-37.0%)", or a dash with no sample. */
 export function hitText(s: Pick<EntrySide, "hitRate" | "hitLower" | "hitUpper">): string {
@@ -107,7 +107,7 @@ export function returnText(pctValue: number | null | undefined, halfWidth?: numb
   return `${sign}${pctValue.toFixed(1)}%${hw}`;
 }
 
-/** The newest model's exam as rows: the 16-second buy against the timer's buys, on held-out coins. */
+/** The newest model's exam as rows: the buy at the alert against the timer's buys, on held-out coins. */
 export function entryExamRows(
   exam: Partial<EntryTimerExam> | null | undefined,
 ): { label: string; trades: number; hitRate: number | null; returnPct: number | null }[] {
@@ -116,7 +116,7 @@ export function entryExamRows(
   const buys = exam.buys ?? 0;
   return [
     {
-      label: "Every call, bought at 16 s",
+      label: "Every call, bought at the alert",
       trades: coins,
       hitRate: coins > 0 ? (exam.baseWins ?? 0) / coins : null,
       returnPct: coins > 0 ? (exam.baseReturnPct ?? null) : null,
@@ -379,6 +379,23 @@ export interface ExitModelRun {
   stack?: StackExamView | null;
   /** The rolling exam (core's fdsa/exitRolling.ts); absent or null on runs before it. */
   rolling?: ExitRollingView | null;
+  /** Each seat's calls on the stack's layers (core's StackSeatExam); absent or null on runs before it. */
+  seats?: StackSeatView[] | null;
+}
+
+export interface StackSeatView {
+  seat: string;
+  name: string | null;
+  calls: number;
+  layers: StackLayerView[];
+}
+
+/** The newest run's seat table, and the run it came from; null before any run has one. */
+export function latestSeats(
+  runs: readonly ExitModelRun[],
+): { run: ExitModelRun; seats: StackSeatView[] } | null {
+  for (const run of runs) if (Array.isArray(run.seats)) return { run, seats: run.seats };
+  return null;
 }
 
 /** The exit lab's rolling exam: a rule picked before each day, graded on the day. */
@@ -416,9 +433,9 @@ export interface StackExamView {
 
 /** What each layer buys and how it sells, in the order the Stack tab lists them. */
 export const STACK_LAYER_LABEL: Record<StackLayerView["name"], { label: string; note: string }> = {
-  baseline: { label: "Baseline", note: "Every call at 16 s, sold on the bot's ladder" },
+  baseline: { label: "Baseline", note: "Every call bought at the alert, sold on the bot's ladder" },
   entry: { label: "+ Entry model", note: "The entry timer's buys, sold on the bot's ladder" },
-  exit: { label: "+ Exit model", note: "Every call at 16 s, sold on the exit model" },
+  exit: { label: "+ Exit model", note: "Every call bought at the alert, sold on the exit model" },
   stack: { label: "Full stack", note: "The entry timer's buys, sold on the exit model" },
 };
 

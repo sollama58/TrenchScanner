@@ -20,8 +20,8 @@ import {
  * decision on every tick is the real engine's (decideAdaptiveExit), so the lab and the desk can't
  * drift apart.
  *
- * Frictions, from the desk's first 14 trades (2026-11-02 to 11-04): the fill lands about 16 s after
- * the alert (verdict p50 11 s, fill p50 16 s), the paper pass prices open positions every 10 s
+ * Frictions: the fill at the alert itself (owner decision 2026-12-09, no artificial delay; until then
+ * 16 s, the desk's alert-to-fill time on its first 14 trades, 2026-11-02 to 11-04), the paper pass prices open positions every 10 s
  * (PAPER_TRADING_INTERVAL_MS), and every fill pays the desk's 1% fill penalty. A sale fills at the
  * price a couple of seconds after the tick that decided it, so a crash between ticks fills through
  * the floor as it did live (VC on 2026-11-03: floor 1.50x, filled at 1.10x).
@@ -87,9 +87,9 @@ export interface LabFrictions {
   fillPenaltyPct: number;
 }
 
-/** The desk as it ran on 2026-11-02 to 11-04. */
+/** The desk's pricing and fill penalty, entered at the alert (see the module comment). */
 export const FDSA_LAB_FRICTIONS: LabFrictions = {
-  entryDelaySec: 16,
+  entryDelaySec: 0,
   tickSec: 10,
   sellDelaySec: 2,
   fillPenaltyPct: 1,

@@ -67,7 +67,7 @@ export function winTargetSpec(rule: WinTargetRule = active): WinTargetSpec {
 export function describeWinTarget(rule: WinTargetRule = active): string {
   const s = winTargetSpec(rule);
   return s.base === "fill"
-    ? `${s.multiple}x on the price a buyer could have bought at (the price 16 seconds after the alert, plus 1%) within ${s.windowMinutes} minutes of the alert, without first falling ${s.stopPct}% below it`
+    ? `${s.multiple}x on the price a buyer could have bought at (the price at the alert, plus 1%) within ${s.windowMinutes} minutes of the alert, without first falling ${s.stopPct}% below it`
     : `${s.multiple}x on the alert price within ${s.windowMinutes} minutes of the alert, without first falling ${s.stopPct}% below it`;
 }
 

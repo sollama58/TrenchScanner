@@ -157,7 +157,7 @@ const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
 /**
  * The exam as heartbeat meta: goal hit rates and net returns (sold on the exit model) of the
- * 16-second buy and the timer's buys.
+ * buy at the alert and the timer's buys.
  */
 export function examMeta(exam: EntryTimerExam): JobRunMeta {
   return {

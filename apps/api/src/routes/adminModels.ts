@@ -75,7 +75,7 @@ export async function registerAdminModelRoutes(
   app.get("/models/explain", async () => opts.reports.lineup());
   // Schedule, caps, label rule, roster and the active models' training windows.
   await registerAdminModelsDeskRoutes(app, opts);
-  // The entry timer's shadow record: its buys against every call bought at 16 s.
+  // The entry timer's shadow record: its buys against every call bought at the alert.
   await registerAdminEntryTimerRoutes(app);
   // The exit model's saved runs: the tuned rule and the learned trader, run by run.
   await registerAdminExitModelRoutes(app);

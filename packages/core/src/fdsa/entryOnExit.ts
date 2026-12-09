@@ -118,7 +118,7 @@ export function entryExitRows(coin: EntryExitCoin): BoostingRow[] {
 
 /**
  * The timer's policy on coins it never saw: the first checkpoint at or over the cutoff is its buy.
- * Wins are goal hits from the fill, returns are net on the exit model, beside every coin at 16 s.
+ * Wins are goal hits from the fill, returns are net on the exit model, beside every coin at the alert.
  */
 export function examEntryOnExit(params: EntryTimerParams, coins: readonly EntryExitCoin[]): EntryTimerExam {
   const exam: EntryTimerExam = {

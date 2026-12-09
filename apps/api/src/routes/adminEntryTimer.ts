@@ -12,7 +12,7 @@ import { wilsonBounds } from "@trenchscanner/core/wilson";
 /**
  * GET /admin/models/entry-timer (and /stats/ops/models/entry-timer): the entry timer's shadow
  * record (core's curation/entryTimer.ts; owner decision 2026-12-08, shadow first). Over the
- * graded calls of the last `days`: every call bought at 16 s, against the calls the timer bought,
+ * graded calls of the last `days`: every call bought at the alert, against the calls the timer bought,
  * at the checkpoint it bought at. Plus the decisions not graded yet, the newest model's exam, and
  * the stack's layers on those calls (liveStack). Read-only.
  */
@@ -93,14 +93,14 @@ export async function buildEntryTimerReport(days: number, now = Date.now()) {
     calls: calls.length,
     byStatus,
     graded: graded.length,
-    // Every graded call, bought at 16 s: the pool the timer picks from.
-    allAt16s: summarizeSide(graded.map((c) => ({ won: c.baseWon!, returnPct: c.baseReturnPct! }))),
+    // Every graded call, bought at the alert: the pool the timer picks from.
+    allAtAlert: summarizeSide(graded.map((c) => ({ won: c.baseWon!, returnPct: c.baseReturnPct! }))),
     // The calls the timer bought, at its own checkpoint.
     timerBuys: summarizeSide(bought.map((c) => ({ won: c.won!, returnPct: c.returnPct! }))),
-    // The same calls, had they been bought at 16 s instead: what the waiting itself was worth.
-    timerBuysAt16s: summarizeSide(bought.map((c) => ({ won: c.baseWon!, returnPct: c.baseReturnPct! }))),
-    // The calls it passed on, at 16 s.
-    timerSkipsAt16s: summarizeSide(
+    // The same calls, had they been bought at the alert instead: what the waiting itself was worth.
+    timerBuysAtAlert: summarizeSide(bought.map((c) => ({ won: c.baseWon!, returnPct: c.baseReturnPct! }))),
+    // The calls it passed on, bought at the alert.
+    timerSkipsAtAlert: summarizeSide(
       graded
         .filter((c) => c.status === "skip")
         .map((c) => ({ won: c.baseWon!, returnPct: c.baseReturnPct! })),
