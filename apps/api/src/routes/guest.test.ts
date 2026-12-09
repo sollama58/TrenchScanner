@@ -154,6 +154,7 @@ describe.skipIf(!dbAvailable)("guest feed", () => {
       windows: number[];
       models: { windows: { days: number }[] }[];
       kol: { days: number; minPicks: number }[];
+      kolBoard: { days: number; minPicks: number }[];
     };
     expect(body.windows).toEqual([1, 3, 7]);
     expect(body.models.length).toBeLessThanOrEqual(3);
@@ -161,6 +162,13 @@ describe.skipIf(!dbAvailable)("guest feed", () => {
     expect(body.kol.map((k) => [k.days, k.minPicks])).toEqual([
       [1, 3],
       [3, 6],
+      [7, 10],
+    ]);
+    // The typical KOL over each window a model's own window opens with.
+    expect(body.kolBoard.map((k) => [k.days, k.minPicks])).toEqual([
+      [1, 3],
+      [3, 6],
+      [5, 8],
       [7, 10],
     ]);
   });
