@@ -128,9 +128,8 @@ import { runWalletCohortJob } from "./jobs/walletCohortJob.js";
 import { runWalletWebJob } from "./jobs/walletWebJob.js";
 import { runCoinSimJob } from "./jobs/coinSimJob.js";
 import { entryTimerDueAt, runEntryTimerPass } from "./jobs/entryTimerJob.js";
-import { runEntryTimerTrainingJob } from "./jobs/entryTimerTrainingJob.js";
 import { runPricePathBackfillJob } from "./jobs/pricePathBackfill.js";
-import { runFdsaExitLabJob } from "./jobs/fdsaExitLabJob.js";
+import { runStackJobOffThread } from "./training/runStackJob.js";
 import { runFdsaDecideReplayJob } from "./fdsa/decideReplay.js";
 import { applyKnownSides, applyKolOverrides, runKolWalletsJob } from "./jobs/kolWalletsJob.js";
 import { createNewPairsJobs } from "./jobs/newPairsJob.js";
@@ -1438,12 +1437,13 @@ async function main() {
     ),
   );
   // The FDSA exit lab (fdsaExitLabJob.ts; owner decision 2026-11-07): every 12 hours, replays exit
-  // plans over the recorded price paths and reports the tuned plan. Its first run waits for the slot
+  // plans over the recorded price paths and reports the tuned plan. On a thread of its own, beside
+  // the seats' training (runStackJob.ts; user decision 2026-12-09). Its first run waits for the slot
   // the last successful one set, so a redeploy doesn't re-run a minute of CPU each time.
   schedule("fdsa-exit-lab", () =>
     scheduleInterval(
       "fdsa-exit-lab",
-      takingRunNow("fdsa-exit-lab", () => runFdsaExitLabJob()),
+      takingRunNow("fdsa-exit-lab", () => runStackJobOffThread("fdsa-exit-lab")),
       FDSA_EXIT_LAB_MINUTES,
       {
         deadlineMinutes: 30,
@@ -1457,12 +1457,13 @@ async function main() {
     ),
   );
   // The entry timer's fit (entryTimerTrainingJob.ts; owner decision 2026-12-08, shadow first),
-  // every 12 hours on the recorded price paths. The first boot fits within ten minutes.
+  // every 12 hours on the recorded price paths, on a thread of its own like the exit lab's. The
+  // first boot fits within ten minutes.
   schedule("entry-timer-training", () =>
     scheduleInterval(
       "entry-timer-training",
       takingRunNow("entry-timer-training", () =>
-        withJobLock("entry-timer-training", () => runEntryTimerTrainingJob()),
+        withJobLock("entry-timer-training", () => runStackJobOffThread("entry-timer-training")),
       ),
       ENTRY_TIMER_TRAINING_MINUTES,
       {
