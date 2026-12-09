@@ -182,6 +182,28 @@ describe("runExitLab", () => {
   });
 });
 
+describe("runExitLab pick rules", () => {
+  const popAndDie = path([1, 1.2, 1.5, 1.5, 1.2, 0.9, 0.6, 0.4, 0.3, 0.3], 10);
+  const trades = Array.from({ length: 30 }, (_, i) =>
+    trade(popAndDie, { id: `t${i}`, mint: `M${i}`, alertAt: new Date(Date.UTC(2026, 10, 1, i)) }),
+  );
+
+  it("picks on the train days by the given rule and reports it", async () => {
+    const report = await runExitLab(trades, { frictions: CLEAN, grid: [HOLD_ONLY], pickRule: "recent3" });
+    expect(report.pickRule).toBe("recent3");
+    expect(report.tuned!.plan).toEqual(HOLD_ONLY);
+    expect((await runExitLab(trades, { frictions: CLEAN, grid: [HOLD_ONLY] })).pickRule).toBe("all");
+  });
+
+  it("serves FDSA's default plan under the default rule, never under the others", async () => {
+    const report = await runExitLab(trades, { frictions: CLEAN, grid: [HOLD_ONLY], pickRule: "default" });
+    expect(report.tuned!.plan).toEqual(FDSA_DEFAULT_EXIT_PLAN);
+    expect(report.runnersUp.map((r) => r.plan)).toEqual([HOLD_ONLY]);
+    const all = await runExitLab(trades, { frictions: CLEAN, grid: [HOLD_ONLY], pickRule: "all" });
+    expect(all.runnersUp).toHaveLength(0);
+  });
+});
+
 describe("summarizeLab", () => {
   it("is null-safe on nothing", () => {
     expect(summarizeLab([]).meanReturnPct).toBeNull();

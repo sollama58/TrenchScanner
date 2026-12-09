@@ -8,4 +8,5 @@ export * from "./exitLab.js";
 export * from "./learnedTrader.js";
 export * from "./stackExam.js";
 export * from "./exitSeller.js";
+export * from "./exitPick.js";
 export * from "./exitRolling.js";
