@@ -48,6 +48,7 @@ import {
   loadHackathonTab,
   loadTradingModelsTab,
   loadConnectTab,
+  loadAgentKitTab,
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
@@ -113,6 +114,7 @@ const LazyTradingModelsTab = lazy(() =>
   loadTradingModelsTab().then((m) => ({ default: m.TradingModelsTab })),
 );
 const LazyConnectTab = lazy(() => loadConnectTab().then((m) => ({ default: m.ConnectTab })));
+const LazyAgentKitTab = lazy(() => loadAgentKitTab().then((m) => ({ default: m.AgentKitTab })));
 const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.Landing })));
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
 const SageHost = lazy(() => import("./components/SageView").then((m) => ({ default: m.SageHost })));
@@ -178,6 +180,8 @@ const TRADING_MODELS_TAB = { id: "tradingmodels" as Tab, label: "Trading models"
  * #connect?request=<id>, off the tab bar. Signed in only: a signed-out visitor signs in first.
  */
 const CONNECT_TAB = { id: "connect" as Tab, label: "Connect an app" };
+/** The Agent Kit (Agentic Trading phase 3, 2026-12-09), at #agentkit, off the tab bar; Settings links it. */
+const AGENT_KIT_TAB = { id: "agentkit" as Tab, label: "Agent Kit" };
 /** Asyl, the wallet-link explorer: linked from the sign-in page's footer (the sidebar leaves it out for now). */
 const ASYL_URL = "https://asyl.trenchscanner.app";
 
@@ -498,6 +502,7 @@ export function App() {
   const HackathonTab = loaded.hackathon?.HackathonTab ?? LazyHackathonTab;
   const TradingModelsTab = loaded.tradingmodels?.TradingModelsTab ?? LazyTradingModelsTab;
   const ConnectTab = loaded.connect?.ConnectTab ?? LazyConnectTab;
+  const AgentKitTab = loaded.agentkit?.AgentKitTab ?? LazyAgentKitTab;
   const Landing = loaded.signin?.Landing ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
@@ -596,6 +601,7 @@ export function App() {
       HACKATHON_TAB,
       TRADING_MODELS_TAB,
       CONNECT_TAB,
+      AGENT_KIT_TAB,
     ].find((t) => t.id === tab)?.label ?? "";
   const loaderLabel =
     session.state === "signed-in" || session.state === "guest"
@@ -780,6 +786,10 @@ export function App() {
                 <Suspense fallback={<Boot />}>
                   <TradingModelsTab guest />
                 </Suspense>
+              ) : tab === "agentkit" ? (
+                <Suspense fallback={<Boot />}>
+                  <AgentKitTab guest />
+                </Suspense>
               ) : (
                 <GuestLocked
                   label={
@@ -836,6 +846,7 @@ export function App() {
                   {tab === "hackathon" && <HackathonTab />}
                   {tab === "tradingmodels" && <TradingModelsTab />}
                   {tab === "connect" && <ConnectTab />}
+                  {tab === "agentkit" && <AgentKitTab />}
                 </Suspense>
               </SectionBoundary>
             </div>

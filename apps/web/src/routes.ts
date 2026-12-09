@@ -14,7 +14,8 @@ export type Tab =
   | "simulator"
   | "hackathon"
   | "tradingmodels"
-  | "connect";
+  | "connect"
+  | "agentkit";
 
 /**
  * #login: the signed-out sign-in page (user ask 2026-12-09), apart from the home page at the bare
@@ -41,6 +42,9 @@ export function tabFromHash(): Tab {
   // Connecting an AI app (claude.ai, ChatGPT) to the MCP server (Agentic Trading, 2026-12-09): the
   // OAuth authorize endpoint sends the browser here with the request's id after a "?".
   if (h.startsWith("connect?")) return "connect";
+  // The Agent Kit (Agentic Trading phase 3, 2026-12-09): connecting your own AI agent, opened from
+  // Settings, with no tab-bar entry.
+  if (h === "agentkit") return "agentkit";
   // Top filters used to be its own tab; it is a card on the Filters tab now, so old links land there.
   if (h === "top") return "filters";
   // The trading bot was its own tab; it is a section of Admin now. A section lives at #admin/<id>.
@@ -88,6 +92,7 @@ type SimulatorTabModule = typeof import("./tabs/SimulatorTab");
 type HackathonTabModule = typeof import("./tabs/HackathonTab");
 type TradingModelsTabModule = typeof import("./tabs/TradingModelsTab");
 type ConnectTabModule = typeof import("./tabs/ConnectTab");
+type AgentKitTabModule = typeof import("./tabs/AgentKitTab");
 type SignInModule = typeof import("./components/Landing");
 
 /**
@@ -106,6 +111,7 @@ export const loaded: {
   hackathon?: HackathonTabModule;
   tradingmodels?: TradingModelsTabModule;
   connect?: ConnectTabModule;
+  agentkit?: AgentKitTabModule;
   /**
    * The sign-in page. index.html starts its code with the page's on a first visit, so it is
    * usually here before the session check says "signed out"; rendered through React.lazy it still
@@ -130,6 +136,8 @@ export const loadTradingModelsTab = () =>
   import("./tabs/TradingModelsTab").then((m) => (loaded.tradingmodels = m));
 /** Loaded when an AI app's sign-in sends someone to #connect: never warmed. */
 export const loadConnectTab = () => import("./tabs/ConnectTab").then((m) => (loaded.connect = m));
+/** Loaded when someone opens #agentkit (from Settings): never warmed. */
+export const loadAgentKitTab = () => import("./tabs/AgentKitTab").then((m) => (loaded.agentkit = m));
 export const loadSignIn = () => import("./components/Landing").then((m) => (loaded.signin = m));
 
 /**
@@ -200,4 +208,6 @@ export const TAB_DATA: Record<Tab, string[]> = {
   tradingmodels: [],
   // Nothing warmed: opened by an AI app's sign-in link.
   connect: [],
+  // Nothing warmed: static setup text, opened from Settings.
+  agentkit: [],
 };

@@ -131,7 +131,9 @@ export async function registerOAuthRoutes(
       token_endpoint: `${issuer}/oauth/token`,
       registration_endpoint: `${issuer}/oauth/register`,
       revocation_endpoint: `${issuer}/oauth/revoke`,
-      scopes_supported: [MCP_SCOPE],
+      // offline_access is accepted and ignored (a refresh token always comes back); ChatGPT's
+      // connector asks for it only when the metadata lists it.
+      scopes_supported: [MCP_SCOPE, "offline_access"],
       response_types_supported: ["code"],
       response_modes_supported: ["query"],
       grant_types_supported: ["authorization_code", "refresh_token"],
