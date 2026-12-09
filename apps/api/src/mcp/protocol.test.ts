@@ -333,11 +333,12 @@ describe("MCP protocol, 2026-07-28", () => {
   });
 
   it("refuses mismatched or missing headers with HeaderMismatch", async () => {
-    for (const extra of [
+    const mismatches: Record<string, string>[] = [
       { "mcp-protocol-version": "2025-11-25" },
       { "mcp-method": "tools/list" },
       { "mcp-name": "refuse" },
-    ]) {
+    ];
+    for (const extra of mismatches) {
       const res = await handleMcpPost(spec, modern("tools/call", { name: "echo" }, extra), ctx);
       expect(res.status).toBe(400);
       expect((res.body as { error: { code: number } }).error.code).toBe(JSONRPC.HEADER_MISMATCH);
