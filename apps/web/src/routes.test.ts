@@ -77,6 +77,15 @@ describe("connecting an AI app", () => {
   });
 });
 
+describe("the Agent Kit", () => {
+  it("is what #agentkit asks for, drawn for every reader and never warmed", () => {
+    at("#agentkit");
+    expect(tabFromHash()).toBe("agentkit");
+    expect(resolveTab("agentkit", { isAdmin: false, portfolioOn: false })).toBe("agentkit");
+    expect(TAB_DATA.agentkit).toEqual([]);
+  });
+});
+
 describe("the Trading Models page", () => {
   it("is what #tradingmodels asks for, drawn for every reader and never warmed", () => {
     at("#tradingmodels");

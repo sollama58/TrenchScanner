@@ -48,7 +48,8 @@ export function ConnectedAppsPanel() {
       <p className="small muted">
         Add TrenchScanner to claude.ai, ChatGPT or any MCP client as a custom connector at{" "}
         <code className="num">{`${API_URL}/mcp`}</code>. The app sends you here to sign in and approve it.
-        Connected apps can read alerts and coin data. They can&apos;t trade or change anything.
+        Connected apps can read alerts and coin data. They can&apos;t trade or change anything. The{" "}
+        <a href="#agentkit">Agent Kit</a> has setup steps for each app, project instructions and prompts.
       </p>
       {error && <p className="error small">{error}</p>}
       {apps === null ? (

@@ -85,6 +85,7 @@ Apps that sign users in themselves (claude.ai and ChatGPT custom connectors, Cur
 - **Tools** (`apps/api/src/mcp/server.ts`, `data.ts`): `get_new_alerts` (the poll, with a cursor), `get_alert` (one call and its outcome), `get_token`, `get_token_narrative`, `get_price_history`, `search_tokens`, `get_track_record`, `list_models`, `get_market_conditions`. Resources: `trenchscanner://rules`, `trenchscanner://alerts/latest`, `trenchscanner://token/{mint}`. Four prompts.
 - **What it shows** is what an alert card and the token view show a subscriber (owner decision 2026-12-09): no AI judge verdict, no model inputs, no Narrative seat rationale, no holder or trade wallet lists, no other user's filters. Launcher-written text is marked untrusted. Only coins the scanner tracks (or the caller traded) can be read; paid Utilities lookups stay in the dashboard.
 - **Limits**: 60 tool calls a minute per key (`MCP_CALLS_PER_MINUTE`, `apps/api/src/routes/mcp.ts`). Reads come from Postgres and the shared report caches, never a per-request upstream call.
+- **Agent Kit** (`#agentkit`, linked from Settings > Connected apps; `apps/web/src/agentKit.ts`): setup steps for Claude, ChatGPT, Claude Code, Cursor and users' own code, project instructions to paste into the agent, and prompts. Its test checks every tool and prompt it names exists on the server and that no credential is in the text.
 - The entry timer and exit model are not exposed until they leave shadow.
 
 ### Telegram alerts

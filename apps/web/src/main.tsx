@@ -14,6 +14,7 @@ import {
   loadHackathonTab,
   loadTradingModelsTab,
   loadConnectTab,
+  loadAgentKitTab,
   tabFromHash,
 } from "./routes";
 import { firstScreenLoaded } from "./cache";
@@ -49,6 +50,7 @@ else if (tab === "simulator") void loadSimulatorTab();
 else if (tab === "hackathon") void loadHackathonTab();
 else if (tab === "tradingmodels") void loadTradingModelsTab();
 else if (tab === "connect") void loadConnectTab();
+else if (tab === "agentkit") void loadAgentKitTab();
 // A signed-out visitor needs the sign-in code next. index.html starts the sign-in page's showcase
 // when this browser has no saved session: fetch the code now then, else once the session check says so.
 if (window.__boot?.["/guest/best"]) void loadSignIn();
