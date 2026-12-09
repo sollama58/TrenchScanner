@@ -1,10 +1,9 @@
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import {
   createLogger,
-  ENTRY_TIMER_PRE_SEC,
   examStack,
   FDSA_LAB_FRICTIONS,
-  fitStackEntryTimer,
+  LAB_PRE_SEC,
   LADDER_AS_FDSA_PLAN,
   labPointsFromPath,
   labPrePointsFromPath,
@@ -138,8 +137,8 @@ export async function loadLabTrades(
         mint: a.mint,
         alertAt: a.alertAt,
         points,
-        // For the stack exam's entry timer: its pre-call inputs and how far the recording reaches.
-        pre: labPrePointsFromPath(rows, covering.startAt, a.alertAt, ENTRY_TIMER_PRE_SEC),
+        // The learned trader's run-in inputs (the seconds before the call) and how far the recording reaches.
+        pre: labPrePointsFromPath(rows, covering.startAt, a.alertAt, LAB_PRE_SEC),
         coveredSec: Math.min(
           LAB_MAX_SEC_AFTER_ALERT,
           Math.floor((covering.endAt.getTime() - a.alertAt.getTime()) / 1_000),
@@ -263,12 +262,10 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
 }
 
 /**
- * The stack exam (core's fdsa/stackExam.ts; user decision 2026-12-08, "Net return, hit rate
- * beside"): the entry timer and the exit model together on the lab's later coins. Both are fitted
- * on the lab's earlier coins only: the exit model is the lab's own pick, and an entry timer is
- * fitted here on the same earlier coins (the served one saw the later coins too), labelled by what
- * each buy returns sold on that exit model. Null when the
- * lab picked no plan.
+ * The exit exam (core's fdsa/stackExam.ts; user decision 2026-12-08, "Net return, hit rate
+ * beside"): the exit model against the bot's ladder on the lab's later coins, each bought at its
+ * alert. The exit model is the lab's own pick, fitted on the earlier coins only. Null when the lab
+ * picked no plan. (The entry timer's layers left with the entry model, owner decision 2026-12-09.)
  */
 export async function runStackExam(
   trades: readonly LabTrade[],
@@ -277,7 +274,6 @@ export async function runStackExam(
 ): Promise<{ exam: StackExam; models: StackModels } | null> {
   if (!lab.tuned) return null;
   const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
-  const train = sorted.slice(0, lab.trades.train);
   const test = sorted.slice(lab.trades.train);
   const learned: LearnedTrader | null =
     learnedModel && lab.learned
@@ -290,11 +286,7 @@ export async function runStackExam(
           train: lab.learned.train,
         }
       : null;
-  // The timer learns on what a buy returns sold on this run's exit model (entryOnExit.ts).
-  const entry = await fitStackEntryTimer(train, { plan: lab.tuned.plan, learned }, lab.frictions);
-  await yieldLoop();
   const models: StackModels = {
-    entry,
     ladder: LADDER_AS_FDSA_PLAN,
     exitPlan: lab.tuned.plan,
     learned,
@@ -303,16 +295,16 @@ export async function runStackExam(
   return { exam: examStack(test, models), models };
 }
 
-/** The stack's models as the exam ran them: fitted on the lab's earlier coins only. */
+/** The exit model and the ladder as the exam ran them: the model fitted on the lab's earlier coins only. */
 type StackModels = ConstructorParameters<typeof StackSeatExam>[0];
 
 /** Most seat calls replayed: each is one call's path in memory only while it is replayed. */
 export const SEAT_EXAM_MAX_CALLS = 40_000;
 
 /**
- * Every seat's calls since the lab's split on the stack's layers (core's StackSeatExam): each call
- * at its own alert, on the recorded path covering it. Calls on a coin the lab trained on (its first
- * alert before the split) are left out, so every figure is on coins neither model saw.
+ * Every seat's calls since the lab's split on the ladder and the exit model (core's StackSeatExam):
+ * each call at its own alert, on the recorded path covering it. Calls on a coin the lab trained on
+ * (its first alert before the split) are left out, so every figure is on coins the model never saw.
  */
 export async function runSeatExam(
   testFrom: Date,
@@ -369,7 +361,7 @@ export async function runSeatExam(
         mint: c.mint,
         alertAt: c.alertAt,
         points,
-        pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, ENTRY_TIMER_PRE_SEC),
+        pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
         coveredSec: Math.min(
           LAB_MAX_SEC_AFTER_ALERT,
           Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000),

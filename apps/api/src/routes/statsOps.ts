@@ -84,7 +84,6 @@ export const OPS_READS: readonly string[] = [
   "/models/ranking",
   "/models/calls/:id",
   "/models/desk",
-  "/models/entry-timer",
   "/models/exit",
   "/feed-sim",
   // routes/adminUsage.ts

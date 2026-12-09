@@ -53,8 +53,8 @@ export interface LabTrade {
   /** Claude's own entry plan, when FDSA reviewed the coin and planned a trade. */
   claudePlan?: FdsaExitPlan | null;
   /**
-   * The recorded seconds before the alert (negative `sec`, oldest first, the same `rel` scale), for
-   * the entry timer's pre-call inputs in the stack exam (stackExam.ts). The replay never reads them.
+   * The recorded seconds before the alert (negative `sec`, oldest first, the same `rel` scale): the
+   * learned trader's run-in inputs (learnedTrader.ts). The replay never reads them.
    */
   pre?: readonly LabPoint[];
   /**
@@ -558,6 +558,9 @@ export async function runExitLab(
     ...(learnedModel ? { learnedModel } : {}),
   };
 }
+
+/** Seconds before the alert a lab trade's `pre` reaches back (the learned trader's pre-buy inputs). */
+export const LAB_PRE_SEC = 60;
 
 /**
  * The recorded seconds in the `preSec` before the alert, on the same scale labPointsFromPath gives

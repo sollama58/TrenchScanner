@@ -130,10 +130,11 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     expect(exam.tuned).toBeTruthy();
     expect(exam.learnedModel).toBeUndefined();
     expect(saved.learner === null).toBe(exam.learned === null);
-    // The stack exam on the later coins: with too few coins to fit an entry timer, the baseline
-    // (16 s, ladder) and the exit model alone, each with net return and the goal hit rate.
-    const stack = exam.stack as { coins: number; entryModel: boolean; layers: { name: string }[] };
-    expect(stack.entryModel).toBe(false);
+    // The stack exam on the later coins: every call at its alert, sold on the ladder (baseline)
+    // and on the exit model, each with net return and the goal hit rate. No entry layers since the
+    // entry model's removal (2026-12-09).
+    const stack = exam.stack as { coins: number; entryModel?: boolean; layers: { name: string }[] };
+    expect(stack.entryModel).toBeUndefined();
     expect(stack.layers.map((l) => l.name)).toEqual(["baseline", "exit"]);
     expect(meta.stackCoins).toBe(stack.coins);
     expect(meta.stack_baseline).toMatchObject({ trades: stack.coins });

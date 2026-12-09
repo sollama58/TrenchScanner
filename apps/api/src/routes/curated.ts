@@ -399,7 +399,7 @@ export function createReportCaches(env: Env) {
     tokenSageShowcase: createTokenSageShowcaseCache(),
     /** The Models tab's "Models vs KOLs" (modelsVsKols.ts), for subscribers and guests alike. */
     modelsVsKols,
-    /** The Trading Models page: the entry timer and exit model (tradingModels.ts). */
+    /** The Trading Models page: the exit model (tradingModels.ts). */
     tradingModels: createTradingModelsCache(),
     weather,
     keepWarm,
@@ -713,7 +713,7 @@ export async function registerCuratedRoutes(
   /** The top three models' 2x/4x/10x rates beside the top KOLs' (modelsVsKols.ts). */
   app.get("/models/vs-kols", () => opts.reports.modelsVsKols());
 
-  /** The Trading Models page (#tradingmodels): the entry timer and the exit model, view-only. */
+  /** The Trading Models page (#tradingmodels): the exit model, view-only. */
   app.get("/trading-models", () => opts.reports.tradingModels());
 
   /** One model's training runs (the Models tab's model detail view). */

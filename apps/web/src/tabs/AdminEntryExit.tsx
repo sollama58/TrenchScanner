@@ -3,11 +3,8 @@ import { usePolling } from "../hooks";
 import { Kpi, Load, Panel, Table, Tag, n, when } from "./adminShared";
 import {
   ENTRY_EXIT_TABS,
-  buysByCheckpoint,
   describePlan,
   describeSavedPlan,
-  entryExamRows,
-  entryRollingRows,
   entryExitTabFromHash,
   exitMixText,
   exitRunFigures,
@@ -22,8 +19,6 @@ import {
   stackLayerReturn,
   STACK_LAYER_LABEL,
   type EntryExitTab,
-  type EntrySide,
-  type EntryTimerReport,
   type ExitLabResponse,
   type ExitModelRun,
   type StackLayerView,
@@ -31,11 +26,12 @@ import {
 } from "./adminEntryExitView";
 
 /**
- * The Admin "Entry + Exit" section (user ask 2026-12-08, project thread "Build a full stack of
- * entry and exit models"): the models that decide when to buy a called coin and when to sell it,
- * apart from the seats that decide which coins to call. Stack is the two together on one exam (the
- * exit lab's stack exam, core's fdsa/stackExam.ts), then one tab per stage: Entry is the entry
- * timer's shadow record (adminEntryTimer.ts), Exit the exit lab's runs (fdsaExitLabJob.ts). Read-only: nothing here changes what the bot or FDSA runs.
+ * The Admin "Exit model" section (user ask 2026-12-08, project thread "Build a full stack of entry
+ * and exit models"; the entry timer was removed 2026-12-09, owner decision "Remove it entirely"):
+ * the model that decides when to sell a called coin, apart from the seats that decide which coins
+ * to call. Against the ladder is the exit lab's stack exam (core's fdsa/stackExam.ts): every call
+ * bought at its alert, sold on the bot's ladder or on the exit model. Exit lab is the lab's runs
+ * (fdsaExitLabJob.ts). Read-only: nothing here changes what the bot or FDSA runs.
  */
 export function EntryExitAdmin() {
   const [tab, setTab] = useState<EntryExitTab>(() => entryExitTabFromHash(window.location.hash));
@@ -64,178 +60,13 @@ export function EntryExitAdmin() {
         ))}
       </div>
       {tab === "stack" && <StackTab />}
-      {tab === "entry" && <EntryTab />}
       {tab === "exit" && <ExitTab />}
     </div>
   );
 }
 
-function WindowPicker({ days, setDays }: { days: number; setDays: (d: number) => void }) {
-  return (
-    <div className="segmented small" role="radiogroup" aria-label="Window">
-      {[1, 7, 14, 30].map((d) => (
-        <button
-          key={d}
-          role="radio"
-          aria-checked={days === d}
-          className={days === d ? "on" : ""}
-          onClick={() => setDays(d)}
-        >
-          {d}d
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function sideRow(label: string, s: EntrySide) {
-  return [
-    label,
-    <span className="num">{n(s.n)}</span>,
-    <span className="num">{hitText(s)}</span>,
-    <span className="num">{returnText(s.meanReturnPct, s.returnHalfWidthPct)}</span>,
-  ];
-}
-
 const pct1 = (v: number | null | undefined) =>
   v === null || v === undefined ? "–" : `${(v * 100).toFixed(1)}%`;
-
-function EntryTab() {
-  const [days, setDays] = useState(7);
-  const q = usePolling<EntryTimerReport>(`/admin/models/entry-timer?days=${days}`, 60_000, String(days));
-  return (
-    <Load q={q}>
-      {(r) => {
-        const examRows = entryExamRows(r.model?.exam);
-        const live = buysByCheckpoint(r.buysBySec);
-        const exam = buysByCheckpoint(r.model?.exam?.buysBySec ?? {});
-        const buys = r.byStatus.buy ?? 0;
-        const decided = buys + (r.byStatus.skip ?? 0);
-        return (
-          <div className="stack">
-            <div className="kpis">
-              <Kpi label="Calls watched" value={n(r.calls)} sub={`last ${r.days} days`} />
-              <Kpi
-                label="Bought"
-                value={decided > 0 ? pct1(buys / decided) : "–"}
-                sub={`${n(buys)} of ${n(decided)} decided`}
-              />
-              <Kpi label="Graded" value={n(r.graded)} sub="30 min after the call" />
-              <Kpi
-                label="Model"
-                value={r.model ? when(r.model.trainedAt) : "none yet"}
-                sub={
-                  r.model ? `${n(r.model.coins)} coins, cutoff ${r.model.threshold.toFixed(3)}` : undefined
-                }
-              />
-            </div>
-
-            <Panel
-              title="Shadow record"
-              note="Live calls, graded on the fill target from each entry: 2x within 30 minutes before -30%, 1% paid on the fill. Shadow only: no bot trades on it. The hit rate's range is 95%, the return's ± is its 95% interval."
-              actions={<WindowPicker days={days} setDays={setDays} />}
-            >
-              <Table
-                head={["Group", "Trades", "Hit rate", "Net return a trade"]}
-                rows={[
-                  sideRow("Every call, bought at the alert (baseline)", r.allAtAlert),
-                  sideRow("The timer's buys, at its checkpoint", r.timerBuys),
-                  sideRow("The same calls, had they been bought at the alert", r.timerBuysAtAlert),
-                  sideRow("The calls it skipped, bought at the alert", r.timerSkipsAtAlert),
-                ]}
-                empty="No graded calls in this window yet."
-              />
-            </Panel>
-
-            <Panel
-              title="When it buys"
-              note="The checkpoint each buy landed on, live and in the newest model's exam. Most buys landing at the alert means waiting adds trades, not quality (entry study, 2026-12-08)."
-            >
-              <Table
-                head={["Seconds after the call", "Live buys", "Exam buys"]}
-                rows={live.map((c, i) => [
-                  <span className="num">{c.sec} s</span>,
-                  <span className="num">
-                    {n(c.buys)} <span className="faint">({pct1(c.share)})</span>
-                  </span>,
-                  <span className="num">
-                    {n(exam[i]?.buys ?? 0)} <span className="faint">({pct1(exam[i]?.share ?? 0)})</span>
-                  </span>,
-                ])}
-              />
-            </Panel>
-
-            <Panel
-              title="Newest model's exam"
-              note="The newest quarter of the training coins, held out of the fit. Each checkpoint is labelled by what a buy there returns sold on the newest exit model (the ladder before the first), after 1% paid each way; the hit rate is the goal from the fill. Refit every 12 hours on the trainer from the last 90 days of called coins' price paths."
-            >
-              {r.model ? (
-                <Table
-                  head={["Group", "Trades", "Hit rate", "Net return a trade"]}
-                  rows={examRows.map((e) => [
-                    e.label,
-                    <span className="num">{n(e.trades)}</span>,
-                    <span className="num">{pct1(e.hitRate)}</span>,
-                    <span className="num">{returnText(e.returnPct)}</span>,
-                  ])}
-                  empty="This model's exam has no coins."
-                />
-              ) : (
-                <p className="muted small">
-                  No model fitted yet: it needs 300 called coins with a recorded path.
-                </p>
-              )}
-            </Panel>
-
-            <Panel
-              title="Day by day"
-              note="The newest fit's rolling exam: for each of the last 14 days, a timer fitted on every call before that day, run on the day's calls, as the trainer would have served it that morning. A run of good or bad days shows here where one held-out quarter hides it. Returns are net, sold on the exit model."
-            >
-              <Table
-                head={[
-                  "Day",
-                  "Fitted on",
-                  "Calls",
-                  "Every call at the alert",
-                  "Timer's buys",
-                  "Their hit rate",
-                  "Their net return",
-                ]}
-                rows={entryRollingRows(r.model?.exam).map((row) => [
-                  row.trainCoins === null ? <strong>{row.day}</strong> : row.day,
-                  <span className="num">{row.trainCoins === null ? "" : n(row.trainCoins)}</span>,
-                  <span className="num">{n(row.coins)}</span>,
-                  <span className="num">{returnText(row.baseReturnPct)}</span>,
-                  <span className="num">{n(row.buys)}</span>,
-                  <span className="num">{pct1(row.buyHitRate)}</span>,
-                  <span className="num">{returnText(row.buyReturnPct)}</span>,
-                ])}
-                empty="No rolling exam yet: it lands with the next fit, once 300 calls come before a day."
-              />
-            </Panel>
-
-            <Panel title="Calls by state" note="A call is watched once, from its first alert.">
-              <Table
-                head={["State", "Calls"]}
-                rows={Object.entries(r.byStatus)
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([s, c]) => [STATUS_LABEL[s] ?? s, <span className="num">{n(c)}</span>])}
-              />
-            </Panel>
-          </div>
-        );
-      }}
-    </Load>
-  );
-}
-
-const STATUS_LABEL: Record<string, string> = {
-  watching: "Watching",
-  buy: "Bought",
-  skip: "Skipped",
-  no_tape: "No tape at the alert",
-  lost: "Lost on a restart",
-};
 
 function ExitTab() {
   const q = usePolling<ExitLabResponse>("/admin/fdsa/lab", 5 * 60_000);
@@ -439,8 +270,8 @@ function ExitRuns() {
 }
 
 /**
- * The whole stack on one exam: each layer adds one model to the baseline, on the same later coins,
- * so each model's share of the result shows on its own.
+ * The exit model against the bot's ladder on one exam: every call bought at its alert on the same
+ * later coins, sold either way.
  */
 function StackTab() {
   const q = usePolling<{ runs: ExitModelRun[] }>("/admin/models/exit", 5 * 60_000);
@@ -452,14 +283,13 @@ function StackTab() {
         return (
           <div className="stack">
             <Panel
-              title="The stack on one exam"
-              note="Every layer on the same called coins, the later ones neither model was fitted on: the entry timer and the exit model are both fitted on the earlier coins of the same run. Net return a trade is after the 1% paid each way; the hit rate beside it is the goal (2x the fill within 15 minutes of the alert, before -50%), which only the entry moves. Total is over every coin, a skipped call counting nothing. Shadow: nothing here trades."
+              title="Exit model against the ladder"
+              note="Every call bought at its alert on the same called coins, the later ones the exit model was not fitted on, sold on the bot's ladder or on the exit model. Net return a trade is after the 1% paid each way; the hit rate beside it is the goal (2x the fill within 15 minutes of the alert, before -50%), which the exit does not move. Total is over every coin. Shadow: nothing here trades."
             >
               {latest ? (
                 <>
                   <p className="muted small">
                     Run {when(latest.run.trainedAt)}, {n(latest.stack.coins)} coins graded
-                    {latest.stack.entryModel ? "" : " (too few coins to fit an entry timer this run)"}
                     {latest.stack.learnedTrader
                       ? ", exit model with the learned trader"
                       : ", exit model's rule alone"}
@@ -469,26 +299,33 @@ function StackTab() {
                 </>
               ) : (
                 <p className="muted small">
-                  No stack exam yet: it lands with the next exit lab run (every 12 hours on the trainer).
+                  No exam yet: it lands with the next exit lab run (every 12 hours on the trainer).
                 </p>
               )}
             </Panel>
 
             <SeatStack runs={d.runs} />
 
-            <LiveStack />
-
-            <Panel title="Run by run" note="Net return a trade of each layer, newest run first.">
+            <Panel
+              title="Run by run"
+              note="Net return a trade on each run's held-out coins, newest run first. Against the ladder is the gap in percentage points."
+            >
               <Table
-                head={["Run", "Coins", "Baseline", "+ Entry", "+ Exit", "Full stack"]}
-                rows={withStack.map((r) => [
-                  when(r.trainedAt),
-                  <span className="num">{n(r.stack?.coins)}</span>,
-                  ...(["baseline", "entry", "exit", "stack"] as const).map((name) => (
-                    <span className="num">{returnText(stackLayerReturn(r.stack, name))}</span>
-                  )),
-                ])}
-                empty="No runs with a stack exam yet."
+                head={["Run", "Coins", "Ladder", "Exit model", "Against the ladder"]}
+                rows={withStack.map((r) => {
+                  const ladder = stackLayerReturn(r.stack, "baseline");
+                  const exit = stackLayerReturn(r.stack, "exit");
+                  return [
+                    when(r.trainedAt),
+                    <span className="num">{n(r.stack?.coins)}</span>,
+                    <span className="num">{returnText(ladder)}</span>,
+                    <span className="num">{returnText(exit)}</span>,
+                    <span className="num">
+                      {pp(ladder === null || exit === null ? null : exit - ladder)}
+                    </span>,
+                  ];
+                })}
+                empty="No runs with an exam yet."
               />
             </Panel>
           </div>
@@ -498,27 +335,26 @@ function StackTab() {
   );
 }
 
-/** Each seat's own calls on the stack's layers, from the newest run. */
+/** Each seat's own calls, ladder against exit model, from the newest run. */
 function SeatStack({ runs }: { runs: readonly ExitModelRun[] }) {
   const latest = latestSeats(runs);
   const layer = (row: StackSeatView, name: StackLayerView["name"]) => row.layers.find((l) => l.name === name);
   return (
     <Panel
       title="By model"
-      note="Every call each alert model made since the run's split, each at its own alert, on coins neither the entry timer nor the exit model was fitted on: the average profit a trade of following that model, bought at the alert and sold on the ladder, or with the entry timer and the exit model. Calls the entry timer skips count as no trade."
+      note="Every call each alert model made since the run's split, each bought at its own alert, on coins the exit model was not fitted on: the average profit a trade of following that model, sold on the ladder or on the exit model."
     >
       {latest ? (
         <Table
-          head={["Model", "Calls", "Ladder", "+ Entry", "+ Exit", "Full stack", "Stack trades"]}
+          head={["Model", "Calls", "Ladder", "Exit model"]}
           rows={latest.seats.map((row) => [
             <strong>{row.name ?? row.seat}</strong>,
             <span className="num">{n(row.calls)}</span>,
-            ...(["baseline", "entry", "exit", "stack"] as const).map((name) => (
+            ...(["baseline", "exit"] as const).map((name) => (
               <span className="num">
                 {returnText(layer(row, name)?.meanReturnPct, layer(row, name)?.returnHalfWidthPct)}
               </span>
             )),
-            <span className="num">{n(layer(row, "stack")?.trades ?? 0)}</span>,
           ])}
           empty="No model made calls in this run's window."
         />
@@ -532,7 +368,7 @@ function SeatStack({ runs }: { runs: readonly ExitModelRun[] }) {
 function StackLayersTable({ layers }: { layers: readonly StackLayerView[] }) {
   return (
     <Table
-      head={["Layer", "How it trades", "Bought", "Net return a trade", "Hit rate", "Total"]}
+      head={["Layer", "How it trades", "Trades", "Net return a trade", "Hit rate", "Total"]}
       rows={layers.map((l) => [
         <strong>{STACK_LAYER_LABEL[l.name]?.label ?? l.name}</strong>,
         <span className="small">{STACK_LAYER_LABEL[l.name]?.note ?? ""}</span>,
@@ -545,34 +381,5 @@ function StackLayersTable({ layers }: { layers: readonly StackLayerView[] }) {
         <span className="num">{returnText(l.totalReturnPct)}</span>,
       ])}
     />
-  );
-}
-
-/** The same layers on live calls: the scanner replays each graded call's own tape (shadow). */
-function LiveStack() {
-  const [days, setDays] = useState(7);
-  const q = usePolling<EntryTimerReport>(`/admin/models/entry-timer?days=${days}`, 60_000, String(days));
-  return (
-    <Panel
-      title="On live calls"
-      note="The same four layers on the calls the scanner graded live: each call's own tape, half an hour after its alert, bought at the alert or where the entry timer bought, sold on the bot's ladder or on the newest exit model. Positions still open at 30 minutes are marked at the last price. Shadow: no bot trades on it."
-      actions={<WindowPicker days={days} setDays={setDays} />}
-    >
-      <Load q={q}>
-        {(r) =>
-          r.liveStack ? (
-            <>
-              <p className="muted small">{n(r.liveStack.calls)} graded calls.</p>
-              <StackLayersTable layers={r.liveStack.layers} />
-            </>
-          ) : (
-            <p className="muted small">
-              No live call graded with an exit model yet: the first lands half an hour after a call, once an
-              exit model is saved.
-            </p>
-          )
-        }
-      </Load>
-    </Panel>
   );
 }

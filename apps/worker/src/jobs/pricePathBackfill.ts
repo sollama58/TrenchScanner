@@ -42,7 +42,7 @@ export const BACKFILL_BATCH = 400;
 export const FIDELITY_SAMPLE = 100;
 /** Alerts newer than this are left to the recorder. */
 const RECENT_MS = 24 * 3_600_000;
-/** Seconds before the alert a rebuilt path reaches back (the entry timer reads a minute). */
+/** Seconds before the alert a rebuilt path reaches back (the learned trader reads a minute of run-in). */
 const PRE_SEC = 120;
 /** Horizons the fidelity check compares returns at, in seconds after the alert. */
 const FIDELITY_HORIZONS_SEC = [60, 300, 900, 1_800] as const;

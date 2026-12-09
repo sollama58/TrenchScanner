@@ -1,5 +1,5 @@
 /**
- * Runs one of the stack's jobs (the exit lab, the entry timer's fit, the calls' stack pricing) on a worker thread -
+ * Runs one of the stack's jobs (the exit lab and the calls' exit pricing) on a worker thread -
  * see runStackJobOffThread. Started only by that function, with the job's name as workerData. The
  * thread has its own database client (core's prisma, loaded fresh in this isolate) and disconnects
  * it before it answers.
