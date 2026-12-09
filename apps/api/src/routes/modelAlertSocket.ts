@@ -1,15 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { RawData, WebSocket } from "ws";
-import { adminWalletSet, prisma, resolveAccess, type Env } from "@trenchscanner/core";
+import { adminWalletSet, type Env } from "@trenchscanner/core";
+import { authenticateApiKey as authenticateKey } from "../apiKeyAuth.js";
 import { ipRateLimitKey } from "../clientIp.js";
 import type { ModelAlertClient, ModelAlertHub } from "../modelAlertHub.js";
-import {
-  hashModelAlertKey,
-  isModelAlertKeyShape,
-  modelAlertKeyAccess,
-  modelAlertKeyDeniedMessage,
-  modelAlertKeyMatches,
-} from "../modelAlertKey.js";
+import { isModelAlertKeyShape } from "../modelAlertKey.js";
 
 /**
  * Failed authentications remembered on this process, per source address (ipRateLimitKey).
@@ -38,9 +33,6 @@ const MAX_PENDING_AUTHS_PER_ADDRESS = 4;
 const AUTH_DEADLINE_MS = 5_000;
 let pendingAuths = 0;
 const pendingByAddress = new Map<string, number>();
-
-/** Stand-in HMAC so a missing row still pays for a constant-time compare. */
-const DUMMY_HASH = "0".repeat(64);
 
 /**
  * Model Alert websocket.
@@ -197,34 +189,6 @@ async function authenticateFrame(
       // Already closed.
     }
   }
-}
-
-async function authenticateKey(
-  secret: string,
-  admins: ReadonlySet<string>,
-  serverSecret: string,
-): Promise<
-  { ok: true; client: Omit<ModelAlertClient, "openedAt"> } | { ok: false; status: 401 | 403; error: string }
-> {
-  if (!isModelAlertKeyShape(secret)) return { ok: false, status: 401, error: "invalid_api_key" };
-  const row = await prisma.userApiKey.findUnique({
-    where: { secretHash: hashModelAlertKey(secret, serverSecret) },
-    select: {
-      id: true,
-      revokedAt: true,
-      secretHash: true,
-      user: { select: { id: true, walletAddress: true } },
-    },
-  });
-  const matches = modelAlertKeyMatches(secret, row?.secretHash ?? DUMMY_HASH, serverSecret);
-  // Unknown and revoked are the same answer, so a revoked key does not connect.
-  if (!row || !matches || row.revokedAt) return { ok: false, status: 401, error: "invalid_api_key" };
-
-  const access = await resolveAccess(row.user.walletAddress, admins);
-  if (!modelAlertKeyAccess(access)) {
-    return { ok: false, status: 403, error: modelAlertKeyDeniedMessage(access.reason) };
-  }
-  return { ok: true, client: { userId: row.user.id, keyId: row.id, walletAddress: row.user.walletAddress } };
 }
 
 /** Header key, or absent when the client will send the first frame. The query string is not read. */
