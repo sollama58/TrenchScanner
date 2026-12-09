@@ -5,6 +5,7 @@ import {
   AUDIT_TRAIL_PLAN,
   LADDER_AS_FDSA_PLAN,
   labPlanGrid,
+  labSplit,
   labPointsFromPath,
   replayExitPlan,
   runExitLab,
@@ -148,6 +149,7 @@ describe("runExitLab", () => {
     const trades = Array.from({ length: 30 }, (_, i) =>
       trade(popAndDie, {
         id: `t${i}`,
+        mint: `M${i}`,
         alertAt: new Date(Date.UTC(2026, 10, 1, i)),
         shortlisted: i % 2 === 0,
         claudePlan: i === 29 ? FDSA_DEFAULT_EXIT_PLAN : null,
@@ -194,5 +196,25 @@ describe("summarizeLab", () => {
     expect(s.captureOfPeak).toBe(0.25);
     expect(s.stopLossMeanPct).toBe(-50);
     expect(s.byReason).toEqual({ floor: 1, stop_loss: 1 });
+  });
+});
+
+describe("lab split", () => {
+  const at = (mint: string, min: number) =>
+    trade(path([1, 1.1]), { id: `${mint}-${min}`, mint, alertAt: new Date(Date.UTC(2026, 10, 1, 0, min)) });
+
+  it("splits by time and keeps a trained coin's later calls out of the graded side", () => {
+    // Six calls, the last third graded: B's second call lands after the cut but B was trained on.
+    const trades = [at("A", 0), at("B", 1), at("C", 2), at("D", 3), at("B", 4), at("E", 5)];
+    const { train, test, trainMints } = labSplit(trades);
+    expect(train.map((t) => t.id)).toEqual(["A-0", "B-1", "C-2", "D-3"]);
+    expect(test.map((t) => t.id)).toEqual(["E-5"]);
+    expect([...trainMints].sort()).toEqual(["A", "B", "C", "D"]);
+  });
+
+  it("keeps a coin's several calls together on the graded side", () => {
+    const trades = [at("A", 0), at("B", 1), at("C", 2), at("D", 3), at("E", 4), at("E", 5)];
+    const { test } = labSplit(trades);
+    expect(test.map((t) => t.id)).toEqual(["E-4", "E-5"]);
   });
 });

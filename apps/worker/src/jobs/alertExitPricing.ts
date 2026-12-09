@@ -2,9 +2,6 @@ import { setImmediate as yieldLoop } from "node:timers/promises";
 import {
   createLogger,
   FDSA_LAB_FRICTIONS,
-  LAB_PRE_SEC,
-  labPointsFromPath,
-  labPrePointsFromPath,
   prisma,
   sellOn,
   type ExitSeller,
@@ -12,7 +9,13 @@ import {
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 import { exitSellerOf } from "./exitModelSeller.js";
-import { labCallContext, LAB_MAX_SEC_AFTER_ALERT } from "./fdsaExitLabJob.js";
+import {
+  callLabTrade,
+  LAB_MAX_SEC_AFTER_ALERT,
+  pathsByMint,
+  STORED_PATH_SELECT,
+  type StoredPath,
+} from "./fdsaExitLabJob.js";
 import { unpackPath } from "./pricePathRecorder.js";
 
 const logger = createLogger("alert-exit-pricing");
@@ -40,8 +43,6 @@ interface CallRow {
   id: string;
   mint: string;
   alertAt: Date;
-  confidence: number | null;
-  calibratedPct: number | null;
   mcapUsd: number | null;
 }
 
@@ -74,7 +75,7 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
   });
   const calls = await prisma.$queryRaw<CallRow[]>`
     SELECT a.id, t."mintAddress" AS mint, a."createdAt" AS "alertAt",
-      a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
+      a."anchorMcapUsd" AS "mcapUsd"
     FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
     WHERE a."exitPricedAt" IS NULL
       AND a."createdAt" >= ${new Date(now - EXIT_PRICING_LOOKBACK_MS)}
@@ -85,12 +86,13 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
   const pricedAt = new Date(now);
   for (let i = 0; i < calls.length; i += MINT_BATCH) {
     const batch = calls.slice(i, i + MINT_BATCH);
-    const paths = await prisma.pricePathRecord.findMany({
-      where: { mint: { in: [...new Set(batch.map((c) => c.mint))] } },
-      select: { mint: true, startAt: true, endAt: true, data: true },
-    });
-    const byMint = new Map<string, typeof paths>();
-    for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
+    const byMint = pathsByMint(
+      await prisma.pricePathRecord.findMany({
+        where: { mint: { in: [...new Set(batch.map((c) => c.mint))] } },
+        select: STORED_PATH_SELECT,
+      }),
+    );
+    const unpacked = new Map<StoredPath, ReturnType<typeof unpackPath> | null>();
     for (const c of batch) {
       const decided = async (exitReturnPct: number | null) =>
         prisma.curatedAlert.update({
@@ -103,34 +105,10 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
         await decided(null);
         continue;
       }
-      const covering = (byMint.get(c.mint) ?? []).find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
-      let returnPct: number | null = null;
-      if (covering) {
-        try {
-          const rows = unpackPath(Buffer.from(covering.data));
-          const points = labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
-            (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
-          );
-          if (points && points.length >= 2)
-            returnPct = priceOnExit(
-              {
-                id: c.id,
-                mint: c.mint,
-                alertAt: c.alertAt,
-                points,
-                pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
-                coveredSec: Math.min(
-                  LAB_MAX_SEC_AFTER_ALERT,
-                  Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000),
-                ),
-                context: labCallContext(c),
-              },
-              exit.seller,
-            );
-        } catch (err) {
-          logger.warn("unreadable price path", { mint: c.mint, error: String(err) });
-        }
-      }
+      // A call whose only path is one rebuilt from the trade tape for an earlier call, ending
+      // inside this call's half hour, waits like one with no path: a recording may still land.
+      const got = callLabTrade(c, byMint, unpacked);
+      const returnPct = typeof got === "string" ? null : priceOnExit(got.trade, exit.seller);
       if (returnPct === null) {
         // The path may still be on the tape: try again until it can't be.
         if (now - c.alertAt.getTime() < EXIT_PRICING_GIVE_UP_MS) {

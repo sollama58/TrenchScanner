@@ -62,17 +62,18 @@ export interface LabTrade {
    * the stack exam's entry grading. Absent: the last point's second.
    */
   coveredSec?: number;
-  /** The call that alerted it, for the learned trader's context inputs (learnedTrader.ts). */
+  /** The coin at the buy, for the learned trader's context inputs (learnedTrader.ts). */
   context?: LabCallContext;
 }
 
-/** What the call said about the coin at its alert (CuratedAlert). */
+/**
+ * The coin at the buy (CuratedAlert), for the learned trader. Nothing the calling seat said: the
+ * exit model must judge a position on the coin alone, whichever model called it (user ask
+ * 2026-12-09, "make sure the Exit models truly operate independently of the Alert Models"; the
+ * seat's confidence and calibrated odds were inputs from 2026-12-09 until then).
+ */
 export interface LabCallContext {
-  /** The calling seat's confidence. */
-  confidence: number | null;
-  /** The seat's calibrated odds of a win for this call, percent. */
-  calibratedPct: number | null;
-  /** Market cap at the alert, USD. */
+  /** Market cap at the buy (the alert), USD. */
   mcapUsd: number | null;
 }
 
@@ -448,6 +449,24 @@ export interface ExitLabOptions {
 }
 
 /**
+ * The lab's split: the earlier trades pick (train), the later ones grade (test). Since the lab
+ * replays every call at its own alert, not just each coin's first (user ask 2026-12-09), one coin
+ * can have calls on both sides of the time cut; its later calls are left out of test, so every
+ * graded trade is on a coin nothing was fitted on. Both sides oldest first.
+ */
+export function labSplit(
+  trades: readonly LabTrade[],
+  testShare = 1 / 3,
+): { train: LabTrade[]; test: LabTrade[]; trainMints: Set<string> } {
+  const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
+  const cut = Math.floor(sorted.length * (1 - testShare));
+  const train = sorted.slice(0, cut);
+  const trainMints = new Set(train.map((t) => t.mint));
+  const test = sorted.slice(cut).filter((t) => !trainMints.has(t.mint));
+  return { train, test, trainMints };
+}
+
+/**
  * The lab's run: the baselines (FDSA's default plan, the one before the lab, the ladder) and every grid plan on the earlier
  * trades, the best by mean return picked there, and all of them graded on the later trades, which
  * the pick never saw.
@@ -459,9 +478,7 @@ export async function runExitLab(
   const fr = opts.frictions ?? FDSA_LAB_FRICTIONS;
   const grid = opts.grid ?? labPlanGrid();
   const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
-  const cut = Math.floor(sorted.length * (1 - (opts.testShare ?? 1 / 3)));
-  const train = sorted.slice(0, cut);
-  const test = sorted.slice(cut);
+  const { train, test } = labSplit(sorted, opts.testShare);
   const testShort = test.filter((t) => t.shortlisted);
 
   const scored: { plan: FdsaExitPlan; train: LabSummary }[] = [];
