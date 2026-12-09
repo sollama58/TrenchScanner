@@ -14,11 +14,8 @@ import {
   LADDER_AS_FDSA_PLAN,
   labPointsFromPath,
   prisma,
-  readFdsaExitPlan,
   scoreEntryTimer,
   stackCallOutcomes,
-  summarizeLab,
-  type BoostedCuratorParams,
   type CurveTape,
   type FdsaExitPlan,
   type LabTrade,
@@ -28,6 +25,7 @@ import {
   type EntryTimerParams,
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
+import { loadExitSeller } from "./exitModelSeller.js";
 import { foldSeconds } from "./pricePathRecorder.js";
 
 const logger = createLogger("entry-timer");
@@ -88,7 +86,7 @@ async function currentModel(now: number): Promise<Cached | null> {
   return cached;
 }
 
-/** The newest exit model (ExitModel), as the stack's shadow grades a call with it. */
+/** The newest exit model, as the stack's shadow grades a call with it (exitModelSeller.ts). */
 interface CachedExit {
   id: string;
   plan: FdsaExitPlan;
@@ -99,32 +97,8 @@ let cachedExit: CachedExit | null = null;
 
 async function currentExitModel(now: number): Promise<CachedExit | null> {
   if (cachedExit && now - cachedExit.readAt < MODEL_REFRESH_MS) return cachedExit;
-  const row = await prisma.exitModel.findFirst({
-    orderBy: { trainedAt: "desc" },
-    select: { id: true, plan: true, learner: true, learnerCut: true },
-  });
-  const plan = row ? readFdsaExitPlan(row.plan) : null;
-  cachedExit =
-    row && plan
-      ? {
-          id: row.id,
-          plan,
-          // A trader whose cut is "never" sells as the rule alone does.
-          learned:
-            row.learner && row.learnerCut !== null
-              ? {
-                  model: row.learner as unknown as Omit<BoostedCuratorParams, "threshold">,
-                  cut: row.learnerCut,
-                  plan,
-                  rows: 0,
-                  sellShare: 0,
-                  // Only the replay reads it (model, cut, plan); the fit-time figures stay on ExitModel.
-                  train: summarizeLab([]),
-                }
-              : null,
-          readAt: now,
-        }
-      : null;
+  const found = await loadExitSeller();
+  cachedExit = found ? { id: found.id, ...found.seller, readAt: now } : null;
   return cachedExit;
 }
 

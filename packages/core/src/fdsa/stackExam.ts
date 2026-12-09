@@ -24,14 +24,12 @@
  * served entry timer (EntryTimerModel) was fitted on every recent coin, so the exam fits its own.
  * Pure.
  */
-import { DISQUALIFYING_DRAWDOWN_FRACTION, WIN_MULTIPLE, WIN_WINDOW_MINUTES } from "../curation/labels.js";
 import {
   ENTRY_TIMER_CHECKPOINTS_SEC,
   ENTRY_TIMER_MIN_COINS,
   entrySeries,
   entryTimerDecision,
   entryTimerFeatures,
-  entryTimerRows,
   fitEntryTimerRows,
   scoreEntryTimer,
   type EntrySeries,
@@ -41,6 +39,9 @@ import { wilsonBounds } from "../wilson.js";
 import type { FdsaExitPlan } from "./exitPlan.js";
 import { replayExitPlan, type LabFrictions, type LabTrade } from "./exitLab.js";
 import { replayLearned, type LearnedTrader } from "./learnedTrader.js";
+import { entryExitCheckpoints, entryExitRows, goalHitFrom, type ExitSeller } from "./entryOnExit.js";
+
+export { goalHitFrom };
 
 const Z95 = 1.96;
 
@@ -91,17 +92,24 @@ export function entrySeriesOfTrade(trade: LabTrade): EntrySeries | null {
 }
 
 /**
- * An entry timer fitted on `trades` (the exam's earlier coins), each folded to its checkpoint rows
- * and dropped, so the set's series are never all held at once. Null under ENTRY_TIMER_MIN_COINS.
+ * An entry timer fitted on `trades` (the exam's earlier coins), labelled by what a buy at each
+ * checkpoint returns sold on `seller` (entryOnExit.ts), each coin folded to its checkpoints and its
+ * series dropped. Null under ENTRY_TIMER_MIN_COINS.
  */
-export async function fitStackEntryTimer(trades: readonly LabTrade[]): Promise<EntryTimerParams | null> {
+export async function fitStackEntryTimer(
+  trades: readonly LabTrade[],
+  seller: ExitSeller,
+  fr: LabFrictions,
+): Promise<EntryTimerParams | null> {
   const rows = [];
   let coins = 0;
   for (const trade of trades) {
     const series = entrySeriesOfTrade(trade);
     if (!series) continue;
+    const checkpoints = entryExitCheckpoints(trade, series, seller, fr);
+    if (checkpoints.length === 0) continue;
     coins += 1;
-    rows.push(...entryTimerRows({ tokenId: trade.id, alertAt: trade.alertAt, series }));
+    rows.push(...entryExitRows({ tokenId: trade.id, alertAt: trade.alertAt, checkpoints }));
   }
   if (coins < ENTRY_TIMER_MIN_COINS || rows.length === 0) return null;
   return fitEntryTimerRows(rows);
@@ -115,28 +123,6 @@ export function stackEntrySec(params: EntryTimerParams, series: EntrySeries): nu
   }));
   const d = entryTimerDecision(scores, params.threshold);
   return d?.decision === "buy" ? d.sec : null;
-}
-
-/**
- * The goal metric from a buy `entrySec` after the alert: true when the price reaches WIN_MULTIPLE x
- * the fill within WIN_WINDOW_MINUTES of the alert before the stop, false otherwise; null when the
- * path ends before either and before the window does.
- */
-export function goalHitFrom(trade: LabTrade, entrySec: number, fillPenaltyPct: number): boolean | null {
-  const pts = trade.points;
-  let i = -1;
-  for (let j = 0; j < pts.length && pts[j]!.sec <= entrySec; j++) i = j;
-  if (i < 0) return null;
-  const fill = pts[i]!.rel * (1 + fillPenaltyPct / 100);
-  if (!(fill > 0)) return null;
-  const windowSec = WIN_WINDOW_MINUTES * 60;
-  for (let j = i + 1; j < pts.length && pts[j]!.sec <= windowSec; j++) {
-    const rel = pts[j]!.rel;
-    if (rel >= WIN_MULTIPLE * fill) return true;
-    if (rel <= DISQUALIFYING_DRAWDOWN_FRACTION * fill) return false;
-  }
-  const last = pts[pts.length - 1]!.sec;
-  return last >= windowSec ? false : null;
 }
 
 /** One layer's figures from its trades' outcomes; `coins` is the exam's pool (skips are the rest). */

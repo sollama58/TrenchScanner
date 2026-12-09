@@ -164,7 +164,7 @@ function EntryTab() {
 
             <Panel
               title="Newest model's exam"
-              note="The newest quarter of the training coins, held out of the fit. Refit every 12 hours on the trainer from the last 21 days of called coins' price paths."
+              note="The newest quarter of the training coins, held out of the fit. Each checkpoint is labelled by what a buy there returns sold on the newest exit model (the ladder before the first), after 1% paid each way; the hit rate is the goal from the fill. Refit every 12 hours on the trainer from the last 90 days of called coins' price paths."
             >
               {r.model ? (
                 <Table

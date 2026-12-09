@@ -7,3 +7,4 @@ export * from "./paperDesk.js";
 export * from "./exitLab.js";
 export * from "./learnedTrader.js";
 export * from "./stackExam.js";
+export * from "./entryOnExit.js";
