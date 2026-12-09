@@ -1,0 +1,150 @@
+/* The home page's "how it works" panel (HowItWorks.tsx), in the landing's Arcade look (arcade.css):
+   every new coin in, a few alerts out, as narrowing bars with a bot on each step. */
+
+.hiw {
+  margin-bottom: 40px;
+}
+.hiw h3 {
+  margin: 0;
+  font: 400 14px var(--arc-px);
+  letter-spacing: 0.03em;
+  color: var(--arc-ink);
+}
+.hiw p {
+  margin: 6px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--arc-dim);
+}
+.hiw .hiw-k {
+  margin: 0;
+  font: 400 10px var(--arc-px);
+  letter-spacing: 0.06em;
+  color: var(--arc-gold);
+}
+.hiw-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 28px;
+  padding: 24px 20px;
+}
+
+/* ---------- The stairs ---------- */
+.hiw-steps {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hiw-steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.hiw-bar {
+  position: relative;
+  width: var(--w);
+  height: 54px;
+  background: #1b1a20;
+  border: 2px solid var(--arc-edge-strong);
+  box-shadow: 4px 4px 0 #000;
+}
+.hiw-steps li:last-child .hiw-bar {
+  border-color: var(--arc-gold);
+}
+.hiw-coins {
+  position: absolute;
+  left: 10px;
+  right: 58px;
+  top: 50%;
+  display: flex;
+  gap: 5px;
+  transform: translateY(-50%);
+  overflow: hidden;
+}
+.hiw-coins i {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--arc-gold);
+  box-shadow:
+    inset -3px -3px 0 #b07a12,
+    2px 2px 0 #000;
+}
+/* The rug screen's row: every third coin a faded red rug, knocked out. */
+.hiw-steps li:nth-child(2) .hiw-coins i:nth-child(3n) {
+  background: var(--arc-bad);
+  box-shadow:
+    inset -3px -3px 0 #9b3030,
+    2px 2px 0 #000;
+  opacity: 0.35;
+}
+.hiw-bar-bot {
+  position: absolute;
+  right: -6px;
+  bottom: 6px;
+}
+.hiw-bar-bot .pbot {
+  width: 60px;
+  height: 54px;
+  animation: hiw-bob 2.6s ease-in-out infinite;
+}
+.hiw-steps li:nth-child(2n) .pbot {
+  animation-delay: -1.3s;
+}
+@keyframes hiw-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+/* ---------- Where alerts land, how they're graded ---------- */
+.hiw-side {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.hiw-panel {
+  padding: 14px 16px;
+  border: 2px solid var(--arc-edge-strong);
+  background: #111015;
+}
+.hiw-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hiw-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13.5px;
+}
+.hiw-list li::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--arc-win);
+  box-shadow: 2px 2px 0 #14532d;
+}
+
+@media (max-width: 820px) {
+  .hiw-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px 14px;
+  }
+  .hiw-steps li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hiw .pbot {
+    animation: none;
+  }
+}

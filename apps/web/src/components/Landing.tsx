@@ -13,6 +13,7 @@ import { fmt, type ShowcaseBest, useSignInFlow } from "./SignIn";
 import { ArcadeCard, ArcadeSteps } from "./ArcadeParts";
 import { PixelBot } from "./PixelBot";
 import { TrenchScene } from "./TrenchScene";
+import { HowItWorks } from "./HowItWorks";
 import { InstallAppButton } from "./InstallApp";
 import "./arcade.css";
 
@@ -70,7 +71,7 @@ function HomeScreen({ onGuest }: { onGuest: () => void }) {
       <section className="arc-hero">
         <div className="arc-hero-text">
           <h1>Bots that read the trenches.</h1>
-          <p className="arc-lead">Twelve models scan every new Solana coin and call a few.</p>
+          <p className="arc-lead">Twelve models scan every new Solana coin and alert on a few.</p>
           <div className="arc-cta">
             <a className="arc-btn" href={`#${LOGIN_HASH}`}>
               SIGN IN
@@ -85,6 +86,7 @@ function HomeScreen({ onGuest }: { onGuest: () => void }) {
         <BestCall />
       </section>
       <Cast />
+      <HowItWorks />
       <ArcadeCard title="IN THE TRENCH" className="arc-scene">
         <TrenchScene />
       </ArcadeCard>
