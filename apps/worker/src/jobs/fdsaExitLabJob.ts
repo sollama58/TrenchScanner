@@ -352,11 +352,21 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
-  const { learnedModel, ...lab } = await runExitLab(trades, { pause: () => yieldLoop() });
+  // The rule picked fresh before each of the last two weeks' days, graded on the day (exitRolling.ts).
+  // Every pick rule is walked; the one whose picks made the most on the days before the lab's own
+  // split is the one the lab serves (exitPick.ts, 2026-12-09), so the split still grades it fresh.
+  const { trainMints, test: splitTest } = labSplit(trades);
+  const rolling = await rollingExitLab(trades, FDSA_LAB_FRICTIONS, {
+    pause: () => yieldLoop().then(() => undefined),
+    selectBefore: splitTest[0]?.alertAt ?? null,
+  });
+  const { learnedModel, ...lab } = await runExitLab(trades, {
+    pause: () => yieldLoop(),
+    pickRule: rolling?.chosenRule ?? "all",
+  });
   const stackRun = await runStackExam(trades, lab, learnedModel ?? null);
   const stack = stackRun?.exam ?? null;
   // Each seat's own calls on the same models, from the split on (user ask 2026-12-09).
-  const { trainMints } = labSplit(trades);
   const seatRun =
     stackRun && lab.testFrom
       ? await runSeatExam(
@@ -366,10 +376,6 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
           stackRun.models,
         )
       : null;
-  // The rule picked fresh before each of the last two weeks' days, graded on the day (exitRolling.ts).
-  const rolling = await rollingExitLab(trades, FDSA_LAB_FRICTIONS, {
-    pause: () => yieldLoop().then(() => undefined),
-  });
   const report = { ...lab, stack, rolling, seats: seatRun };
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
   const exitModelId = await saveExitModel(report, learnedModel ?? null);
@@ -384,6 +390,16 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     rollingMeanReturnPct: roundPct(rolling?.pooled.meanReturnPct),
     rollingLadderMeanPct: roundPct(rolling?.pooled.ladderMeanPct),
     rollingPlanChanges: rolling?.pooled.planChanges ?? null,
+    pickRule: lab.pickRule,
+    rollingRules: rolling
+      ? JSON.stringify(
+          rolling.rules.map((r) => ({
+            rule: r.rule,
+            mean: roundPct(r.pooled.meanReturnPct),
+            selection: roundPct(r.selection?.meanReturnPct),
+          })),
+        )
+      : null,
     outageAlerts,
     cutShortAlerts: cutShort,
     pathReach: reach,
