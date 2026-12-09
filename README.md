@@ -396,7 +396,7 @@ The 2026-08 plan's ~$21–31/mo is long gone. As `render.yaml` stands, the api, 
 
 ## Trenches subscription (burn gate)
 
-Access to the dashboard is paid for by burning **30,000 $ASDFASDFA**
+Access to the dashboard is paid for by burning **100,000 $ASDFASDFA**
 (`9zB5wRarXMj86MymwLumSKA1Dx35zPqqKfcZtK1Spump`, 6 decimals) for 30 days. Burning a multiple buys
 the multiple, up to 12 months. Renewing early stacks onto the remaining time rather than replacing
 it.
