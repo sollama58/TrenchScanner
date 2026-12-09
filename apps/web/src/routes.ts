@@ -14,6 +14,17 @@ export type Tab =
   | "simulator"
   | "hackathon";
 
+/**
+ * #login: the signed-out sign-in page (user ask 2026-12-09), apart from the home page at the bare
+ * address. Not a tab: signed in it reads as the Live tab, and a wallet without access is sent on to
+ * subscribe whatever the address says.
+ */
+export const LOGIN_HASH = "login";
+
+export function isLoginHash(): boolean {
+  return window.location.hash.replace("#", "") === LOGIN_HASH;
+}
+
 export function tabFromHash(): Tab {
   const h = window.location.hash.replace("#", "");
   // The coin simulator's own page (user ask 2026-12-05), opened from Utilities. Its link carries
@@ -60,7 +71,7 @@ type AdminTabModule = typeof import("./tabs/AdminTab");
 type FdsaTabModule = typeof import("./tabs/FdsaTab");
 type SimulatorTabModule = typeof import("./tabs/SimulatorTab");
 type HackathonTabModule = typeof import("./tabs/HackathonTab");
-type SignInModule = typeof import("./components/SignIn");
+type SignInModule = typeof import("./components/Landing");
 
 /**
  * Chunks already downloaded. React.lazy suspends on its first render even when the chunk is in
@@ -95,7 +106,7 @@ export const loadFdsaTab = () => import("./tabs/FdsaTab").then((m) => (loaded.fd
 export const loadSimulatorTab = () => import("./tabs/SimulatorTab").then((m) => (loaded.simulator = m));
 /** Loaded when someone opens #hackathon: never warmed. */
 export const loadHackathonTab = () => import("./tabs/HackathonTab").then((m) => (loaded.hackathon = m));
-export const loadSignIn = () => import("./components/SignIn").then((m) => (loaded.signin = m));
+export const loadSignIn = () => import("./components/Landing").then((m) => (loaded.signin = m));
 
 /**
  * The browser's IANA zone, for the reports that bucket by the reader's clock (the Lighthouse's

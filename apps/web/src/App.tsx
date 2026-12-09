@@ -22,7 +22,6 @@ import {
 } from "./session";
 import { announceAuthChange, onAuthChange } from "./authSync";
 import { usePolling } from "./hooks";
-import { ago } from "./format";
 import { LiveTab } from "./tabs/LiveTab";
 import { GuestLiveTab } from "./tabs/GuestLiveTab";
 import {
@@ -55,6 +54,8 @@ import {
   loadSignIn,
   loaded,
   tabFromHash,
+  isLoginHash,
+  LOGIN_HASH,
   type Tab,
 } from "./routes";
 import { AlertNotifier, dropPush, resetSettings } from "./alerts";
@@ -106,8 +107,7 @@ const LazyAdminTab = lazy(() => loadAdminTab().then((m) => ({ default: m.AdminTa
 const LazyFdsaTab = lazy(() => loadFdsaTab().then((m) => ({ default: m.FdsaTab })));
 const LazySimulatorTab = lazy(() => loadSimulatorTab().then((m) => ({ default: m.SimulatorTab })));
 const LazyHackathonTab = lazy(() => loadHackathonTab().then((m) => ({ default: m.HackathonTab })));
-const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.SignIn })));
-// The burn button (and its transaction builder) only matters to someone without access.
+const LazySignIn = lazy(() => loadSignIn().then((m) => ({ default: m.Landing })));
 // The TokenSage view (and its charts) loads the first time a card or a Telegram link opens one.
 const SageHost = lazy(() => import("./components/SageView").then((m) => ({ default: m.SageHost })));
 // Utilities: its own chunk, loaded the first time the tab opens.
@@ -126,12 +126,9 @@ const QuickTradeDrawer = lazy(() =>
 const UtilityDrawer = lazy(() =>
   import("./components/UtilityDrawer").then((m) => ({ default: m.UtilityDrawer })),
 );
-const BurnPanel = lazy(() => import("./components/BurnPanel").then((m) => ({ default: m.BurnPanel })));
-const PrivyWalletPanel = lazy(() =>
-  import("./components/PrivyWalletPanel").then((m) => ({ default: m.PrivyWalletPanel })),
-);
-const BuyAsdfDialog = lazy(() =>
-  import("./components/BuyAsdfDialog").then((m) => ({ default: m.BuyAsdfDialog })),
+// The subscribe step (the burn button and its transaction builder) only matters to someone without access.
+const SubscribeScreen = lazy(() =>
+  import("./components/SubscribeScreen").then((m) => ({ default: m.SubscribeScreen })),
 );
 // Privy (email sign-in): only for someone choosing it, or already signed in with it.
 const PrivyRoot = lazy(() => import("./privy"));
@@ -462,8 +459,9 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
 
-  /** From guest mode to the wallet sign-in page. */
+  /** From guest mode to the wallet sign-in page (#login). */
   const connectWallet = () => {
+    window.location.hash = LOGIN_HASH;
     setGuest(false);
     invalidate();
     closeTokenModal();
@@ -481,7 +479,7 @@ export function App() {
   const FdsaTab = loaded.fdsa?.FdsaTab ?? LazyFdsaTab;
   const SimulatorTab = loaded.simulator?.SimulatorTab ?? LazySimulatorTab;
   const HackathonTab = loaded.hackathon?.HackathonTab ?? LazyHackathonTab;
-  const SignIn = loaded.signin?.SignIn ?? LazySignIn;
+  const Landing = loaded.signin?.Landing ?? LazySignIn;
   const isAdmin = signedIn && session.user.isAdmin;
   // Every render, like setProState: panels deep in a tab read the user from here (me.ts).
   useEffect(() => setMe(signedIn ? session.user : null));
@@ -595,11 +593,13 @@ export function App() {
 
   // The sidebar for a session or a guest; the sign-in page and the loading screens keep the plain bar.
   const shell = (signedIn || guest) && !tradeWindow;
+  // The signed-out home and #login pages draw their own full-bleed header (Landing.tsx).
+  const landing = session.state === "signed-out" && tab !== "hackathon";
   const sidebarTabs = guest ? TABS : tabs;
 
   return (
     <div
-      className={`app${shell ? " has-sidebar" : ""}${shell && sidebarCollapsed ? " sidebar-collapsed" : ""}${tradeWindow ? " trade-window-app" : ""}`}
+      className={`app${landing ? " landing-app" : ""}${shell ? " has-sidebar" : ""}${shell && sidebarCollapsed ? " sidebar-collapsed" : ""}${tradeWindow ? " trade-window-app" : ""}`}
     >
       <div className="backdrop" aria-hidden />
       {shell && (
@@ -623,7 +623,7 @@ export function App() {
       )}
       {/* With the sidebar, a desktop has no top bar: this one shows on tablets and phones only
           (styles), with the menu button that opens the sidebar as a drawer. */}
-      <header className={`topbar${shell ? " shell-bar" : ""}`}>
+      <header className={`topbar${shell ? " shell-bar" : ""}`} hidden={landing || undefined}>
         <div className="topbar-inner">
           {shell && (
             <button
@@ -719,7 +719,7 @@ export function App() {
         )}
         {session.state === "signed-out" && tab !== "hackathon" && (
           <Suspense fallback={<Boot />}>
-            <SignIn
+            <Landing
               onGuest={enterGuest}
               onSignedIn={(user) => {
                 // Anything cached while signed out (401s aside, e.g. /health/worker) is stale now.
@@ -922,11 +922,12 @@ function AccessGate({
   onSignedOut: () => void;
 }) {
   const { data, error, reload } = usePolling<Subscription>("/subscription", 300_000);
-  // A finished access buy remounts the burn panel, so it reads the new balance at once.
-  const [buys, setBuys] = useState(0);
-  // The Buy $ASDFASDFA popup, from the burn panel's "Get $ASDFASDFA" (with a credit pick's SOL).
-  const [buying, setBuying] = useState<{ sol?: number } | null>(null);
   const hasAccess = data?.hasAccess === true;
+  // Signed in from #login with access already: on to the app, rather than a page that reads #login.
+  useEffect(() => {
+    if (hasAccess && isLoginHash())
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, [hasAccess]);
   // A Trench Overlay this account's sign-out disconnected gets a new key without a click.
   useExtensionReconnect(walletAddress, data?.reason);
   // A gated route said access has ended (api.ts): look again now rather than at the next poll,
@@ -972,38 +973,11 @@ function AccessGate({
   }
   if (!data) return <Boot />;
   if (!data.hasAccess) {
+    // Step 2 of #login (SubscribeScreen.tsx), shown on any address until the wallet has access.
     return (
-      <section className="panel paywall">
-        <span className="paywall-icon">
-          <ShieldIcon size={26} />
-        </span>
-        <h2>Subscription needed</h2>
-        <p className="muted">
-          {data.expiresAt
-            ? `Your access ended ${ago(data.expiresAt)}.`
-            : "This wallet has no active subscription."}{" "}
-          Burn $ASDFASDFA below to subscribe. Access follows your wallet.
-        </p>
-        <Suspense fallback={<p className="muted small">Loading…</p>}>
-          {/* A Privy wallet starts empty: where to send SOL comes first. */}
-          <PrivyWalletPanel compact />
-          <BurnPanel
-            key={buys}
-            walletAddress={walletAddress}
-            onCredited={reload}
-            onGetAsdf={data.price ? (sol) => setBuying({ sol }) : undefined}
-          />
-          {buying && data.price && (
-            <BuyAsdfDialog
-              owner={walletAddress}
-              mint={data.price.mint}
-              initialSol={buying.sol}
-              onClose={() => setBuying(null)}
-              onBought={() => setBuys((n) => n + 1)}
-            />
-          )}
-        </Suspense>
-      </section>
+      <Suspense fallback={<Boot />}>
+        <SubscribeScreen sub={data} walletAddress={walletAddress} onCredited={reload} />
+      </Suspense>
     );
   }
   return <>{children}</>;

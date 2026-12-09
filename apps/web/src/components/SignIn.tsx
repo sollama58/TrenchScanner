@@ -28,14 +28,14 @@ import type { GuestPage } from "../tabs/GuestLiveTab";
  */
 const WALLET_SEARCH_MS = 2_000;
 
-interface FreeAccessNotice {
+export interface FreeAccessNotice {
   phase: "scheduled" | "open" | null;
   signInStartsAt: string;
   signInEndsAt: string;
   accessEndsAt: string;
 }
 
-const fmt = (iso: string) =>
+export const fmt = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -47,23 +47,11 @@ const fmt = (iso: string) =>
 const DEFAULT_CARD_HIDE = cardHideSet(DEFAULT_APPEARANCE);
 
 /**
- * The sign-in page. Asyl (asyl.trenchscanner.app, user ask 2026-10-24) shows the same page in its
- * own look: its own `intro` and `showcase` (an example map rather than an alert), with `site` set so
- * the panel speaks of Asyl. Both sites share the one session, so signing in on either works on both.
+ * Everything a sign-in screen runs: the wallets found in this browser, email sign-in (Privy) and its
+ * return from Google or X, the Free Access notice, and the busy and error states. Shared by this
+ * page (Asyl's look) and the dashboard's landing (Landing.tsx), which draw it each their own way.
  */
-export function SignIn({
-  onSignedIn,
-  onGuest,
-  site = "dashboard",
-  intro,
-  showcase,
-}: {
-  onSignedIn: (u: User) => void;
-  onGuest?: () => void;
-  site?: SignInSite;
-  intro?: ReactNode;
-  showcase?: ReactNode;
-}) {
+export function useSignInFlow(onSignedIn: (u: User) => void) {
   const [wallets, setWallets] = useState<WalletOption[]>(walletOptions);
   const [searching, setSearching] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -141,6 +129,28 @@ export function SignIn({
     }
   };
 
+  return { wallets, searching, busy, error, privy, free, connect, emailSignIn };
+}
+
+/**
+ * The sign-in page. Asyl (asyl.trenchscanner.app, user ask 2026-10-24) shows the same page in its
+ * own look: its own `intro` and `showcase` (an example map rather than an alert), with `site` set so
+ * the panel speaks of Asyl. Both sites share the one session, so signing in on either works on both.
+ */
+export function SignIn({
+  onSignedIn,
+  onGuest,
+  site = "dashboard",
+  intro,
+  showcase,
+}: {
+  onSignedIn: (u: User) => void;
+  onGuest?: () => void;
+  site?: SignInSite;
+  intro?: ReactNode;
+  showcase?: ReactNode;
+}) {
+  const { wallets, searching, busy, error, privy, free, connect, emailSignIn } = useSignInFlow(onSignedIn);
   return (
     <section className="signin">
       {intro ?? <LandingIntro />}
@@ -415,7 +425,7 @@ export function SignInPanel({
   );
 }
 
-type ShowcaseBest = {
+export type ShowcaseBest = {
   /** planReturnPct: the call's exit-plan return beside its Peak (absent from older API builds). */
   match: (Card & { planReturnPct?: number | null; planOpen?: boolean }) | null;
   windowHours: number;
