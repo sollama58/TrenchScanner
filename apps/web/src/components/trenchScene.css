@@ -1,0 +1,46 @@
+/* The home page's conveyor scene (TrenchScene.tsx). The keyframes are generated in conveyorScene.ts;
+   this holds only the frame around them. */
+
+.ts-scene {
+  margin: 0;
+}
+.ts-scene svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ts-scene g,
+.ts-scene rect {
+  transform-box: fill-box;
+}
+.ts-captions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 16px 14px;
+  border-top: 2px solid var(--arc-edge-strong, #3b3a42);
+  font: 400 13px var(--arc-px, monospace);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--arc-dim, #8f897d);
+}
+.ts-captions span:nth-child(2) {
+  text-align: center;
+}
+.ts-captions span:last-child {
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .ts-captions {
+    font-size: 10px;
+    padding: 10px 12px 12px;
+  }
+}
+
+/* A still frame, mid-scene, for anyone who asked for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .ts-scene svg *,
+  .ts-scene svg .pbot * {
+    animation-play-state: paused !important;
+  }
+}
