@@ -112,24 +112,23 @@ describe.skipIf(!dbAvailable)("entry timer shadow watch", () => {
     expect(meta).toMatchObject({ started: 0, modelId: null });
   });
 
-  it("buys at the first checkpoint over the cutoff, then grades it beside the 16-second buy", async () => {
+  it("buys at the first checkpoint over the cutoff, then grades it beside the buy at the alert", async () => {
     const t0 = NOW + 3_600_000;
     await useModel(0.4, t0);
     const token = await alertOn("buy", t0);
-    const clock = { now: t0 + 5_000 };
-    // Flat at 1 until two minutes, then 2.5: the 16-second buy wins.
+    const clock = { now: t0 + 1_500 };
+    // Flat at 1 until two minutes, then 2.5: the buy at the alert wins.
     const tape = fakeTape(
       new Map([[token.mintAddress, ticks(t0 - 120_000, t0 + 2_000_000, (s) => (s < 240 ? 1 : 2.5))]]),
       clock,
     );
 
-    expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ started: 1, scored: 0 });
-    clock.now = t0 + 17_500;
-    expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ scored: 1, bought: 1 });
+    // The first checkpoint is the alert itself (no delay since 2026-12-09): scored on the first pass.
+    expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ started: 1, scored: 1, bought: 1 });
     let call = await prisma.entryTimerCall.findUniqueOrThrow({ where: { tokenId: token.id } });
-    expect(call).toMatchObject({ status: "buy", buySec: 16 });
+    expect(call).toMatchObject({ status: "buy", buySec: 0 });
     expect(call.buyPrice).toBeCloseTo(1.01);
-    expect(call.scores).toEqual([{ sec: 16, score: 0.5, lateMs: 1_500 }]);
+    expect(call.scores).toEqual([{ sec: 0, score: 0.5, lateMs: 1_500 }]);
 
     clock.now = t0 + (ENTRY_TIMER_WINDOW_SEC + 5) * 1_000;
     expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ graded: 1 });
@@ -179,7 +178,7 @@ describe.skipIf(!dbAvailable)("entry timer shadow watch", () => {
       expect(stack.exit).toMatchObject({ hit: true, reason: "partial" });
       expect(stack.baseline!.hit).toBe(true);
       expect(stack.baseline!.returnPct).toBeGreaterThan(stack.exit!.returnPct);
-      // Bought at 16 s by the timer too: its layers match the 16-second ones.
+      // Bought at the alert by the timer too: its layers match the baseline's.
       expect(stack.stack).toEqual(stack.exit);
       expect(stack.entry).toEqual(stack.baseline);
     } finally {
@@ -187,7 +186,7 @@ describe.skipIf(!dbAvailable)("entry timer shadow watch", () => {
     }
   });
 
-  it("skips a call none of whose checkpoints clears the cutoff, and still grades it at 16 s", async () => {
+  it("skips a call none of whose checkpoints clears the cutoff, and still grades it at the alert", async () => {
     const t0 = NOW + 2 * 3_600_000;
     await useModel(0.6, t0);
     const token = await alertOn("skip", t0);
@@ -201,7 +200,7 @@ describe.skipIf(!dbAvailable)("entry timer shadow watch", () => {
     expect(await runEntryTimerPass(tape, clock.now)).toMatchObject({ skipped: 1 });
     let call = await prisma.entryTimerCall.findUniqueOrThrow({ where: { tokenId: token.id } });
     expect(call.status).toBe("skip");
-    expect((call.scores as unknown[]).length).toBe(9);
+    expect((call.scores as unknown[]).length).toBe(10);
 
     clock.now = t0 + (ENTRY_TIMER_WINDOW_SEC + 3) * 1_000;
     await runEntryTimerPass(tape, clock.now);

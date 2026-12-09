@@ -39,7 +39,7 @@ const logger = createLogger("entry-timer");
  * at each checkpoint of its first five minutes the newest fitted model (EntryTimerModel) scores
  * "a buy now wins" from nothing later than that second, and the first score over the cutoff is
  * the call's "buy". Half an hour after the alert the call is graded on the fill target from its
- * entry, beside the same coin bought at 16 s. Everything lands on EntryTimerCall. No outside call,
+ * entry, beside the same coin bought at the alert. Everything lands on EntryTimerCall. No outside call,
  * and nothing a user sees or a bot trades reads it.
  */
 
@@ -306,7 +306,7 @@ export async function runEntryTimerPass(tape: EntryTimerTape, now = Date.now()):
     const own = call.buySec === null ? null : gradeEntry(series, call.buySec);
     if (base === null || (call.buySec !== null && own === null)) continue;
     // The stack's layers on the same tape (user ask 2026-12-08: shadow exits on live calls): the
-    // 16 s buy and the timer's buy, each sold on the bot's ladder and on the newest exit model.
+    // buy at the alert and the timer's buy, each sold on the bot's ladder and on the newest exit model.
     const exitModel = await currentExitModel(now);
     const trade = exitModel
       ? liveLabTrade(tape, call, now, call.curatedAlertId ? contextOf.get(call.curatedAlertId) : undefined)

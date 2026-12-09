@@ -27,7 +27,7 @@ describe("the site's win rule wording", () => {
     expect(winRuleShort()).toBe(
       "2x on the price a buyer could get within 30 min of the alert, before a 30% stop",
     );
-    expect(winRuleLong()).toContain("the price 16 seconds after the alert, plus 1%");
+    expect(winRuleLong()).toContain("the price at the alert, plus 1%");
     const title = calibratedRateTitle(41, false);
     expect(title).toContain("within 30 min of the alert, before a 30% stop");
     expect(title).not.toContain("15 min");

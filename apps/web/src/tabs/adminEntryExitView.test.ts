@@ -60,10 +60,12 @@ describe("entry figures", () => {
   });
 
   it("lists every checkpoint in order with its share of the buys", () => {
-    const rows = buysByCheckpoint({ "16": 3, "90": 1 });
-    expect(rows[0]).toEqual({ sec: 16, buys: 3, share: 0.75 });
+    const rows = buysByCheckpoint({ "0": 3, "90": 1 });
+    expect(rows[0]).toEqual({ sec: 0, buys: 3, share: 0.75 });
     expect(rows.find((r) => r.sec === 30)).toEqual({ sec: 30, buys: 0, share: 0 });
-    expect(rows.map((r) => r.sec)).toEqual([16, 30, 45, 60, 90, 120, 180, 240, 300]);
+    expect(rows.map((r) => r.sec)).toEqual([0, 15, 30, 45, 60, 90, 120, 180, 240, 300]);
+    // A stored model's buys at the old 16 s checkpoint still get a row.
+    expect(buysByCheckpoint({ "16": 1 }).map((r) => r.sec)).toContain(16);
     expect(buysByCheckpoint({}).every((r) => r.share === 0)).toBe(true);
   });
 });

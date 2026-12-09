@@ -239,7 +239,7 @@ export function AboutDetails({ targets, measured }: { targets: Targets; measured
         <p>
           Every alert, yours and the models&apos;, is graded the same way,{" "}
           {fill
-            ? "from the price a buyer could really get: the price 16 seconds after the alert, plus 1%."
+            ? "from the price a buyer could really get: the price at the alert, plus 1%."
             : "from the price at the moment it alerted."}{" "}
           Winners are watched for a day after, so Peak shows how far they really ran.
         </p>

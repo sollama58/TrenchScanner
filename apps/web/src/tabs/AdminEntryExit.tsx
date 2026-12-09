@@ -18,6 +18,7 @@ import {
   readPlan,
   returnText,
   latestStack,
+  latestSeats,
   stackLayerReturn,
   STACK_LAYER_LABEL,
   type EntryExitTab,
@@ -26,6 +27,7 @@ import {
   type ExitLabResponse,
   type ExitModelRun,
   type StackLayerView,
+  type StackSeatView,
 } from "./adminEntryExitView";
 
 /**
@@ -136,10 +138,10 @@ function EntryTab() {
               <Table
                 head={["Group", "Trades", "Hit rate", "Net return a trade"]}
                 rows={[
-                  sideRow("Every call, bought at 16 s (baseline)", r.allAt16s),
+                  sideRow("Every call, bought at the alert (baseline)", r.allAtAlert),
                   sideRow("The timer's buys, at its checkpoint", r.timerBuys),
-                  sideRow("The same calls, had they been bought at 16 s", r.timerBuysAt16s),
-                  sideRow("The calls it skipped, at 16 s", r.timerSkipsAt16s),
+                  sideRow("The same calls, had they been bought at the alert", r.timerBuysAtAlert),
+                  sideRow("The calls it skipped, bought at the alert", r.timerSkipsAtAlert),
                 ]}
                 empty="No graded calls in this window yet."
               />
@@ -147,7 +149,7 @@ function EntryTab() {
 
             <Panel
               title="When it buys"
-              note="The checkpoint each buy landed on, live and in the newest model's exam. Most buys landing at 16 s means waiting adds trades, not quality (entry study, 2026-12-08)."
+              note="The checkpoint each buy landed on, live and in the newest model's exam. Most buys landing at the alert means waiting adds trades, not quality (entry study, 2026-12-08)."
             >
               <Table
                 head={["Seconds after the call", "Live buys", "Exam buys"]}
@@ -194,7 +196,7 @@ function EntryTab() {
                   "Day",
                   "Fitted on",
                   "Calls",
-                  "Every call at 16 s",
+                  "Every call at the alert",
                   "Timer's buys",
                   "Their hit rate",
                   "Their net return",
@@ -231,7 +233,7 @@ const STATUS_LABEL: Record<string, string> = {
   watching: "Watching",
   buy: "Bought",
   skip: "Skipped",
-  no_tape: "No tape by 16 s",
+  no_tape: "No tape at the alert",
   lost: "Lost on a restart",
 };
 
@@ -270,7 +272,7 @@ function ExitTab() {
 
             <Panel
               title="Exits side by side"
-              note="Each plan replayed over the same called coins' recorded price paths, as the desk would run it: filled 16 s after the alert, 1% paid each way, priced every 10 s. The figures are on the later coins no plan was picked on. Paths reach about 30 minutes, so a runner held past that is marked where its path ends."
+              note="Each plan replayed over the same called coins' recorded price paths, as the desk would run it: filled at the alert, 1% paid each way, priced every 10 s. The figures are on the later coins no plan was picked on. Paths reach about 30 minutes, so a runner held past that is marked where its path ends."
             >
               <Table
                 head={[
@@ -472,6 +474,8 @@ function StackTab() {
               )}
             </Panel>
 
+            <SeatStack runs={d.runs} />
+
             <LiveStack />
 
             <Panel title="Run by run" note="Net return a trade of each layer, newest run first.">
@@ -491,6 +495,37 @@ function StackTab() {
         );
       }}
     </Load>
+  );
+}
+
+/** Each seat's own calls on the stack's layers, from the newest run. */
+function SeatStack({ runs }: { runs: readonly ExitModelRun[] }) {
+  const latest = latestSeats(runs);
+  const layer = (row: StackSeatView, name: StackLayerView["name"]) => row.layers.find((l) => l.name === name);
+  return (
+    <Panel
+      title="By model"
+      note="Every call each alert model made since the run's split, each at its own alert, on coins neither the entry timer nor the exit model was fitted on: the average profit a trade of following that model, bought at the alert and sold on the ladder, or with the entry timer and the exit model. Calls the entry timer skips count as no trade."
+    >
+      {latest ? (
+        <Table
+          head={["Model", "Calls", "Ladder", "+ Entry", "+ Exit", "Full stack", "Stack trades"]}
+          rows={latest.seats.map((row) => [
+            <strong>{row.name ?? row.seat}</strong>,
+            <span className="num">{n(row.calls)}</span>,
+            ...(["baseline", "entry", "exit", "stack"] as const).map((name) => (
+              <span className="num">
+                {returnText(layer(row, name)?.meanReturnPct, layer(row, name)?.returnHalfWidthPct)}
+              </span>
+            )),
+            <span className="num">{n(layer(row, "stack")?.trades ?? 0)}</span>,
+          ])}
+          empty="No model made calls in this run's window."
+        />
+      ) : (
+        <p className="muted small">It lands with the next exit lab run.</p>
+      )}
+    </Panel>
   );
 }
 
@@ -520,7 +555,7 @@ function LiveStack() {
   return (
     <Panel
       title="On live calls"
-      note="The same four layers on the calls the scanner graded live: each call's own tape, half an hour after its alert, bought at 16 s or where the entry timer bought, sold on the bot's ladder or on the newest exit model. Positions still open at 30 minutes are marked at the last price. Shadow: no bot trades on it."
+      note="The same four layers on the calls the scanner graded live: each call's own tape, half an hour after its alert, bought at the alert or where the entry timer bought, sold on the bot's ladder or on the newest exit model. Positions still open at 30 minutes are marked at the last price. Shadow: no bot trades on it."
       actions={<WindowPicker days={days} setDays={setDays} />}
     >
       <Load q={q}>

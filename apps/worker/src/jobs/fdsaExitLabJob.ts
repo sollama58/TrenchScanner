@@ -21,7 +21,9 @@ import {
   type LabTrade,
   type LearnedTrader,
   type LearnedTraderModel,
+  StackSeatExam,
   type StackExam,
+  type StackSeatRow,
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 import { unpackPath } from "./pricePathRecorder.js";
@@ -219,17 +221,37 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
   const { learnedModel, ...lab } = await runExitLab(trades, { pause: () => yieldLoop() });
-  const stack = await runStackExam(trades, lab, learnedModel ?? null);
+  const stackRun = await runStackExam(trades, lab, learnedModel ?? null);
+  const stack = stackRun?.exam ?? null;
+  // Each seat's own calls on the same models, from the split on (user ask 2026-12-09).
+  const trainMints = new Set(
+    [...trades]
+      .sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime())
+      .slice(0, lab.trades.train)
+      .map((t) => t.mint),
+  );
+  const seatRun =
+    stackRun && lab.testFrom
+      ? await runSeatExam(
+          new Date(lab.testFrom),
+          new Date(now.getTime() - (LAB_MAX_SEC_AFTER_ALERT + 300) * 1_000),
+          trainMints,
+          stackRun.models,
+        )
+      : null;
   // The rule picked fresh before each of the last two weeks' days, graded on the day (exitRolling.ts).
   const rolling = await rollingExitLab(trades, FDSA_LAB_FRICTIONS, {
     pause: () => yieldLoop().then(() => undefined),
   });
-  const report = { ...lab, stack, rolling };
+  const report = { ...lab, stack, rolling, seats: seatRun };
   logger.info("exit lab run", { report: JSON.stringify(report), outageAlerts });
   const exitModelId = await saveExitModel(report, learnedModel ?? null);
   return {
     ...exitLabMeta(lab, alerts),
     ...stackMeta(stack),
+    seatCalls: seatRun?.calls ?? null,
+    seatReplayed: seatRun?.replayed ?? null,
+    seatNoPath: seatRun?.noPath ?? null,
     rollingDays: rolling?.days.length ?? 0,
     rollingTrades: rolling?.pooled.trades ?? null,
     rollingMeanReturnPct: roundPct(rolling?.pooled.meanReturnPct),
@@ -252,7 +274,7 @@ export async function runStackExam(
   trades: readonly LabTrade[],
   lab: Omit<ExitLabReport, "learnedModel">,
   learnedModel: LearnedTraderModel | null,
-): Promise<StackExam | null> {
+): Promise<{ exam: StackExam; models: StackModels } | null> {
   if (!lab.tuned) return null;
   const sorted = [...trades].sort((a, b) => a.alertAt.getTime() - b.alertAt.getTime());
   const train = sorted.slice(0, lab.trades.train);
@@ -271,13 +293,94 @@ export async function runStackExam(
   // The timer learns on what a buy returns sold on this run's exit model (entryOnExit.ts).
   const entry = await fitStackEntryTimer(train, { plan: lab.tuned.plan, learned }, lab.frictions);
   await yieldLoop();
-  return examStack(test, {
+  const models: StackModels = {
     entry,
     ladder: LADDER_AS_FDSA_PLAN,
     exitPlan: lab.tuned.plan,
     learned,
     frictions: lab.frictions,
-  });
+  };
+  return { exam: examStack(test, models), models };
+}
+
+/** The stack's models as the exam ran them: fitted on the lab's earlier coins only. */
+type StackModels = ConstructorParameters<typeof StackSeatExam>[0];
+
+/** Most seat calls replayed: each is one call's path in memory only while it is replayed. */
+export const SEAT_EXAM_MAX_CALLS = 40_000;
+
+/**
+ * Every seat's calls since the lab's split on the stack's layers (core's StackSeatExam): each call
+ * at its own alert, on the recorded path covering it. Calls on a coin the lab trained on (its first
+ * alert before the split) are left out, so every figure is on coins neither model saw.
+ */
+export async function runSeatExam(
+  testFrom: Date,
+  until: Date,
+  trainMints: ReadonlySet<string>,
+  models: StackModels,
+): Promise<{ seats: StackSeatRow[]; calls: number; replayed: number; noPath: number }> {
+  const exam = new StackSeatExam(models);
+  const outages = await loadDataOutages(until.getTime());
+  const calls = await prisma.$queryRaw<(AlertRow & { model: string; modelName: string | null })[]>`
+    SELECT a.id, a."tokenId", t."mintAddress" AS mint, a."createdAt" AS "alertAt", a.model, a."modelName",
+      a.confidence, a."calibratedPct", a."anchorMcapUsd" AS "mcapUsd"
+    FROM "CuratedAlert" a JOIN "Token" t ON t.id = a."tokenId"
+    WHERE a."createdAt" >= ${testFrom} AND a."createdAt" <= ${until} AND a.model IS NOT NULL
+    ORDER BY a."createdAt" DESC
+    LIMIT ${SEAT_EXAM_MAX_CALLS}`;
+  let replayed = 0;
+  let noPath = 0;
+  for (let i = 0; i < calls.length; i += MINT_BATCH) {
+    const batch = calls.slice(i, i + MINT_BATCH).filter((c) => !trainMints.has(c.mint));
+    const paths = await prisma.pricePathRecord.findMany({
+      where: { mint: { in: [...new Set(batch.map((c) => c.mint))] } },
+      select: { mint: true, startAt: true, endAt: true, data: true },
+    });
+    const byMint = new Map<string, typeof paths>();
+    for (const p of paths) byMint.set(p.mint, [...(byMint.get(p.mint) ?? []), p]);
+    const unpacked = new Map<(typeof paths)[number], ReturnType<typeof unpackPath> | null>();
+    for (const c of batch) {
+      if (outages.overlaps(c.alertAt, c.alertAt.getTime() + LAB_MAX_SEC_AFTER_ALERT * 1_000)) continue;
+      const covering = (byMint.get(c.mint) ?? []).find((p) => p.startAt <= c.alertAt && p.endAt > c.alertAt);
+      if (!covering) {
+        noPath += 1;
+        continue;
+      }
+      if (!unpacked.has(covering)) {
+        try {
+          unpacked.set(covering, unpackPath(Buffer.from(covering.data)));
+        } catch {
+          unpacked.set(covering, null);
+        }
+      }
+      const rows = unpacked.get(covering);
+      const points = rows
+        ? labPointsFromPath(rows, covering.startAt, c.alertAt)?.filter(
+            (p) => p.sec <= LAB_MAX_SEC_AFTER_ALERT,
+          )
+        : null;
+      if (!rows || !points || points.length < 2) {
+        noPath += 1;
+        continue;
+      }
+      const added = exam.add(c.model, c.modelName, {
+        id: c.id,
+        mint: c.mint,
+        alertAt: c.alertAt,
+        points,
+        pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, ENTRY_TIMER_PRE_SEC),
+        coveredSec: Math.min(
+          LAB_MAX_SEC_AFTER_ALERT,
+          Math.floor((covering.endAt.getTime() - c.alertAt.getTime()) / 1_000),
+        ),
+        context: labCallContext(c),
+      });
+      if (added) replayed += 1;
+    }
+    await yieldLoop();
+  }
+  return { seats: exam.rows(), calls: calls.length, replayed, noPath };
 }
 
 /** The stack exam's layers as heartbeat meta: one flat object a layer. */

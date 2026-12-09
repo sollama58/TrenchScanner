@@ -6,9 +6,9 @@
  * fill and sale penalties, with the goal hit rate beside it.
  *
  * The layers, so each model's share of the result shows on its own:
- *   - baseline: every call bought 16 s after the alert, sold on the bot's ladder (EXIT_PLAN);
+ *   - baseline: every call bought at the alert, sold on the bot's ladder (EXIT_PLAN);
  *   - entry:    only the calls the entry timer buys, at its checkpoint, sold on the ladder;
- *   - exit:     every call at 16 s, sold on the exit model (the tuned rule, and the learned trader
+ *   - exit:     every call at the alert, sold on the exit model (the tuned rule, and the learned trader
  *               on it when there is one);
  *   - stack:    the entry timer's buys, sold on the exit model.
  *
@@ -174,7 +174,7 @@ export function examStack(
   const exitModel = (trade: LabTrade, f: LabFrictions) =>
     opts.learned ? replayLearned(opts.learned, trade, f) : replayExitPlan(trade, opts.exitPlan, f);
 
-  // Only coins every layer can trade from 16 s, so the layers share one population.
+  // Only coins every layer can trade from the alert, so the layers share one population.
   const pool: { trade: LabTrade; entrySec: number | null }[] = [];
   for (const trade of trades) {
     const series = entrySeriesOfTrade(trade);
@@ -218,7 +218,7 @@ export interface StackOutcome {
 
 /** Every layer's trade for one live call, as the scanner's shadow grades it (entryTimerJob.ts). */
 export interface StackCallOutcomes {
-  /** Bought at 16 s, sold on the ladder / on the exit model. */
+  /** Bought at the alert, sold on the ladder / on the exit model. */
   baseline: StackOutcome | null;
   exit: StackOutcome | null;
   /** Bought at the entry timer's checkpoint (null for a skip), sold on the ladder / the exit model. */
@@ -262,4 +262,85 @@ export function stackCallOutcomes(
     entry: at(buySec, false),
     stack: at(buySec, true),
   };
+}
+
+/** One seat's calls on the stack exam's layers (StackSeatExam). */
+export interface StackSeatRow {
+  /** CuratedAlert.model: the contestant whose ledger the calls are on. */
+  seat: string;
+  /** The newest name the seat called under. */
+  name: string | null;
+  /** Calls every layer could trade (the seat's pool). */
+  calls: number;
+  layers: StackLayer[];
+}
+
+/**
+ * Every seat's calls on the stack's layers (user ask 2026-12-09: "if we were to use the
+ * best-performing entry and exit models, what would the avg profit of the current models be?").
+ * Unlike the exam above, which takes each coin once at its first alert, this takes every call a
+ * seat made, at its own alert, so a seat's figure is what following that seat would have made:
+ * bought at the alert and sold on the ladder (baseline), timed by the entry timer, sold on the exit
+ * model, or both. Fed one call at a time (`add`), so a window of calls never sits in memory.
+ */
+export class StackSeatExam {
+  private readonly seats = new Map<
+    string,
+    {
+      name: string | null;
+      calls: number;
+      results: Record<StackLayerName, { returnPct: number; hit: boolean | null }[]>;
+    }
+  >();
+
+  constructor(
+    private readonly opts: {
+      entry: EntryTimerParams | null;
+      ladder: FdsaExitPlan;
+      exitPlan: FdsaExitPlan;
+      learned: LearnedTrader | null;
+      frictions: LabFrictions;
+    },
+  ) {}
+
+  /** One call: skipped (false) when a layer can't trade it, as examStack's pool. */
+  add(seat: string, name: string | null, trade: LabTrade): boolean {
+    const { opts } = this;
+    const series = entrySeriesOfTrade(trade);
+    if (!series || !replayExitPlan(trade, opts.ladder, opts.frictions)) return false;
+    const buySec = opts.entry ? stackEntrySec(opts.entry, series) : null;
+    const o = stackCallOutcomes(trade, buySec, opts);
+    let s = this.seats.get(seat);
+    if (!s) {
+      s = { name, calls: 0, results: { baseline: [], entry: [], exit: [], stack: [] } };
+      this.seats.set(seat, s);
+    }
+    if (name) s.name = name;
+    s.calls += 1;
+    const push = (layer: StackLayerName, r: StackOutcome | null) => {
+      if (r) s.results[layer].push({ returnPct: r.returnPct, hit: r.hit });
+    };
+    push("baseline", o.baseline);
+    push("exit", o.exit);
+    if (opts.entry) {
+      push("entry", o.entry);
+      push("stack", o.stack);
+    }
+    return true;
+  }
+
+  /** The seats, most calls first. */
+  rows(): StackSeatRow[] {
+    const names: StackLayerName[] = this.opts.entry
+      ? ["baseline", "entry", "exit", "stack"]
+      : ["baseline", "exit"];
+    return [...this.seats.entries()]
+      .map(([seat, s]) => ({
+        seat,
+        name: s.name,
+        calls: s.calls,
+        layers: names.map((n) => summarizeStackLayer(n, s.calls, s.results[n])),
+      }))
+      .sort((a, b) => b.calls - a.calls);
+  }
 }

@@ -96,7 +96,7 @@ describe("replayExitPlan", () => {
         CLEAN,
       ),
     ).toBeNull();
-    expect(replayExitPlan(trade(path([1, 1.1])), HOLD_ONLY, FDSA_LAB_FRICTIONS)).toBeNull();
+    expect(replayExitPlan(trade(path([1])), HOLD_ONLY, FDSA_LAB_FRICTIONS)).toBeNull();
   });
 
   it("closes on the stall rule when the move doesn't come", () => {

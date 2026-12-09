@@ -21,7 +21,7 @@
  * tape lets the coin go (PricePathRecord), so what it is fitted on and what it scores live are the
  * same numbers. Kept pure: no database, no clock.
  *
- * The grade is the fill target's (fillTarget.ts), from the entry instead of from 16 s: a win is
+ * The grade is the fill target's (fillTarget.ts), from the entry instead of from the alert: a win is
  * the 5-second time-weighted price reaching FILL_WIN_MULTIPLE x the entry (1% paid over the price)
  * within FILL_WINDOW_MINUTES of the call, before it falls to FILL_STOP_FRACTION of the entry.
  */
@@ -40,8 +40,11 @@ import {
   FILL_WIN_MULTIPLE,
 } from "./fillTarget.js";
 
-/** Seconds after the call the timer scores at: the first is the fill target's own 16 s. */
-export const ENTRY_TIMER_CHECKPOINTS_SEC = [16, 30, 45, 60, 90, 120, 180, 240, 300] as const;
+/**
+ * Seconds after the call the timer scores at: the first is the fill target's own, the alert itself
+ * (owner decision 2026-12-09, no artificial delay; 16 s until then).
+ */
+export const ENTRY_TIMER_CHECKPOINTS_SEC = [0, 15, 30, 45, 60, 90, 120, 180, 240, 300] as const;
 export const ENTRY_TIMER_FIRST_SEC = FILL_DELAY_MS / 1_000;
 export const ENTRY_TIMER_LAST_SEC = ENTRY_TIMER_CHECKPOINTS_SEC[ENTRY_TIMER_CHECKPOINTS_SEC.length - 1]!;
 /** The grade's window, from the call (as the fill target's). */
@@ -307,7 +310,7 @@ export function entryTimerRows(coin: EntryTimerCoin): BoostingRow[] {
   return rows;
 }
 
-/** The policy's record on a set of coins: every call bought at 16 s, against the timer's buys. */
+/** The policy's record on a set of coins: every call bought at the alert, against the timer's buys. */
 export interface EntryTimerExam {
   coins: number;
   baseWins: number;

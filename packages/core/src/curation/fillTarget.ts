@@ -3,8 +3,8 @@
  * a call wins when the price reaches 2x the price a buyer could really have got, within 30 minutes
  * of the call, before it falls 30% below that price.
  *
- * The fill is the first price seen FILL_DELAY_MS or later after the call (the delay the trade tape
- * measured between a call and a real buy landing), plus FILL_PENALTY_FRACTION. When that price is
+ * The fill is the first price seen FILL_DELAY_MS or later after the call (since 2026-12-09 none:
+ * the first price at or after the call), plus FILL_PENALTY_FRACTION. When that price is
  * a curve-tape print inside FILL_TAPE_LATEST_MS it is the tape's 5-second time-weighted price (the
  * same smoothing the labels use) and the fill is marked "tape". Otherwise it is the watcher's
  * minute sample and is marked "minute". With no price by FILL_LATEST_MS there is no fill and no
@@ -16,11 +16,16 @@
  */
 import { smoothedCurvePrices } from "./labels.js";
 
-/** How long after the call the simulated buy lands. FDSA_LAB_FRICTIONS.entryDelaySec is the same 16 s. */
-export const FILL_DELAY_MS = 16_000;
+/**
+ * How long after the call the simulated buy lands: none, the fill is the first price seen at or
+ * after the call (owner decision 2026-12-09: "simply when the alert fires, no artificial delay").
+ * 16 s until then, the desk's alert-to-fill time on 2026-11-02 to 11-04.
+ * FDSA_LAB_FRICTIONS.entryDelaySec is the same.
+ */
+export const FILL_DELAY_MS = 0;
 /** What the buy pays over the price seen. */
 export const FILL_PENALTY_FRACTION = 0.01;
-/** A tape print later than this after the call is no longer "the fill at 16 seconds". */
+/** A tape print later than this after the call is no longer "the fill at the alert". */
 export const FILL_TAPE_LATEST_MS = 60_000;
 /**
  * The first price seen later than this after the call is not a fill: the worker was down or the

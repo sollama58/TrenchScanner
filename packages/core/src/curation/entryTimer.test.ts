@@ -65,7 +65,7 @@ describe("entrySeries", () => {
       entrySeries(
         tape(() => 1),
         ALERT,
-        at(10),
+        at(-5),
       ),
     ).toBeNull();
   });

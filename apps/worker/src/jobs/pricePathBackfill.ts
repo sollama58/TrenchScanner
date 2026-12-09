@@ -26,7 +26,7 @@ const logger = createLogger("price-path-backfill");
  * A coin that already has a recorded path is not rebuilt; up to FIDELITY_SAMPLE of them a run are
  * rebuilt in memory and compared with their recording instead (the fidelity check): how far the
  * two paths' returns differ at 1, 5, 15 and 30 minutes, and how often they agree on the goal (2x
- * within 15 minutes from the 16-second fill, before -50%). The figures go on the run's heartbeat.
+ * within 15 minutes from the fill, before -50%). The figures go on the run's heartbeat.
  *
  * Walks the alerts oldest first, BATCH a run, from a cursor kept on its own heartbeat (the last
  * alert it handled); done once the cursor reaches the recorder's own window (a day ago). A

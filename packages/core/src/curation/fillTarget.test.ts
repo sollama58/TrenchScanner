@@ -15,10 +15,10 @@ const minute = (seconds: number, priceUsd: number) => ({ priceUsd, at: at(second
 const pct = (gross: number) => (gross * FILL_NET_FACTOR - 1) * 100;
 
 describe("the fill target", () => {
-  it("fills at the first price 16 s or later after the call, plus 1%", () => {
-    const { agg } = gradeFillFromTicks(ANCHOR, [tape(5, 9), tape(15.999, 9.5), tape(16, 10), tape(20, 11)]);
+  it("fills at the first price at or after the call, plus 1% (no delay since 2026-12-09)", () => {
+    const { agg } = gradeFillFromTicks(ANCHOR, [tape(-0.001, 9), tape(0, 10), tape(5, 11)]);
     expect(agg.fillPriceUsd).toBeCloseTo(10.1, 10);
-    expect(agg.fillAt).toEqual(at(16));
+    expect(agg.fillAt).toEqual(at(0));
     expect(agg.fillSource).toBe("tape");
   });
 
@@ -63,13 +63,13 @@ describe("the fill target", () => {
 
   it("takes no fill from a first price later than three minutes after the call", () => {
     expect(gradeFillFromTicks(ANCHOR, [minute(180, 10), minute(240, 30)]).labels?.fillWin).toBe(true);
-    const late = gradeFillFromTicks(ANCHOR, [tape(10, 10), minute(181, 10), minute(240, 30)]);
+    const late = gradeFillFromTicks(ANCHOR, [tape(-1, 10), minute(181, 10), minute(240, 30)]);
     expect(late.agg.fillPriceUsd).toBeNull();
     expect(late.labels).toBeNull();
   });
 
-  it("has no verdict when no price was seen between the fill delay and the window's end", () => {
-    expect(gradeFillFromTicks(ANCHOR, [tape(10, 10), minute(1801, 30)]).labels).toBeNull();
+  it("has no verdict when no price was seen between the call and the window's end", () => {
+    expect(gradeFillFromTicks(ANCHOR, [tape(-1, 10), minute(1801, 30)]).labels).toBeNull();
     expect(computeFillLabels(initialFillAggregates(ANCHOR))).toBeNull();
   });
 
@@ -106,7 +106,7 @@ describe("fill ticks from stored candles", () => {
       [25, 20, true],
     ]);
     const { agg } = gradeFillFromTicks(ANCHOR, ticks);
-    expect(agg.fillAt).toEqual(at(20));
+    expect(agg.fillAt).toEqual(at(3));
     expect(agg.fillSource).toBe("tape");
   });
 

@@ -117,7 +117,7 @@ export function winRuleShort(t: WinTargetView = current): string {
 export function winRuleLong(t: WinTargetView = current): string {
   const base =
     t.base === "fill"
-      ? "the price a buyer could really get (the price 16 seconds after the alert, plus 1%)"
+      ? "the price a buyer could really get (the price at the alert, plus 1%)"
       : "the alert price";
   return `${t.multiple}x on ${base} within ${winWindowLong(t)} of the alert, before a ${t.stopPct}% drop`;
 }
