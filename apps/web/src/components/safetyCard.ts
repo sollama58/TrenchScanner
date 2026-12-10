@@ -1,3 +1,4 @@
+import { beaconFrame as frame } from "./beaconCard";
 import {
   BODY_TOP,
   CARD_W,
@@ -8,7 +9,6 @@ import {
   PAD,
   TRACK,
   cardCanvas,
-  frame,
   pill,
   roundRect,
 } from "../shareCard";

@@ -1031,6 +1031,41 @@ input[type="checkbox"] {
   max-width: 300px;
   margin: 0 auto;
 }
+/*
+ * The dial's own colours. They lived in the tour's stylesheet and went with its rewrite (#1433),
+ * which left the Lighthouse's gauge drawn black; the dial owns them now.
+ */
+.weather-gauge .gauge {
+  fill: none;
+  stroke-width: 22;
+  stroke-linecap: round;
+}
+.weather-gauge .gauge.cold {
+  stroke: var(--series-1);
+}
+.weather-gauge .gauge.normal {
+  stroke: var(--axis);
+}
+.weather-gauge .gauge.hot {
+  stroke: var(--series-2);
+}
+.weather-gauge .needle {
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.weather-gauge .hub {
+  fill: var(--ink);
+}
+.weather-gauge .label {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--ink);
+}
+.weather-gauge .cap {
+  font-size: 13px;
+  fill: var(--ink-2);
+}
 /* Drawn small here, so its labels are set larger on the 560-wide canvas to read at ~13px. */
 .lh-weather-dial .weather-gauge .label {
   font-size: 26px;
@@ -11700,17 +11735,7 @@ button.link.exit-plan-link {
 .lh-other {
   --lh-c: var(--axis);
 }
-.lh-head-icon {
-  position: relative;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  color: #fff;
-  background: var(--brand-a);
-}
+
 .lh-pill {
   display: inline-flex;
   align-items: center;
@@ -11736,31 +11761,7 @@ button.link.exit-plan-link {
   background: var(--good-ink);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--good-ink) 25%, transparent);
 }
-.lh-beam {
-  position: absolute;
-  inset: -60% auto auto -10%;
-  width: 520px;
-  height: 260px;
-  display: none;
-}
-.lh-head-row {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-.lh-head-text {
-  flex: 1;
-  min-width: 0;
-}
-.lh-head-text h2 {
-  margin: 0 0 2px;
-  font-size: 22px;
-  letter-spacing: -0.02em;
-}
-.lh-head-text p {
-  margin: 0;
-}
+
 .lh-content {
   gap: 18px;
 }
@@ -12164,13 +12165,7 @@ button.link.exit-plan-link {
     width: 120px;
     height: 120px;
   }
-  .lh-head-text p {
-    display: none;
-  }
-  .lh-head-icon {
-    width: 34px;
-    height: 34px;
-  }
+
   .lh-hit {
     grid-template-columns: 1fr 52px 76px;
     grid-template-areas:
@@ -12208,16 +12203,6 @@ button.link.exit-plan-link {
   }
 }
 
-/* ---------- Market Lighthouse: screened tokens ---------- */
-.lh-part {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  font-size: 17px;
-}
 .lh-screened-head {
   display: flex;
   align-items: center;
@@ -12231,11 +12216,7 @@ button.link.exit-plan-link {
   flex-wrap: wrap;
   gap: 6px;
 }
-.lh-part-share {
-  margin-left: auto;
-  font-size: 14px;
-  font-weight: 400;
-}
+
 .lh-weather-head {
   display: flex;
   align-items: center;
@@ -12502,53 +12483,6 @@ button.link.exit-plan-link {
 }
 
 /* ---------- Lighthouse tab (tabs/LighthouseTab.tsx) ---------- */
-.lht-hero {
-  position: relative;
-  overflow: hidden;
-}
-.lht-hero .lh-head-text h2 {
-  margin: 0 0 2px;
-  font-size: 22px;
-  letter-spacing: -0.02em;
-}
-.lht-hero .lh-head-text p {
-  margin: 0;
-  max-width: 70ch;
-}
-/* The hero's link to the TokenSage page: a pill on the right of the header row. */
-.lht-sage-pill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand-a) 35%, transparent);
-  background: color-mix(in srgb, var(--brand-a) 12%, transparent);
-  color: var(--brand-ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background 0.15s,
-    border-color 0.15s;
-}
-.lht-sage-pill:hover {
-  background: color-mix(in srgb, var(--brand-a) 20%, transparent);
-  border-color: color-mix(in srgb, var(--brand-a) 55%, transparent);
-  text-decoration: none;
-}
-.lht-sage-pill:focus-visible {
-  outline: 2px solid var(--brand-a);
-  outline-offset: 2px;
-}
-.lht-sage-pill svg:last-child {
-  transition: transform 0.15s;
-}
-.lht-sage-pill:hover svg:last-child {
-  transform: translateX(2px);
-}
 .lht-controls {
   position: relative;
   display: flex;
@@ -26271,18 +26205,6 @@ button.watchlist-remove:active:not(:disabled) {
     opacity: 0;
     transform: translate(-50%, -4px);
   }
-}
-.mkt-pop-head div {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-bottom: 10px;
-}
-.mkt-pop-head strong {
-  font-size: 13.5px;
-}
-.mkt-pop-head .faint {
-  font-size: 11.5px;
 }
 .mkt-pop-table {
   width: 100%;

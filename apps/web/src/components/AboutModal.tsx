@@ -387,7 +387,7 @@ function tourPages(guest: boolean, win: WinTargetView, measured: MeasuredGoals |
           <div>
             <b>The Lighthouse</b>
             <p>
-              In Utilities: how every coin that got past the bouncer did, and its weather gauge, hot or cold
+              Its own tab: how every coin that got past the bouncer did, and its weather gauge, hot or cold
               against the past week. Size up on a hot day, sit out a cold one.
             </p>
           </div>

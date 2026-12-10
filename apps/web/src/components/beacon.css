@@ -1,0 +1,531 @@
+/*
+ * The Beacon Lighthouse (Beacon.tsx). The hero is always night: it is a picture of the sea. The
+ * chapters below follow the app's theme tokens, with the lamp's gold as their accent.
+ */
+.bcn-page {
+  --bcn-beam: #ffd36b;
+  --bcn-ember: #ff7a2f;
+  --bcn-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  gap: 0;
+}
+:root[data-theme="light"] .bcn-page {
+  --bcn-beam: #a66a00;
+  --bcn-ember: #c2410c;
+}
+
+/* Hero */
+.bcn-hero {
+  position: relative;
+  isolation: isolate;
+  height: 540px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  color: #eef2fb;
+  background: #050913;
+}
+.bcn-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.bcn-star {
+  animation: bcn-twinkle 3s ease-in-out infinite;
+}
+@keyframes bcn-twinkle {
+  50% {
+    opacity: 0.15;
+  }
+}
+.bcn-beam {
+  transform-box: view-box;
+  transform-origin: 1086px 196px;
+  animation: bcn-sweep 8s linear infinite;
+}
+@keyframes bcn-sweep {
+  0% {
+    transform: scaleX(1);
+  }
+  25% {
+    transform: scaleX(0.02);
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+  75% {
+    transform: scaleX(0.02);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+.bcn-flash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bcn-flash 4s linear infinite;
+}
+@keyframes bcn-flash {
+  0%,
+  50%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.8);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.7);
+  }
+}
+.bcn-wave {
+  animation: bcn-drift 20s linear infinite;
+}
+@keyframes bcn-drift {
+  to {
+    transform: translateX(-1440px);
+  }
+}
+.bcn-boat {
+  position: absolute;
+  width: 96px;
+  animation: bcn-bob 3.2s ease-in-out infinite;
+}
+.bcn-boat-bot {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: 58px;
+  margin: 0 auto -12px;
+}
+.bcn-hull {
+  display: block;
+  width: 96px;
+}
+@keyframes bcn-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(7px) rotate(2deg);
+  }
+}
+.bcn-copy {
+  position: absolute;
+  left: clamp(20px, 4vw, 48px);
+  top: 48px;
+  max-width: 560px;
+}
+.bcn-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffd36b;
+}
+.bcn-title {
+  margin: 10px 0 14px;
+  font: 600 clamp(36px, 4.6vw, 60px) / 1.03 var(--bcn-serif);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.bcn-title em {
+  font-style: normal;
+  color: #ffd36b;
+}
+.bcn-hero.hot .bcn-title em {
+  color: #ff7a2f;
+  text-shadow: 0 0 40px rgba(255, 122, 47, 0.55);
+}
+.bcn-hero.cold .bcn-title em {
+  color: #7cc0ff;
+  text-shadow: 0 0 40px rgba(90, 169, 255, 0.5);
+}
+.bcn-lead {
+  margin: 0 0 20px;
+  max-width: 480px;
+  font-size: 16.5px;
+  color: #c9d3ea;
+}
+.bcn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.bcn-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(5, 9, 19, 0.6);
+  border: 1px solid rgba(160, 190, 255, 0.16);
+}
+.bcn-seg button {
+  border: 0;
+  background: none;
+  color: #8b97b3;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bcn-seg button.on {
+  background: #eef2fb;
+  color: #050913;
+  font-weight: 700;
+}
+.bcn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: #eef2fb;
+  text-decoration: none;
+  background: rgba(5, 9, 19, 0.5);
+  border: 1px solid rgba(160, 190, 255, 0.16);
+}
+.bcn-pill:hover {
+  border-color: rgba(255, 211, 107, 0.5);
+}
+.bcn-hero .share-btn {
+  color: #1a0a02;
+  background: #ffd36b;
+  border-color: transparent;
+  font-weight: 700;
+  border-radius: 999px;
+}
+.bcn-buoys {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 24px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 16px;
+}
+.bcn-buoy {
+  min-width: 170px;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(8, 14, 30, 0.74);
+  border: 1px solid rgba(160, 190, 255, 0.14);
+  backdrop-filter: blur(8px);
+}
+.bcn-buoy b {
+  display: block;
+  font-size: 24px;
+  line-height: 1.15;
+}
+.bcn-buoy b.bad {
+  color: #ff8a8a;
+}
+.bcn-buoy b.beam {
+  color: #ffd36b;
+}
+.bcn-buoy span {
+  font-size: 12px;
+  color: #8b97b3;
+}
+
+/* Rail */
+.bcn-rail {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  gap: 4px;
+  margin: 14px 0 0;
+  padding: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-solid) 88%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+}
+.bcn-rail button {
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.bcn-rail button.on,
+.bcn-rail button:hover {
+  color: var(--ink);
+  background: var(--surface-3);
+}
+.bcn-rail i {
+  font-style: normal;
+  margin-right: 6px;
+  color: var(--bcn-beam);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Chapters */
+.bcn-chapter {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 28px;
+  padding: 52px 0 4px;
+  scroll-margin-top: 64px;
+}
+.bcn-chapter + .bcn-chapter {
+  border-top: 1px dashed var(--border-strong);
+}
+.bcn-side {
+  position: sticky;
+  top: 72px;
+  align-self: start;
+}
+.bcn-num {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--bcn-beam);
+}
+.bcn-side h2 {
+  margin: 6px 0 14px;
+  font: 600 30px/1.1 var(--bcn-serif);
+  text-wrap: balance;
+}
+.bcn-keeper {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.bcn-keeper-bot {
+  flex: none;
+  width: 60px;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+  animation: bcn-bob 3.6s ease-in-out infinite;
+}
+.bcn-bubble {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 14px 14px 14px 4px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.bcn-bubble b {
+  color: var(--ink);
+}
+.bcn-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+.bcn-cards > .lh-section,
+.bcn-cards > .bcn-card {
+  position: relative;
+  margin: 0;
+  padding: 20px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface-solid) 92%, #0a1430));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.bcn-cards .lh-section h3 {
+  font-family: var(--bcn-serif);
+  font-weight: 600;
+  font-size: 20px;
+}
+.bcn-cards .share-btn {
+  border-radius: 999px;
+  color: var(--bcn-beam);
+  border-color: color-mix(in srgb, var(--bcn-beam) 40%, transparent);
+  background: color-mix(in srgb, var(--bcn-beam) 8%, transparent);
+}
+.bcn-cards .lh-grid {
+  margin: 0;
+}
+.bcn-cards .lh-grid > .lh-section {
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.bcn-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
+.bcn-card-head h3 {
+  margin: 0;
+}
+.bcn-card-head .bcn-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+/* The cards rise in once as a window's answer lands. */
+.bcn-cards > * {
+  animation: bcn-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+.bcn-cards > *:nth-child(2) {
+  animation-delay: 0.08s;
+}
+.bcn-cards > *:nth-child(n + 3) {
+  animation-delay: 0.16s;
+}
+@keyframes bcn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+/* Hour of day: the beam clock beside the existing charts */
+.bcn-hod .lh-hod-kpis {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+.bcn-hod {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.bcn-clock {
+  position: relative;
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+.bcn-clock svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bcn-clock-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    color-mix(in srgb, var(--bcn-beam) 26%, transparent),
+    transparent 12%
+  );
+  -webkit-mask: radial-gradient(circle, transparent 16%, #000 17%, #000 46%, transparent 47%);
+  mask: radial-gradient(circle, transparent 16%, #000 17%, #000 46%, transparent 47%);
+  animation: bcn-spin 8s linear infinite;
+}
+@keyframes bcn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.bcn-clock-ring {
+  fill: none;
+  stroke: var(--grid);
+}
+.bcn-wedge {
+  fill: var(--series-1);
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: bcn-wedge 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+}
+.bcn-wedge.best {
+  fill: var(--bcn-ember);
+}
+.bcn-wedge.thin {
+  fill: var(--axis);
+}
+@keyframes bcn-wedge {
+  from {
+    transform: scale(0.2);
+  }
+}
+.bcn-clock-tick {
+  font-size: 11px;
+  fill: var(--muted);
+}
+.bcn-clock-big {
+  font-size: 20px;
+  font-weight: 800;
+  fill: var(--ink);
+}
+.bcn-clock-sub {
+  font-size: 11px;
+  fill: var(--muted);
+}
+
+@media (max-width: 860px) {
+  .bcn-hero {
+    height: auto;
+    border-radius: 0;
+    margin: 0 calc(-1 * var(--page-pad, 0px));
+  }
+  .bcn-scene {
+    position: relative;
+    display: block;
+    height: 260px;
+  }
+  .bcn-boat {
+    display: none;
+  }
+  .bcn-copy {
+    position: static;
+    padding: 18px 16px 4px;
+  }
+  .bcn-buoys {
+    position: static;
+    justify-content: stretch;
+    padding: 12px 16px 22px;
+  }
+  .bcn-buoy {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+  .bcn-buoy b {
+    font-size: 20px;
+  }
+  .bcn-rail {
+    border-radius: 14px;
+  }
+  .bcn-chapter {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding-top: 40px;
+  }
+  .bcn-side {
+    position: static;
+  }
+  .bcn-side h2 {
+    font-size: 26px;
+  }
+  .bcn-hod {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bcn-beam,
+  .bcn-flash,
+  .bcn-wave,
+  .bcn-boat,
+  .bcn-star,
+  .bcn-keeper-bot,
+  .bcn-clock-sweep,
+  .bcn-wedge,
+  .bcn-cards > * {
+    animation: none;
+  }
+}
