@@ -1,4 +1,5 @@
 import type { LighthouseCount, LighthouseTally, MarketLighthouse, MarketWeather } from "../api";
+import { beaconFrame as frame } from "./beaconCard";
 import { pct, signedPct } from "../format";
 import { MIN_GRADED_FOR_RATE as MIN_GRADED, RULE_RANGE_SHORT } from "../rates";
 import type { Series, Unit } from "../lighthouseMetrics";
@@ -19,7 +20,6 @@ import {
   cardCanvas,
   clip,
   corners,
-  frame,
   pill,
   roundRect,
 } from "../shareCard";

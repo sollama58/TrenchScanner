@@ -32,8 +32,8 @@ describe("the unlinked FDSA page", () => {
     const tabs = app.slice(app.indexOf("const TABS"), app.indexOf("];", app.indexOf("const TABS")));
     expect(tabs).not.toMatch(/fdsa/i);
     expect(app).toMatch(/const tabs = isAdmin \? \[\.\.\.TABS, ADMIN_TAB\] : TABS;/);
-    // Neither is the Lighthouse (user ask 2026-12-09): it opens from its Utilities card instead.
-    expect(tabs).not.toMatch(/"lighthouse"/);
+    // The Lighthouse is back in it, between Filters and Utilities (user ask 2026-12-10).
+    expect(tabs).toMatch(/"filters"[\s\S]*"lighthouse"[\s\S]*"utilities"/);
     // Only opening it loads its code; the admin desk is its own chunk in Admin.
     expect(app).toMatch(/tab === "fdsa" && <FdsaTab \/>/);
     const page = readFileSync(resolve(import.meta.dirname, "tabs/FdsaTab.tsx"), "utf8");

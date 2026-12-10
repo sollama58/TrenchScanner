@@ -27,7 +27,8 @@ import {
 } from "../marketBar";
 import type { TradeCoin } from "./TradesDrawer";
 import { TokenImage } from "./TokenImage";
-import { ChartIcon, ChevronDownIcon, LighthouseIcon, PlusIcon, StarIcon, WalletIcon } from "./Icons";
+import { ChartIcon, ChevronDownIcon, PlusIcon, StarIcon, WalletIcon } from "./Icons";
+import { MiniBeacon, MiniBeaconBand } from "./MiniBeacon";
 
 /** Prices move every minute (one shared DexScreener read); the trench sums once an hour. */
 const PRICES_POLL_MS = 60_000;
@@ -442,7 +443,7 @@ function TrenchStats({ data, failed }: { data: TrenchAnswer | null; failed: bool
       >
         <header className="mkt-head">
           <span className="eyebrow">
-            <LighthouseIcon size={12} /> Trench stats
+            <MiniBeacon size={11} /> Trench stats
             <span className="mkt-window">
               {data
                 ? `last ${data.windowHours}h · ${hhmm(data.current.from)}–${hhmm(data.current.to)}`
@@ -478,14 +479,14 @@ function TrenchPopover({ id, data }: { id: string; data: TrenchAnswer }) {
   const cur = data.current;
   return (
     <div className="mkt-pop" id={id} role="tooltip">
-      <div className="mkt-pop-head">
-        <div>
-          <strong>The trenches, last {data.windowHours} hours</strong>
-          <span className="faint">
-            {hhmm(cur.from)}–{hhmm(cur.to)}, against the same {data.windowHours} hours earlier
-          </span>
-        </div>
-      </div>
+      {/* The Beacon Lighthouse's night band over the dropdown (user ask 2026-12-10), linking to the tab. */}
+      <MiniBeaconBand>
+        <strong>The trenches, last {data.windowHours} hours</strong>
+        <span className="faint">
+          {hhmm(cur.from)}–{hhmm(cur.to)}, against the same {data.windowHours} hours earlier
+        </span>{" "}
+        <a href="#lighthouse">Open the Lighthouse →</a>
+      </MiniBeaconBand>
       <table className="mkt-pop-table">
         <thead>
           <tr>

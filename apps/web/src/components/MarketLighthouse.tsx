@@ -1,5 +1,11 @@
 import { useEffect, useState, type PointerEvent } from "react";
-import type { LighthouseCount, LighthouseSignals, LighthouseTally, MarketLighthouse } from "../api";
+import type {
+  LighthouseCount,
+  LighthouseSignals,
+  LighthouseTally,
+  MarketLighthouse,
+  MarketWeather,
+} from "../api";
 import { usePolling } from "../hooks";
 import { lighthousePath } from "../routes";
 import { ago, halfHour, pct, signedPct, usd } from "../format";
@@ -23,6 +29,7 @@ import { SafetyGauge } from "./SafetyGauge";
 import { ShareButton } from "./ShareImageDialog";
 import { WeatherGauge } from "./WeatherGauge";
 import { AsOf } from "./AsOf";
+import { BeamClock, bestHour, Chapter, type ChapterLink, type Keeper } from "./Beacon";
 import { changeSlots } from "../pricingChange";
 import {
   clockHour,
@@ -37,7 +44,7 @@ import {
 } from "../hourOfDay";
 
 /**
- * The Market Lighthouse, at the top of the Lighthouse tab: how every token that passed the pre-checks
+ * The Market Lighthouse, the Lighthouse tab's chapters (Beacon.tsx): how every token that passed the pre-checks
  * did, then what TokenSage sees across the new coins the scanner reads - which narratives are
  * rising, where their stories come from, what gets flagged - and how the models' calls did by
  * narrative. Aggregates only (see the API's marketLighthouse.ts), so guests read
@@ -75,85 +82,249 @@ export function seriesClassFor(order: string[]) {
   };
 }
 
-/** One window's answer, the Lighthouse tab's "right now". */
-export function LighthouseBody(props: { base: string; days: Days }) {
-  // The weather gauge reads its own endpoint, so it shows whether or not the window has loaded.
+/**
+ * The chapters of the Beacon Lighthouse (Beacon.tsx, user pick 2026-12-10) that read one window:
+ * the weather, the safety screen, how screened tokens did, the hour of day, what TokenSage sees,
+ * then fees and signals. Each chapter's keeper bot says what its numbers show; the cards below
+ * are the same aggregates as before.
+ */
+export const CHAPTERS: ChapterLink[] = [
+  { id: "lh-weather", label: "Weather" },
+  { id: "lh-safety", label: "Safety screen" },
+  { id: "lh-screened", label: "How tokens did" },
+  { id: "lh-hours", label: "Hour of day" },
+  { id: "lh-sage", label: "What TokenSage sees" },
+  { id: "lh-signals", label: "Fees and signals" },
+];
+
+/** Each chapter's keeper: a bot drawn for colour only (the name picks its hue), never a model's numbers. */
+export const KEEPERS: Record<string, Keeper> = {
+  weather: { kind: "hunter", name: "Momentum" },
+  safety: { kind: "safe", name: "Safe" },
+  screened: { kind: "sniper", name: "Sharp" },
+  hours: { kind: "pattern", name: "Order Flow" },
+  sage: { kind: "hype", name: "Gems" },
+  signals: { kind: "team", name: "Agreement" },
+  logbook: { kind: "crowd", name: "Consensus" },
+};
+
+function weatherSay(w: MarketWeather | null) {
+  if (!w) return null;
+  if (w.condition === "unknown" || w.recentRatePct === null)
+    return <>Too few launch moments graded in the last {w.recentHours} hours to read the weather yet.</>;
+  const word = w.condition === "normal" ? "steady" : w.condition;
   return (
-    <div className="stack">
-      <WeatherGauge base={props.base} />
-      <LighthouseWindow {...props} />
-    </div>
+    <>
+      It&apos;s <b>{word}</b> out there: {pct(w.recentRatePct, 1)} doubled in the last {w.recentHours} hours
+      {w.trailingRatePct !== null ? <> against {pct(w.trailingRatePct, 1)} over the week</> : null}.
+    </>
   );
 }
 
-function LighthouseWindow({ base, days }: { base: string; days: Days }) {
+/** One window's answer: the Lighthouse tab's chapters. */
+export function LighthouseBody({ base, days }: { base: string; days: Days }) {
   const q = usePolling<MarketLighthouse>(lighthousePath(base, days), 300_000);
+  // The weather chapter reads its own endpoint, so it shows whether or not the window has loaded.
+  const weather = usePolling<MarketWeather>(`${base}/weather`, 300_000).data;
+  const weatherChapter = (
+    <Chapter
+      id="lh-weather"
+      n={1}
+      title="The weather over the trenches"
+      keeper={KEEPERS.weather!}
+      say={weatherSay(weather)}
+    >
+      <WeatherGauge base={base} />
+    </Chapter>
+  );
   if (!q.data) {
-    if (q.error) return <p className="error">Couldn&apos;t load the Lighthouse: {q.error.message}</p>;
     return (
-      <div className="stack">
-        <Skeleton lines={2} height={56} />
-        <Skeleton lines={6} />
-      </div>
+      <>
+        {weatherChapter}
+        {q.error ? (
+          <p className="error">Couldn&apos;t load the Lighthouse: {q.error.message}</p>
+        ) : (
+          <div className="stack">
+            <Skeleton lines={2} height={56} />
+            <Skeleton lines={6} />
+          </div>
+        )}
+      </>
     );
   }
   const d = q.data;
   const order = d.tide.series.map((s) => s.label).filter((l) => l !== "other");
   const cls = seriesClassFor(order);
   const span = days === 1 ? "24 hours" : "7 days";
+  const safety = d.safetyScreen;
+  const checked = safety ? safety.accepted + safety.rejected : 0;
+  const best = bestHour(d);
+  const ranked = narratives(d.outcomes.byCategory).filter((r) => r.graded >= MIN_GRADED);
+  const copyShare = share(countOf(d.copies, "copies a recent coin"), sumOf(d.copies));
 
   return (
-    <div className={`stack lh-content${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
-      <p className="lh-as-of">
-        <AsOf computedAt={d.computedAt} />
-      </p>
-      {d.safetyScreen && <SafetyGauge s={d.safetyScreen} span={span} days={days} />}
-      <Screened s={d.screened} span={span} days={days} since={d.window.since} />
-      <h3 className="lh-part">
-        What TokenSage sees
-        <span className={`lh-pill ${d.tokenSage.on ? "on" : "off"}`}>
-          <span className="lh-pill-dot" aria-hidden />
-          {d.tokenSage.on ? "live" : "off"}
-        </span>
-        {d.reads.total > 0 && (
-          <span className="lh-part-share">
-            <ShareButton
-              title={`What TokenSage sees, last ${span}`}
-              fileName={fileFor("tokensage", days)}
-              caption={`TrenchScanner: ${d.reads.described.toLocaleString("en-US")} new coins read by TokenSage in the last ${span}`}
-              render={() => renderTokenSageCard(d, span)}
-            />
-          </span>
+    <div className={`lh-content${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
+      {weatherChapter}
+      <Chapter
+        id="lh-safety"
+        n={2}
+        title="The rocks: safety screen"
+        keeper={KEEPERS.safety!}
+        say={
+          safety && checked > 0 ? (
+            <>
+              The screen turned away <b>{pct(safety.rejectedPct, 1)}</b> of the {checked.toLocaleString()}{" "}
+              tokens it checked as Probable Rugs, before any were graded.
+            </>
+          ) : null
+        }
+      >
+        {safety ? (
+          <SafetyGauge s={safety} span={span} days={days} />
+        ) : (
+          <section className="lh-section">
+            <p className="muted small">The safety screen&apos;s counts aren&apos;t in for this window yet.</p>
+          </section>
         )}
-      </h3>
-      {d.reads.total === 0 ? (
-        <div className="lh-empty">
-          <span className="lh-empty-icon" aria-hidden>
-            <LighthouseIcon size={34} />
-          </span>
-          <h3>{d.tokenSage.on ? "No reads yet in this window" : "The light is off"}</h3>
-          <p className="muted">
-            {d.tokenSage.on
-              ? `TokenSage is on, but nothing was read in the last ${span}. New coins show here as the scanner asks about them.`
-              : "TokenSage isn't reading coins right now, so there is nothing to show here. This part fills in as soon as it is switched on."}
-          </p>
-        </div>
-      ) : (
-        <TokenSageSections d={d} base={base} days={days} span={span} cls={cls} />
-      )}
+      </Chapter>
+      <Chapter
+        id="lh-screened"
+        n={3}
+        title="How screened tokens did"
+        keeper={KEEPERS.screened!}
+        say={
+          d.screened.graded > 0 ? (
+            <>
+              Of <b>{d.screened.graded.toLocaleString()}</b> tokens graded,{" "}
+              <b>{pct(d.screened.hit2xPct, 1)}</b> reached 2x inside 15 minutes.
+            </>
+          ) : null
+        }
+      >
+        <p className="lh-as-of">
+          <AsOf computedAt={d.computedAt} />
+        </p>
+        <Screened s={d.screened} span={span} days={days} since={d.window.since} />
+      </Chapter>
+      <Chapter
+        id="lh-hours"
+        n={4}
+        title="When the tide turns"
+        keeper={KEEPERS.hours!}
+        say={
+          best ? (
+            <>
+              The beam sweeps the clock: the longer the wedge, the more often that hour&apos;s tokens doubled.{" "}
+              <b>{best.label}</b> is best, at {pct(best.row.hit2xPct, 1)}.
+            </>
+          ) : (
+            <>Too few graded tokens per hour to name a best one yet.</>
+          )
+        }
+      >
+        {d.screened.byHourOfDay ? (
+          <section className="lh-section">
+            <HourOfDay h={d.screened.byHourOfDay} />
+          </section>
+        ) : (
+          <section className="lh-section">
+            <p className="muted small">The hour-of-day history isn&apos;t in yet.</p>
+          </section>
+        )}
+      </Chapter>
+      <Chapter
+        id="lh-sage"
+        n={5}
+        title="What TokenSage sees"
+        keeper={KEEPERS.sage!}
+        say={
+          d.reads.total > 0 ? (
+            <>
+              TokenSage read <b>{d.reads.described.toLocaleString()}</b> new coins in the last {span}.
+              {ranked.length > 1 ? (
+                <>
+                  {" "}
+                  <b>{words(ranked[0]!.label)}</b> coins paid best on the models&apos; alerts,{" "}
+                  <b>{words(ranked[ranked.length - 1]!.label)}</b> worst.
+                </>
+              ) : null}
+            </>
+          ) : null
+        }
+      >
+        <section className="lh-section">
+          <div className="bcn-card-head">
+            <h3>TokenSage</h3>
+            <span className={`lh-pill ${d.tokenSage.on ? "on" : "off"}`}>
+              <span className="lh-pill-dot" aria-hidden />
+              {d.tokenSage.on ? "live" : "off"}
+            </span>
+            {d.reads.total > 0 && (
+              <span className="bcn-tools">
+                <ShareButton
+                  title={`What TokenSage sees, last ${span}`}
+                  fileName={fileFor("tokensage", days)}
+                  caption={`TrenchScanner: ${d.reads.described.toLocaleString("en-US")} new coins read by TokenSage in the last ${span}`}
+                  render={() => renderTokenSageCard(d, span)}
+                />
+              </span>
+            )}
+          </div>
+          {d.reads.total === 0 ? (
+            <div className="lh-empty">
+              <span className="lh-empty-icon" aria-hidden>
+                <LighthouseIcon size={34} />
+              </span>
+              <h3>{d.tokenSage.on ? "No reads yet in this window" : "The light is off"}</h3>
+              <p className="muted">
+                {d.tokenSage.on
+                  ? `TokenSage is on, but nothing was read in the last ${span}. New coins show here as the scanner asks about them.`
+                  : "TokenSage isn't reading coins right now, so there is nothing to show here. This part fills in as soon as it is switched on."}
+              </p>
+            </div>
+          ) : (
+            <TokenSageKpis d={d} span={span} />
+          )}
+        </section>
+        {d.reads.total > 0 && <TokenSageSections d={d} days={days} span={span} cls={cls} />}
+      </Chapter>
+      <Chapter
+        id="lh-signals"
+        n={6}
+        title="Fees and signals"
+        keeper={KEEPERS.signals!}
+        say={
+          copyShare !== null ? (
+            <>
+              <b>{pct(copyShare)}</b> of the coins read copy a coin launched in the last 30 days.
+            </>
+          ) : null
+        }
+      >
+        {d.reads.total === 0 ? (
+          <section className="lh-section">
+            <p className="muted small">
+              Fees and signals fill in once TokenSage has read coins in this window.
+            </p>
+          </section>
+        ) : (
+          <>
+            {d.feeRecipients && <FeeRecipients d={d} days={days} span={span} />}
+            <SignalsAtAGlance d={d} base={base} days={days} />
+          </>
+        )}
+      </Chapter>
     </div>
   );
 }
 
 function TokenSageSections({
   d,
-  base: apiBase,
   days,
   span,
   cls,
 }: {
   d: MarketLighthouse;
-  base: string;
   days: Days;
   span: string;
   cls: (l: string) => string;
@@ -161,8 +332,6 @@ function TokenSageSections({
   const base = narrativeBaseline(d.outcomes.byCategory);
   return (
     <>
-      <TokenSageKpis d={d} span={span} />
-
       <div className="lh-grid">
         <Section
           title="Narrative mix"
@@ -228,10 +397,6 @@ function TokenSageSections({
           return, {pct(base.rate2x)} reached 2x, over {base.graded.toLocaleString()} graded.
         </p>
       </Section>
-
-      {d.feeRecipients && <FeeRecipients d={d} days={days} span={span} />}
-
-      <SignalsAtAGlance d={d} base={apiBase} days={days} />
     </>
   );
 }
@@ -999,7 +1164,6 @@ function Screened({ s, span, days, since }: { s: ScreenedData; span: string; day
           </div>
         </div>
       )}
-      {s.byHourOfDay && <HourOfDay h={s.byHourOfDay} />}
     </section>
   );
 }
@@ -1068,21 +1232,32 @@ function HourOfDay({ h }: { h: HourOfDayData }) {
         <ExitPlanInfo text="exit plan" />. Hours with fewer than {MIN_HOUR_GRADED} graded tokens are faded.{" "}
         {RULE_NOTE_UNFILTERED}
       </p>
-      <div className="lh-kpis lh-hod-kpis">
-        {callout("Best hour for 2x", st.best2x, pct(st.best2x?.hit2xPct ?? null, 1), "hit 2x")}
-        {callout(
-          "Best hour for return",
-          st.bestReturn,
-          signedPct(st.bestReturn?.avgReturnPct ?? null, 1),
-          "average return",
-        )}
-        {callout("Busiest hour", st.busiest, (st.busiest?.calls ?? 0).toLocaleString(), "screened")}
-        <div className="lh-kpi">
-          <span className="lh-kpi-label">Whole day</span>
-          <span className="lh-kpi-value num">{pct(st.hit2xPct, 1)}</span>
-          <span className="muted small">
-            hit 2x · <span className={retTone(st.avgReturnPct)}>{signedPct(st.avgReturnPct, 1)}</span> avg
-          </span>
+      <div className="bcn-hod">
+        <BeamClock
+          hours={hours}
+          minutes={minutes}
+          label={
+            st.best2x
+              ? `2x rate by hour of the day on a clock; best ${span(st.best2x)} at ${pct(st.best2x.hit2xPct, 1)}`
+              : "2x rate by hour of the day on a clock"
+          }
+        />
+        <div className="lh-kpis lh-hod-kpis">
+          {callout("Best hour for 2x", st.best2x, pct(st.best2x?.hit2xPct ?? null, 1), "hit 2x")}
+          {callout(
+            "Best hour for return",
+            st.bestReturn,
+            signedPct(st.bestReturn?.avgReturnPct ?? null, 1),
+            "average return",
+          )}
+          {callout("Busiest hour", st.busiest, (st.busiest?.calls ?? 0).toLocaleString(), "screened")}
+          <div className="lh-kpi">
+            <span className="lh-kpi-label">Whole day</span>
+            <span className="lh-kpi-value num">{pct(st.hit2xPct, 1)}</span>
+            <span className="muted small">
+              hit 2x · <span className={retTone(st.avgReturnPct)}>{signedPct(st.avgReturnPct, 1)}</span> avg
+            </span>
+          </div>
         </div>
       </div>
       <div className="lh-readout" aria-live="polite">
