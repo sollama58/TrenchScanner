@@ -7,6 +7,7 @@ import {
   prisma,
   readAiBudget,
   readProcessHeartbeats,
+  unpackPath,
   type Env,
 } from "@trenchscanner/core";
 import { summarizeHeartbeat } from "./health.js";
@@ -449,6 +450,37 @@ export async function buildFitInputs() {
         seats: h.seats,
       }))
       .sort((a, b) => b.recentPct - a.recentPct),
+  };
+}
+
+export const PRICE_PATHS_MAX_MINTS = 25;
+
+/**
+ * The stored second-by-second price paths of up to PRICE_PATHS_MAX_MINTS coins, unpacked (FDSA
+ * desk replay 2026-12-10: the exports carry scan snapshots a minute or more apart, too coarse to
+ * replay a buy 15 seconds late or a stop hit inside a minute). Each row is
+ * [second from the path's start, price in USD, net SOL into the curve, price changes]; a second
+ * with no change has no row. A coin can have several paths (the curve tape's, then its "followed"
+ * and "pool" segments, or one rebuilt from the trade tape): they are returned oldest first, each
+ * whole, for the caller to stitch. A path that does not unpack is returned with `rows: null`.
+ */
+export async function buildPricePaths(mints: readonly string[]) {
+  const records = await prisma.pricePathRecord.findMany({
+    where: { mint: { in: [...mints] } },
+    orderBy: [{ mint: "asc" }, { startAt: "asc" }],
+    select: { mint: true, startAt: true, endAt: true, reason: true, data: true },
+  });
+  return {
+    columns: ["sec", "priceUsd", "netSol", "changes"],
+    paths: records.map((r) => {
+      let rows: [number, number, number, number][] | null;
+      try {
+        rows = unpackPath(Buffer.from(r.data)).map((x) => [x.sec, x.price, x.netSol, x.changes]);
+      } catch {
+        rows = null;
+      }
+      return { mint: r.mint, startAt: r.startAt, endAt: r.endAt, reason: r.reason, rows };
+    }),
   };
 }
 
