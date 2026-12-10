@@ -313,7 +313,7 @@ describe("holder counts", () => {
     expect(t).toContain(
       "Block 1: the 5 wallets that bought in the next block hold 4.0% of the supply (they bought 9.0%)",
     );
-    expect(t).toContain("rejects Block 0 at 10% or more");
+    expect(t).toContain("rejects Block 0, with the washed bundle's holdings added, at 10% or more");
   });
 
   it("shows Block 0 and Block 1 side by side, Block 0 alone on older scans", () => {

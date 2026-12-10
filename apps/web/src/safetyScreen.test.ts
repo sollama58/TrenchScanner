@@ -95,6 +95,19 @@ describe("safety checks", () => {
     expect(by["Exchange-funded"]).toMatchObject({ status: "unknown" });
   });
 
+  // User report 2026-12-10 (67mas): Block 0 read 0% while a bundle washed out of it held 11.6%.
+  it("reads Block 0 with the washed bundle's holdings, as the screen's cut does", () => {
+    const row = (s: Parameters<typeof snap>[0]) =>
+      safetyChecks(snap(s)).find((c) => c.label === "Block 0 snipers");
+    expect(row({ blockZeroHeldPct: 0, washHeldPct: 11.56 })).toMatchObject({
+      value: "11.6%",
+      status: "fail",
+    });
+    expect(row({ blockZeroHeldPct: 6, washHeldPct: 3.9 })).toMatchObject({ value: "9.9%", status: "ok" });
+    expect(row({ blockZeroHeldPct: 9.9 })).toMatchObject({ status: "ok" });
+    expect(row({ washHeldPct: 40 })).toMatchObject({ status: "unknown" });
+  });
+
   it("fails an unread liquidity, Mayhem Mode or top-10 holders check, as the screen fails closed", () => {
     const passing = { mintAuthorityActive: false, freezeAuthorityActive: false };
     const unread = Object.fromEntries(safetyChecks(snap(passing)).map((c) => [c.label, c]));
