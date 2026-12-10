@@ -147,16 +147,20 @@ function ExitTab() {
 
             <Panel
               title="Learned trader"
-              note="Watches an open position tick by tick and sells everything when its odds that selling now beats holding pass the cut. It reads the position (time held is its only clock), the last two minutes of the tape, and the coin at the buy: its market cap and its run into it. Nothing an alert model said, so it sells the same way whichever model called the coin. It only ever sells earlier than the tuned rule. Shadow; each run's model is saved below."
+              note="Watches an open position tick by tick and scales out as its odds that selling now beats holding climb: a quarter at the sell cut, then a quarter at a time up to everything at the full cut. It rides either the tuned rule or a wider net (break-even from 2x, a 40% trail) it picks on the earlier coins, so it can hold through a pullback in profit; the -50% stop always holds. It reads the position (time held is its only clock), the last two minutes of the tape, and the coin at the buy: its market cap and its run into it. Nothing an alert model said, so it sells the same way whichever model called the coin. Shadow; each run's model is saved below."
             >
               {learned ? (
                 <Table
-                  head={["Sell cut", "Trees", "Training ticks", "Ticks it sold on"]}
+                  head={["Sell cut", "Full cut", "Net", "Trees", "Training ticks", "Ticks it sold on"]}
                   rows={[
                     [
                       <span className="num">
                         {learned.cut === null ? "never (the rule alone was best)" : learned.cut.toFixed(3)}
                       </span>,
+                      <span className="num">
+                        {learned.cut === null || learned.fullCut === null ? "–" : learned.fullCut.toFixed(3)}
+                      </span>,
+                      learned.net === "wide" ? "wider net" : "tuned rule",
                       <span className="num">{n(learned.trees)}</span>,
                       <span className="num">{n(learned.rows)}</span>,
                       <span className="num">{pct1(learned.sellShare)}</span>,

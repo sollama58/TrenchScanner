@@ -105,12 +105,20 @@ const LAB_PLANS: { key: string; label: string; note: string }[] = [
   {
     key: "learned",
     label: "Learned trader (shadow)",
-    note: "A per-tick sell-everything model riding on the tuned rule. Shadow: nothing runs it yet.",
+    note: "A per-tick model that sells by quarters as its odds of the top climb, on the tuned rule or a wider net it picks. Shadow: nothing runs it yet.",
   },
   { key: "preLabDefault", label: "FDSA default before the lab", note: "FDSA's plan before 2026-11-07." },
   { key: "auditTrail", label: "Audit: 20% trail from 1.2x", note: "From the 2026-11-07 model audit." },
   { key: "auditTake", label: "Audit: take 1.3x", note: "From the 2026-11-07 model audit." },
 ];
+
+/** The exit roster's styles, in the order the lab runs them (core's EXIT_STYLES). */
+export const EXIT_STYLE_LABELS: Record<string, string> = {
+  scalper: "Scalper",
+  ladder: "Ladder",
+  runner: "Runner",
+  trailer: "Trailer",
+};
 
 /** Every plan the run reported, with its held-out (test) and training summaries. */
 export function labPlanLines(report: Record<string, unknown> | null | undefined): LabPlanLine[] {
@@ -121,6 +129,18 @@ export function labPlanLines(report: Record<string, unknown> | null | undefined)
     const train = readLabSummary(report[`${p.key}Train`]);
     if (!test && !train) continue;
     out.push({ ...p, test, train });
+  }
+  // The exit roster's styles (core's fdsa/exitRoster.ts, since 2026-12-10), each its own pick.
+  for (const [style, label] of Object.entries(EXIT_STYLE_LABELS)) {
+    const test = readLabSummary(report[`roster_${style}Test`]);
+    if (!test) continue;
+    out.push({
+      key: `roster_${style}`,
+      label: `Style: ${label} (shadow)`,
+      note: describePlan(readPlan(report[`roster_${style}Plan`])) ?? "",
+      test,
+      train: null,
+    });
   }
   for (let i = 1; i <= 10; i++) {
     const test = readLabSummary(report[`runnerUp${i}Test`]);
@@ -181,13 +201,26 @@ export function describePlan(p: ExitPlanShape | null): string | null {
 }
 
 /** The learned trader's own figures from the meta, or null when the run had none. */
-export function learnedTraderInfo(
-  report: Record<string, unknown> | null | undefined,
-): { cut: number | null; trees: number | null; rows: number | null; sellShare: number | null } | null {
+export function learnedTraderInfo(report: Record<string, unknown> | null | undefined): {
+  cut: number | null;
+  /** Where it has sold everything (since 2026-12-10; older runs sold all at the cut). */
+  fullCut: number | null;
+  net: string | null;
+  trees: number | null;
+  rows: number | null;
+  sellShare: number | null;
+} | null {
   const l = report?.learned;
   if (!l || typeof l !== "object" || Array.isArray(l)) return null;
   const o = l as Record<string, unknown>;
-  return { cut: num(o.cut), trees: num(o.trees), rows: num(o.rows), sellShare: num(o.sellShare) };
+  return {
+    cut: num(o.cut),
+    fullCut: o.fullCut === undefined ? num(o.cut) : num(o.fullCut),
+    net: typeof o.net === "string" ? o.net : null,
+    trees: num(o.trees),
+    rows: num(o.rows),
+    sellShare: num(o.sellShare),
+  };
 }
 
 /** The run's split and size: train and test trades, the first test day and the plans tried. */

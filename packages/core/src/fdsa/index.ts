@@ -10,3 +10,4 @@ export * from "./stackExam.js";
 export * from "./exitSeller.js";
 export * from "./exitPick.js";
 export * from "./exitRolling.js";
+export * from "./exitRoster.js";
