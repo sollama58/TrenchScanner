@@ -2586,6 +2586,10 @@ export class HeliusClient {
    * evicted unused while up to 150 pages of raw transactions sat in memory (Helius audit
    * 2026-10-22, H-7).
    *
+   * A mint in `deep` keeps paging past the buyer count, up to LAUNCH_MAX_PAGES, until the read has
+   * seen past the washed-bundle window (WASH_WINDOW_SLOTS after the create): the stage-two read of
+   * a contender whose wash came back unknown (launchSnipers.ts, user decision 2026-12-10).
+   *
    * A mint another call is already reading for the same count and seed joins that read: a fast
    * scan and the cycle reaching the same launch at once pay for it once (Helius audit 2026-10-23,
    * N-3).
@@ -2593,14 +2597,15 @@ export class HeliusClient {
   async getLaunchBuyersBatch(
     mintAddresses: string[],
     maxBuyers: number,
-    opts: { tapeSeeds?: ReadonlySet<string> } = {},
+    opts: { tapeSeeds?: ReadonlySet<string>; deep?: ReadonlySet<string> } = {},
   ): Promise<Map<string, LaunchBuyersResult>> {
     const unique = [...new Set(mintAddresses)];
     if (unique.length === 0) return new Map();
     return this.shareInFlight(
       this.launchReadsInFlight,
       unique,
-      (mint) => `${mint}|${maxBuyers}|${opts.tapeSeeds?.has(mint) ? "seed" : ""}`,
+      (mint) =>
+        `${mint}|${maxBuyers}|${opts.tapeSeeds?.has(mint) ? "seed" : ""}|${opts.deep?.has(mint) ? "deep" : ""}`,
       (own) => this.readLaunchBuyers(own, maxBuyers, opts),
     );
   }
@@ -2608,7 +2613,7 @@ export class HeliusClient {
   private async readLaunchBuyers(
     unique: string[],
     maxBuyers: number,
-    opts: { tapeSeeds?: ReadonlySet<string> },
+    opts: { tapeSeeds?: ReadonlySet<string>; deep?: ReadonlySet<string> },
   ): Promise<Map<string, LaunchBuyersResult>> {
     const out = new Map<string, LaunchBuyersResult>();
     if (!this.gtfaUsable) {
@@ -2721,7 +2726,10 @@ export class HeliusClient {
           }
           continue;
         }
-        if (reading.buyers.length >= maxBuyers || historyEnds || page === LAUNCH_MAX_PAGES) {
+        // A deep read goes on past the buyer count while the wash window is unread (washRule unset).
+        const washUnread =
+          opts.deep?.has(mint) === true && reading.createSlot !== null && reading.washRule === undefined;
+        if ((reading.buyers.length >= maxBuyers && !washUnread) || historyEnds || page === LAUNCH_MAX_PAGES) {
           publishSeed(mint);
           out.set(mint, {
             status: "found",
