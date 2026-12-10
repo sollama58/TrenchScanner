@@ -174,7 +174,7 @@
           try {
             tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
           } catch (e) {}
-          return base + "/lighthouse?days=7" + (tz ? "&tz=" + encodeURIComponent(tz) : "");
+          return base + "/lighthouse?days=1" + (tz ? "&tz=" + encodeURIComponent(tz) : "");
         };
         // /announcement is the broadcast bar above every tab (src/components/AnnouncementBar.tsx):
         // early, it is up before the feed paints rather than pushing the feed down after.

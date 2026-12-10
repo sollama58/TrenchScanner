@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadEnv, prisma, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer } from "../server.js";
-import type { LighthouseSignals, MarketLighthouse } from "../marketLighthouse.js";
+import type { LighthouseScreen, LighthouseSignals, MarketLighthouse } from "../marketLighthouse.js";
 
 /**
  * GET /guest/lighthouse and /curated/lighthouse: TokenSage's reads in aggregate for the Models
@@ -258,11 +258,72 @@ describe.skipIf(!dbAvailable)("market lighthouse", () => {
     expect(week.safetyScreen).toMatchObject({ accepted: 103, rejected: 109 });
   });
 
-  it("serves the 7-day window and rejects others", async () => {
-    const week = await app.inject({ method: "GET", url: "/guest/lighthouse?days=7" });
-    expect(week.statusCode).toBe(200);
-    expect(week.json<MarketLighthouse>().window.bucketHours).toBe(6);
-    expect((await app.inject({ method: "GET", url: "/guest/lighthouse?days=2" })).statusCode).toBe(400);
+  it("serves three days, a week and a fortnight, and rejects others", async () => {
+    for (const [days, bucketHours] of [
+      [3, 3],
+      [7, 6],
+      [14, 12],
+    ] as const) {
+      const res = await app.inject({ method: "GET", url: `/guest/lighthouse?days=${days}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.json<MarketLighthouse>().window).toMatchObject({ days, bucketHours });
+    }
+    // A month of TokenSage's aggregates is left to the cheaper screen and signals routes.
+    for (const days of [2, 30])
+      expect((await app.inject({ method: "GET", url: `/guest/lighthouse?days=${days}` })).statusCode).toBe(
+        400,
+      );
+  });
+
+  it("serves the screen alone up to a month, and a day's from the full answer", async () => {
+    const res = await app.inject({ method: "GET", url: "/guest/lighthouse/screen?days=30" });
+    expect(res.statusCode).toBe(200);
+    for (const secret of [...MINTS, "SECRET", "Secret Referent", "secret summary", "secret reason"]) {
+      expect(res.body).not.toContain(secret);
+    }
+    const month = res.json<LighthouseScreen & { computedAt: string }>();
+    expect(month.window.days).toBe(30);
+    expect(month.computedAt).toBeTruthy();
+    expect(month.screened.bucketHours).toBe(24);
+    expect(month.screened.graded).toBeGreaterThanOrEqual(3);
+    expect(month.safetyScreen).toMatchObject({ accepted: 103, rejected: 109 });
+    const three = (
+      await app.inject({ method: "GET", url: "/guest/lighthouse/screen?days=3" })
+    ).json<LighthouseScreen>();
+    expect(three.screened.bucketHours).toBe(6);
+
+    const day = (
+      await app.inject({ method: "GET", url: "/guest/lighthouse/screen?days=1" })
+    ).json<LighthouseScreen>();
+    const full = (
+      await app.inject({ method: "GET", url: "/guest/lighthouse?days=1" })
+    ).json<MarketLighthouse>();
+    expect(day.safetyScreen).toEqual(full.safetyScreen);
+    const { byHourOfDay: _hours, ...screened } = full.screened;
+    expect(day.screened).toEqual(screened);
+    expect((await app.inject({ method: "GET", url: "/guest/lighthouse/screen?days=2" })).statusCode).toBe(
+      400,
+    );
+  });
+
+  it("sums the hour of day over a window, or everything kept", async () => {
+    const url = (days: number) => `/guest/lighthouse/hours?days=${days}`;
+    const all = await app.inject({ method: "GET", url: url(0) });
+    expect(all.statusCode).toBe(200);
+    const full = (
+      await app.inject({ method: "GET", url: "/guest/lighthouse?days=1" })
+    ).json<MarketLighthouse>();
+    expect(all.json()).toEqual(full.screened.byHourOfDay);
+    // The 2021 rows fall outside a month: the month's hours don't hold the summer row.
+    const month = (await app.inject({ method: "GET", url: url(30) })).json<
+      MarketLighthouse["screened"]["byHourOfDay"]
+    >();
+    expect(month.window).toBe(30);
+    expect(month.hours).toHaveLength(24);
+    expect(month.days).toBeLessThanOrEqual(31);
+    expect(month.hours.reduce((n, h) => n + h.calls, 0)).toBeLessThan(SUMMER_CALLS);
+    // A day is one sample an hour: not offered.
+    expect((await app.inject({ method: "GET", url: url(1) })).statusCode).toBe(400);
   });
 
   it("serves Signals at a glance over a month, and a day's from the full answer", async () => {
@@ -299,6 +360,9 @@ describe.skipIf(!dbAvailable)("market lighthouse", () => {
     expect(day.outcomes.byCopy).toEqual(full.outcomes.byCopy);
     expect(day.outcomes.byCategory).toEqual(full.outcomes.byCategory);
     expect(day.outcomes.graded).toBe(full.outcomes.graded);
+    expect((await app.inject({ method: "GET", url: "/guest/lighthouse/signals?days=14" })).statusCode).toBe(
+      200,
+    );
     expect((await app.inject({ method: "GET", url: "/guest/lighthouse/signals?days=2" })).statusCode).toBe(
       400,
     );
@@ -307,5 +371,7 @@ describe.skipIf(!dbAvailable)("market lighthouse", () => {
   it("keeps the subscriber route behind access", async () => {
     expect((await app.inject({ method: "GET", url: "/curated/lighthouse" })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/curated/lighthouse/signals" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/curated/lighthouse/screen" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/curated/lighthouse/hours" })).statusCode).toBe(401);
   });
 });

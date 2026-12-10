@@ -1,13 +1,14 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useState, type PointerEvent } from "react";
 import type {
   LighthouseCount,
+  LighthouseScreen,
   LighthouseSignals,
   LighthouseTally,
   MarketLighthouse,
   MarketWeather,
 } from "../api";
 import { usePolling } from "../hooks";
-import { lighthousePath } from "../routes";
+import { lighthouseHoursPath, lighthousePath } from "../routes";
 import { ago, halfHour, pct, signedPct, usd } from "../format";
 import { narrativeBaseline, relativeScale, signedPts, type NarrativeBaseline } from "../lighthouseMetrics";
 import { intervalText, MIN_GRADED_FOR_RATE, RULE_NOTE_UNFILTERED, wilson } from "../rates";
@@ -29,7 +30,17 @@ import { SafetyGauge } from "./SafetyGauge";
 import { ShareButton } from "./ShareImageDialog";
 import { WeatherGauge } from "./WeatherGauge";
 import { AsOf } from "./AsOf";
-import { BeamClock, bestHour, Chapter, type ChapterLink, type Keeper } from "./Beacon";
+import {
+  BeamClock,
+  bestHour,
+  Chapter,
+  spanOf,
+  useChapterWindow,
+  WindowSwitch,
+  windowLabel,
+  type ChapterLink,
+  type Keeper,
+} from "./Beacon";
 import { changeSlots } from "../pricingChange";
 import {
   clockHour,
@@ -55,16 +66,18 @@ import {
  * legend or a label beside the mark, never color alone.
  */
 
-export const WINDOWS = [1, 7] as const;
-export type Days = (typeof WINDOWS)[number];
-
-/** "Signals at a glance" reads further back than the rest: a day, a week or a month. */
-const SIGNAL_WINDOWS = [1, 7, 30] as const;
-type SignalDays = (typeof SIGNAL_WINDOWS)[number];
-const windowLabel = (days: number) => (days === 1 ? "24h" : days === 7 ? "7d" : "1mo");
-const spanOf = (days: number) => (days === 1 ? "24 hours" : `${days} days`);
+/**
+ * The windows each part reads over (the API's marketLighthouse.ts): TokenSage's reads up to a
+ * fortnight, the screen and the signals up to a month, the hour of day from three days to all of
+ * it (a day is one sample an hour). Per chapter since 2026-12-10; the hero's switch sets them all.
+ */
+export const WINDOWS = [1, 3, 7, 14] as const;
+export type Days = number;
+const SCREEN_WINDOWS = [1, 3, 7, 14, 30] as const;
+const HOUR_WINDOWS = [3, 7, 14, 30, 0] as const;
+const SIGNAL_WINDOWS = [1, 3, 7, 14, 30] as const;
 /** A share image's file name for a window: "trenchscanner-narrative-mix-24h". */
-const fileFor = (name: string, days: number) => `trenchscanner-${name}-${windowLabel(days)}`;
+const fileFor = (name: string, days: number) => `trenchscanner-${name}-${windowLabel(days).toLowerCase()}`;
 
 /** Graded alerts below which a narrative's hit rate shows as early rather than as a verdict. */
 export const MIN_GRADED = MIN_GRADED_FOR_RATE;
@@ -94,7 +107,7 @@ export const CHAPTERS: ChapterLink[] = [
   { id: "lh-screened", label: "How tokens did" },
   { id: "lh-hours", label: "Hour of day" },
   { id: "lh-sage", label: "What TokenSage sees" },
-  { id: "lh-signals", label: "Fees and signals" },
+  { id: "lh-signals", label: "Signals" },
 ];
 
 /** Each chapter's keeper: a bot drawn for colour only (the name picks its hue), never a model's numbers. */
@@ -121,200 +134,274 @@ function weatherSay(w: MarketWeather | null) {
   );
 }
 
-/** One window's answer: the Lighthouse tab's chapters. */
-export function LighthouseBody({ base, days }: { base: string; days: Days }) {
-  const q = usePolling<MarketLighthouse>(lighthousePath(base, days), 300_000);
-  // The weather chapter reads its own endpoint, so it shows whether or not the window has loaded.
+/** Loading and failure for a chapter whose answer hasn't landed. */
+function Pending({ error, what }: { error: Error | null; what: string }) {
+  if (error)
+    return (
+      <p className="error">
+        Couldn&apos;t load {what}: {error.message}
+      </p>
+    );
+  return (
+    <div className="stack">
+      <Skeleton lines={2} height={56} />
+      <Skeleton lines={4} />
+    </div>
+  );
+}
+
+/**
+ * The Lighthouse tab's chapters, each over its own window (useChapterWindow), which follows the
+ * hero's switch (`days`) until picked. Chapters on one window share its answer: usePolling holds
+ * one per path.
+ */
+export function LighthouseBody({ base, days }: { base: string; days: number }) {
+  // The weather chapter reads its own endpoint over a fixed few hours against the week: no switch.
   const weather = usePolling<MarketWeather>(`${base}/weather`, 300_000).data;
-  const weatherChapter = (
+  return (
+    <div className="lh-content">
+      <Chapter
+        id="lh-weather"
+        n={1}
+        title="The weather over the trenches"
+        keeper={KEEPERS.weather!}
+        say={weatherSay(weather)}
+      >
+        <WeatherGauge base={base} />
+      </Chapter>
+      <SafetyChapter base={base} hero={days} />
+      <ScreenedChapter base={base} hero={days} />
+      <HoursChapter base={base} hero={days} />
+      <SageChapter base={base} hero={days} />
+      <SignalsChapter base={base} hero={days} />
+    </div>
+  );
+}
+
+const screenPath = (base: string, days: number) => `${base}/lighthouse/screen?days=${days}`;
+
+function SafetyChapter({ base, hero }: { base: string; hero: number }) {
+  const [days, setDays] = useChapterWindow(hero, SCREEN_WINDOWS, 1);
+  const q = usePolling<LighthouseScreen>(screenPath(base, days), 300_000);
+  const safety = q.data?.safetyScreen;
+  const checked = safety ? safety.accepted + safety.rejected : 0;
+  return (
     <Chapter
-      id="lh-weather"
-      n={1}
-      title="The weather over the trenches"
-      keeper={KEEPERS.weather!}
-      say={weatherSay(weather)}
+      id="lh-safety"
+      n={2}
+      title="The rocks: safety screen"
+      keeper={KEEPERS.safety!}
+      tools={
+        <WindowSwitch windows={SCREEN_WINDOWS} days={days} onDays={setDays} label="Safety screen window" />
+      }
+      say={
+        safety && checked > 0 ? (
+          <>
+            The screen turned away <b>{pct(safety.rejectedPct, 1)}</b> of the {checked.toLocaleString()}{" "}
+            tokens it checked in the last {spanOf(days)} as Probable Rugs, before any were graded.
+          </>
+        ) : null
+      }
     >
-      <WeatherGauge base={base} />
+      {!q.data ? (
+        <Pending error={q.error} what="the safety screen" />
+      ) : safety ? (
+        <div className={`bcn-stack${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
+          <SafetyGauge s={safety} span={spanOf(days)} days={days} />
+        </div>
+      ) : (
+        <section className="lh-section">
+          <p className="muted small">The safety screen&apos;s counts aren&apos;t in for this window yet.</p>
+        </section>
+      )}
     </Chapter>
   );
-  if (!q.data) {
-    return (
-      <>
-        {weatherChapter}
-        {q.error ? (
-          <p className="error">Couldn&apos;t load the Lighthouse: {q.error.message}</p>
+}
+
+function ScreenedChapter({ base, hero }: { base: string; hero: number }) {
+  const [days, setDays] = useChapterWindow(hero, SCREEN_WINDOWS, 1);
+  const q = usePolling<LighthouseScreen>(screenPath(base, days), 300_000);
+  const s = q.data?.screened;
+  return (
+    <Chapter
+      id="lh-screened"
+      n={3}
+      title="How screened tokens did"
+      keeper={KEEPERS.screened!}
+      tools={
+        <WindowSwitch windows={SCREEN_WINDOWS} days={days} onDays={setDays} label="Screened tokens window" />
+      }
+      say={
+        s && s.graded > 0 ? (
+          <>
+            Of <b>{s.graded.toLocaleString()}</b> tokens graded in the last {spanOf(days)},{" "}
+            <b>{pct(s.hit2xPct, 1)}</b> reached 2x inside 15 minutes.
+          </>
+        ) : null
+      }
+    >
+      {!q.data || !s ? (
+        <Pending error={q.error} what="how screened tokens did" />
+      ) : (
+        <div className={`bcn-stack${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
+          <p className="lh-as-of">
+            <AsOf computedAt={q.data.computedAt} />
+          </p>
+          <Screened s={s} span={spanOf(days)} days={days} since={q.data.window.since} />
+        </div>
+      )}
+    </Chapter>
+  );
+}
+
+function HoursChapter({ base, hero }: { base: string; hero: number }) {
+  const [days, setDays] = useChapterWindow(hero, HOUR_WINDOWS, 0);
+  const q = usePolling<HourOfDayData>(lighthouseHoursPath(base, days), 300_000);
+  const best = bestHour(q.data);
+  return (
+    <Chapter
+      id="lh-hours"
+      n={4}
+      title="When the tide turns"
+      keeper={KEEPERS.hours!}
+      tools={<WindowSwitch windows={HOUR_WINDOWS} days={days} onDays={setDays} label="Hour of day window" />}
+      say={
+        !q.data ? null : best ? (
+          <>
+            The beam sweeps the clock: the longer the wedge, the more often that hour&apos;s tokens doubled.{" "}
+            <b>{best.label}</b> is best, at {pct(best.row.hit2xPct, 1)}.
+          </>
         ) : (
-          <div className="stack">
-            <Skeleton lines={2} height={56} />
-            <Skeleton lines={6} />
-          </div>
-        )}
-      </>
-    );
-  }
+          <>Too few graded tokens per hour to name a best one yet.</>
+        )
+      }
+    >
+      {!q.data ? (
+        <Pending error={q.error} what="the hour of day" />
+      ) : (
+        <section className={`lh-section${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
+          <HourOfDay h={q.data} days={days} />
+        </section>
+      )}
+    </Chapter>
+  );
+}
+
+function SageChapter({ base, hero }: { base: string; hero: number }) {
+  const [days, setDays] = useChapterWindow(hero, WINDOWS, 1);
+  const q = usePolling<MarketLighthouse>(lighthousePath(base, days), 300_000);
   const d = q.data;
+  const span = spanOf(days);
+  const ranked = d ? narratives(d.outcomes.byCategory).filter((r) => r.graded >= MIN_GRADED) : [];
+  return (
+    <Chapter
+      id="lh-sage"
+      n={5}
+      title="What TokenSage sees"
+      keeper={KEEPERS.sage!}
+      tools={<WindowSwitch windows={WINDOWS} days={days} onDays={setDays} label="TokenSage window" />}
+      say={
+        d && d.reads.total > 0 ? (
+          <>
+            TokenSage read <b>{d.reads.described.toLocaleString()}</b> new coins in the last {span}.
+            {ranked.length > 1 ? (
+              <>
+                {" "}
+                <b>{words(ranked[0]!.label)}</b> coins paid best on the models&apos; alerts,{" "}
+                <b>{words(ranked[ranked.length - 1]!.label)}</b> worst.
+              </>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      {!d ? (
+        <Pending error={q.error} what="what TokenSage sees" />
+      ) : (
+        <SageCards d={d} days={days} stale={q.stale} />
+      )}
+    </Chapter>
+  );
+}
+
+function SageCards({ d, days, stale }: { d: MarketLighthouse; days: number; stale: boolean }) {
+  const span = spanOf(days);
   const order = d.tide.series.map((s) => s.label).filter((l) => l !== "other");
   const cls = seriesClassFor(order);
-  const span = days === 1 ? "24 hours" : "7 days";
-  const safety = d.safetyScreen;
-  const checked = safety ? safety.accepted + safety.rejected : 0;
-  const best = bestHour(d);
-  const ranked = narratives(d.outcomes.byCategory).filter((r) => r.graded >= MIN_GRADED);
-  const copyShare = share(countOf(d.copies, "copies a recent coin"), sumOf(d.copies));
-
   return (
-    <div className={`lh-content${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
-      {weatherChapter}
-      <Chapter
-        id="lh-safety"
-        n={2}
-        title="The rocks: safety screen"
-        keeper={KEEPERS.safety!}
-        say={
-          safety && checked > 0 ? (
-            <>
-              The screen turned away <b>{pct(safety.rejectedPct, 1)}</b> of the {checked.toLocaleString()}{" "}
-              tokens it checked as Probable Rugs, before any were graded.
-            </>
-          ) : null
-        }
-      >
-        {safety ? (
-          <SafetyGauge s={safety} span={span} days={days} />
-        ) : (
-          <section className="lh-section">
-            <p className="muted small">The safety screen&apos;s counts aren&apos;t in for this window yet.</p>
-          </section>
-        )}
-      </Chapter>
-      <Chapter
-        id="lh-screened"
-        n={3}
-        title="How screened tokens did"
-        keeper={KEEPERS.screened!}
-        say={
-          d.screened.graded > 0 ? (
-            <>
-              Of <b>{d.screened.graded.toLocaleString()}</b> tokens graded,{" "}
-              <b>{pct(d.screened.hit2xPct, 1)}</b> reached 2x inside 15 minutes.
-            </>
-          ) : null
-        }
-      >
-        <p className="lh-as-of">
-          <AsOf computedAt={d.computedAt} />
-        </p>
-        <Screened s={d.screened} span={span} days={days} since={d.window.since} />
-      </Chapter>
-      <Chapter
-        id="lh-hours"
-        n={4}
-        title="When the tide turns"
-        keeper={KEEPERS.hours!}
-        say={
-          best ? (
-            <>
-              The beam sweeps the clock: the longer the wedge, the more often that hour&apos;s tokens doubled.{" "}
-              <b>{best.label}</b> is best, at {pct(best.row.hit2xPct, 1)}.
-            </>
-          ) : (
-            <>Too few graded tokens per hour to name a best one yet.</>
-          )
-        }
-      >
-        {d.screened.byHourOfDay ? (
-          <section className="lh-section">
-            <HourOfDay h={d.screened.byHourOfDay} />
-          </section>
-        ) : (
-          <section className="lh-section">
-            <p className="muted small">The hour-of-day history isn&apos;t in yet.</p>
-          </section>
-        )}
-      </Chapter>
-      <Chapter
-        id="lh-sage"
-        n={5}
-        title="What TokenSage sees"
-        keeper={KEEPERS.sage!}
-        say={
-          d.reads.total > 0 ? (
-            <>
-              TokenSage read <b>{d.reads.described.toLocaleString()}</b> new coins in the last {span}.
-              {ranked.length > 1 ? (
-                <>
-                  {" "}
-                  <b>{words(ranked[0]!.label)}</b> coins paid best on the models&apos; alerts,{" "}
-                  <b>{words(ranked[ranked.length - 1]!.label)}</b> worst.
-                </>
-              ) : null}
-            </>
-          ) : null
-        }
-      >
-        <section className="lh-section">
-          <div className="bcn-card-head">
-            <h3>TokenSage</h3>
-            <span className={`lh-pill ${d.tokenSage.on ? "on" : "off"}`}>
-              <span className="lh-pill-dot" aria-hidden />
-              {d.tokenSage.on ? "live" : "off"}
+    <div className={`bcn-stack${stale ? " stale" : ""}`} aria-busy={stale}>
+      <section className="lh-section">
+        <div className="bcn-card-head">
+          <h3>TokenSage</h3>
+          <span className={`lh-pill ${d.tokenSage.on ? "on" : "off"}`}>
+            <span className="lh-pill-dot" aria-hidden />
+            {d.tokenSage.on ? "live" : "off"}
+          </span>
+          {d.reads.total > 0 && (
+            <span className="bcn-tools">
+              <ShareButton
+                title={`What TokenSage sees, last ${span}`}
+                fileName={fileFor("tokensage", days)}
+                caption={`TrenchScanner: ${d.reads.described.toLocaleString("en-US")} new coins read by TokenSage in the last ${span}`}
+                render={() => renderTokenSageCard(d, span)}
+              />
             </span>
-            {d.reads.total > 0 && (
-              <span className="bcn-tools">
-                <ShareButton
-                  title={`What TokenSage sees, last ${span}`}
-                  fileName={fileFor("tokensage", days)}
-                  caption={`TrenchScanner: ${d.reads.described.toLocaleString("en-US")} new coins read by TokenSage in the last ${span}`}
-                  render={() => renderTokenSageCard(d, span)}
-                />
-              </span>
-            )}
-          </div>
-          {d.reads.total === 0 ? (
-            <div className="lh-empty">
-              <span className="lh-empty-icon" aria-hidden>
-                <LighthouseIcon size={34} />
-              </span>
-              <h3>{d.tokenSage.on ? "No reads yet in this window" : "The light is off"}</h3>
-              <p className="muted">
-                {d.tokenSage.on
-                  ? `TokenSage is on, but nothing was read in the last ${span}. New coins show here as the scanner asks about them.`
-                  : "TokenSage isn't reading coins right now, so there is nothing to show here. This part fills in as soon as it is switched on."}
-              </p>
-            </div>
-          ) : (
-            <TokenSageKpis d={d} span={span} />
           )}
-        </section>
-        {d.reads.total > 0 && <TokenSageSections d={d} days={days} span={span} cls={cls} />}
-      </Chapter>
-      <Chapter
-        id="lh-signals"
-        n={6}
-        title="Fees and signals"
-        keeper={KEEPERS.signals!}
-        say={
-          copyShare !== null ? (
-            <>
-              <b>{pct(copyShare)}</b> of the coins read copy a coin launched in the last 30 days.
-            </>
-          ) : null
-        }
-      >
+        </div>
         {d.reads.total === 0 ? (
-          <section className="lh-section">
-            <p className="muted small">
-              Fees and signals fill in once TokenSage has read coins in this window.
+          <div className="lh-empty">
+            <span className="lh-empty-icon" aria-hidden>
+              <LighthouseIcon size={34} />
+            </span>
+            <h3>{d.tokenSage.on ? "No reads yet in this window" : "The light is off"}</h3>
+            <p className="muted">
+              {d.tokenSage.on
+                ? `TokenSage is on, but nothing was read in the last ${span}. New coins show here as the scanner asks about them.`
+                : "TokenSage isn't reading coins right now, so there is nothing to show here. This part fills in as soon as it is switched on."}
             </p>
-          </section>
+          </div>
         ) : (
-          <>
-            {d.feeRecipients && <FeeRecipients d={d} days={days} span={span} />}
-            <SignalsAtAGlance d={d} base={base} days={days} />
-          </>
+          <TokenSageKpis d={d} span={span} />
         )}
-      </Chapter>
+      </section>
+      {d.reads.total > 0 && <TokenSageSections d={d} days={days} span={span} cls={cls} />}
+      {d.reads.total > 0 && d.feeRecipients && <FeeRecipients d={d} days={days} span={span} />}
     </div>
+  );
+}
+
+function SignalsChapter({ base, hero }: { base: string; hero: number }) {
+  const [days, setDays] = useChapterWindow(hero, SIGNAL_WINDOWS, 1);
+  // A day or a week is read from the full answer's cache on the API, the rest from their own.
+  const q = usePolling<LighthouseSignals>(`${base}/lighthouse/signals?days=${days}`, 300_000);
+  const s = q.data;
+  const copyShare = s ? share(countOf(s.copies, "copies a recent coin"), sumOf(s.copies)) : null;
+  return (
+    <Chapter
+      id="lh-signals"
+      n={6}
+      title="Signals behind the coins"
+      keeper={KEEPERS.signals!}
+      tools={<WindowSwitch windows={SIGNAL_WINDOWS} days={days} onDays={setDays} label="Signals window" />}
+      say={
+        copyShare !== null ? (
+          <>
+            <b>{pct(copyShare)}</b> of the coins read in the last {spanOf(days)} copy a coin launched in the
+            30 days before.
+          </>
+        ) : null
+      }
+    >
+      {!s ? (
+        <Pending error={q.error} what="these signals" />
+      ) : s.reads.described === 0 ? (
+        <section className="lh-section">
+          <p className="muted small">Signals fill in once TokenSage has read coins in this window.</p>
+        </section>
+      ) : (
+        <SignalsAtAGlance s={s} days={days} stale={q.stale} />
+      )}
+    </Chapter>
   );
 }
 
@@ -401,90 +488,27 @@ function TokenSageSections({
   );
 }
 
-/**
- * "Signals at a glance", with its own 24h / 7d / 1mo switch. It follows the window above until
- * someone picks one here; a pick matching that window reads from the answer already on screen,
- * any other from the signals-only route, which the API keeps warm per window.
- */
-function SignalsAtAGlance({ d, base, days }: { d: MarketLighthouse; base: string; days: Days }) {
-  const [picked, setPicked] = useState<SignalDays | null>(null);
-  const [fetched, setFetched] = useState<{ days: number; s: LighthouseSignals } | null>(null);
-  const shown = picked ?? days;
-  const s: LighthouseSignals | null = shown === days ? d : fetched?.days === shown ? fetched.s : null;
+/** "Signals at a glance" over the chapter's window. */
+function SignalsAtAGlance({ s, days, stale }: { s: LighthouseSignals; days: number; stale: boolean }) {
+  const span = spanOf(days);
   return (
-    <section className="lh-section">
+    <section className={`lh-section${stale ? " stale" : ""}`} aria-busy={stale}>
       <div className="lh-section-head">
         <h3>Signals at a glance</h3>
         <div className="lh-head-tools">
           <ShareButton
-            title={`Signals at a glance, last ${spanOf(shown)}`}
-            fileName={fileFor("signals", shown)}
-            caption={`TrenchScanner: what TokenSage found behind new Solana coins, last ${spanOf(shown)}`}
-            disabled={!s}
-            render={() =>
-              renderSignalsCard({ ...s!, deep: s!.reads.deep, described: s!.reads.described }, spanOf(shown))
-            }
+            title={`Signals at a glance, last ${span}`}
+            fileName={fileFor("signals", days)}
+            caption={`TrenchScanner: what TokenSage found behind new Solana coins, last ${span}`}
+            render={() => renderSignalsCard({ ...s, deep: s.reads.deep, described: s.reads.described }, span)}
           />
-          <div className="segmented small" role="tablist" aria-label="Signals window">
-            {SIGNAL_WINDOWS.map((w) => (
-              <button
-                key={w}
-                role="tab"
-                aria-selected={w === shown}
-                className={w === shown ? "on" : ""}
-                onClick={() => setPicked(w)}
-              >
-                {windowLabel(w)}
-              </button>
-            ))}
-          </div>
         </div>
       </div>
       <p className="faint small">
-        Coins read in the last {shown === 1 ? "24 hours" : shown === 7 ? "7 days" : "30 days"}. Each bar is
-        100% of the coins that had that signal read.
+        Coins read in the last {span}. Each bar is 100% of the coins that had that signal read.
       </p>
-      {shown === days ? (
-        <Signals
-          s={{
-            reads: d.reads,
-            xVerdicts: d.xVerdicts,
-            news: d.news,
-            copies: d.copies,
-            pairKinds: d.pairKinds,
-            outcomes: d.outcomes,
-          }}
-        />
-      ) : (
-        <FetchedSignals base={base} days={shown} onData={(s) => setFetched({ days: shown, s })} />
-      )}
+      <Signals s={s} />
     </section>
-  );
-}
-
-function FetchedSignals({
-  base,
-  days,
-  onData,
-}: {
-  base: string;
-  days: number;
-  /** Hands the answer up, for the section's share image. */
-  onData: (s: LighthouseSignals) => void;
-}) {
-  const q = usePolling<LighthouseSignals>(`${base}/lighthouse/signals?days=${days}`, 300_000);
-  useEffect(() => {
-    if (q.data) onData(q.data);
-    // onData is a fresh closure each render; the answer is what changes.
-  }, [q.data]);
-  if (!q.data) {
-    if (q.error) return <p className="error">Couldn&apos;t load these signals: {q.error.message}</p>;
-    return <Skeleton lines={4} />;
-  }
-  return (
-    <div className={q.stale ? "stale" : undefined} aria-busy={q.stale}>
-      <Signals s={q.data} />
-    </div>
   );
 }
 
@@ -913,7 +937,9 @@ function screenedBucketLabel(iso: string, bucketHours: number) {
   // today's bucket with yesterday's date (the Lighthouse tab's ticks do the same).
   if (bucketHours >= 24)
     return t.toLocaleDateString([], { timeZone: "UTC", weekday: "short", day: "numeric" });
-  return t.toLocaleTimeString([], { hour: "numeric", minute: halfHour(t) });
+  const time = t.toLocaleTimeString([], { hour: "numeric", minute: halfHour(t) });
+  // Over several days (6-hour buckets) a bare time repeats: name the day too.
+  return bucketHours >= 6 ? `${t.toLocaleDateString([], { weekday: "short" })} ${time}` : time;
 }
 
 type ScreenedBucket = ScreenedData["byBucket"][number];
@@ -1171,17 +1197,28 @@ function Screened({ s, span, days, since }: { s: ScreenedData; span: string; day
 const retTone = (v: number | null) => (v === null ? "" : v >= 0 ? "lh-up" : "lh-down");
 
 /**
- * The screened field by hour of the day over everything the hourly rollup has kept: which
- * hours screen the most tokens, and which hours' tokens double and pay, on the reader's clock
- * (hourOfDay.ts lays the API's hours on it). The hours worth calling out first, then three
- * charts on one column per hour, so a reader lines up busy against good.
+ * The screened field by hour of the day over the chapter's window, or everything the hourly
+ * rollup has kept (`days` 0): which hours screen the most tokens, and which hours' tokens double
+ * and pay, on the reader's clock (hourOfDay.ts lays the API's hours on it). The beam clock and the
+ * hours worth calling out first, then three charts on one column per hour, so a reader lines up
+ * busy against good.
  */
-function HourOfDay({ h }: { h: HourOfDayData }) {
+function HourOfDay({ h, days }: { h: HourOfDayData; days: number }) {
   const [hover, setHover] = useState<number | null>(null);
   const clock = localClock();
   const { hours, minutes } = localHours(h, clock);
   const st = hourStats(hours);
-  if (h.days === 0 || st.calls === 0) return null;
+  if (h.days === 0 || st.calls === 0)
+    return (
+      <p className="muted small">
+        Nothing screened {days === 0 ? "in the hourly history yet" : `in the last ${spanOf(days)}`}.
+      </p>
+    );
+  // Shorter than the window while the history is: "the last 30 days" over 12 days kept says 12.
+  const over =
+    days === 0 || h.days < days
+      ? `all ${h.days.toLocaleString()} day${h.days === 1 ? "" : "s"} kept`
+      : `last ${spanOf(days)}`;
   const callsTop = niceCeil(Math.max(1, ...hours.map((x) => x.calls)));
   const top = niceCeil(Math.max(10, ...hours.map((x) => x.hit2xPct ?? 0)));
   const retTop = niceCeil(Math.max(5, ...hours.map((x) => Math.abs(x.avgReturnPct ?? 0))));
@@ -1213,24 +1250,24 @@ function HourOfDay({ h }: { h: HourOfDayData }) {
     <div className="lh-hod" onMouseLeave={() => setHover(null)}>
       <div className="lh-hod-head">
         <h4 className="lh-subchart">
-          By hour of the day in your local time ({clock.name}), all {h.days.toLocaleString()} days kept
+          By hour of the day in your local time ({clock.name}), {over}
         </h4>
         <ShareButton
-          title={`By hour of the day (${clock.name})`}
-          fileName="trenchscanner-hour-of-day"
+          title={`By hour of the day (${clock.name}), ${over}`}
+          fileName={fileFor("hour-of-day", days)}
           caption={
             st.best2x
               ? `TrenchScanner: screened tokens double most often at ${span(st.best2x)} ${clock.name} (${pct(st.best2x.hit2xPct, 1)} hit 2x)`
               : `TrenchScanner: screened tokens by hour of the day (${clock.name})`
           }
-          render={() => renderHourOfDayCard(h, clock)}
+          render={() => renderHourOfDayCard(h, clock, over)}
         />
       </div>
       <p className="faint small">
-        Every screened token in our history by the hour it was decided on, in your time zone ({clock.name}):
-        how many each hour brings, how often they doubled, and what they returned on the{" "}
-        <ExitPlanInfo text="exit plan" />. Hours with fewer than {MIN_HOUR_GRADED} graded tokens are faded.{" "}
-        {RULE_NOTE_UNFILTERED}
+        Every screened token {days === 0 ? "in our history" : `of the last ${spanOf(days)}`} by the hour it
+        was decided on, in your time zone ({clock.name}): how many each hour brings, how often they doubled,
+        and what they returned on the <ExitPlanInfo text="exit plan" />. Hours with fewer than{" "}
+        {MIN_HOUR_GRADED} graded tokens are faded. {RULE_NOTE_UNFILTERED}
       </p>
       <div className="bcn-hod">
         <BeamClock
