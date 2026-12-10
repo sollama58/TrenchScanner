@@ -21,7 +21,11 @@ import type { ContestantSpec } from "./contestants.js";
  *    last PASS_MARK_WINDOW_HOURS, or
  *  - its exam 2x rate is under MEMBER_MIN_EXAM_LIFT times the exam's reference rows' 2x rate (the
  *    same line that keeps a weak seat out of the voting combiners).
- * It calls again when neither holds.
+ * It calls again when neither holds - for its live record, only once the lower bound is back at
+ * PASS_MARK_RETURN_LIVE_LIFT or more (owner decision 2026-12-10). With one line for both ways, the
+ * established learners whose bounds sat at 1.05-1.10 flipped in and out at the hourly re-judge
+ * (momentum benched at 1.095 on 12-10), so healthy seats went quiet after each training run and
+ * read as broken; the gap holds a benched seat out until its record clearly recovers.
  *
  * "Its calls" are the decision moments where the seat's score cleared its own cutoff
  * (CandidateOutcome.seatCalls), not its alerts: a benched seat sends nothing, so an alert record
@@ -36,6 +40,8 @@ export const PASS_MARK_WINDOW_HOURS = 168;
 export const PASS_MARK_MIN_GRADED = 300;
 /** The live lift lower bound a seat must hold to keep calling. */
 export const PASS_MARK_MIN_LIVE_LIFT = 1.1;
+/** The live lift lower bound a benched seat must reach to call again (above the bench line, so it doesn't flap). */
+export const PASS_MARK_RETURN_LIVE_LIFT = 1.15;
 /** The z of the Wilson bound on a seat's live 2x rate (95%, as the audit's tables). */
 export const PASS_MARK_Z = 1.96;
 
@@ -50,6 +56,12 @@ export interface PassMarkInput {
   examWinRate: number | null;
   /** The exam's reference rows' 2x rate, or null when the run didn't store it. */
   examReferenceWinRate: number | null;
+  /**
+   * Whether the seat was calling at its last verdict. A benched seat (false) needs
+   * PASS_MARK_RETURN_LIVE_LIFT to call again; a calling or never-judged seat keeps calling down to
+   * PASS_MARK_MIN_LIVE_LIFT.
+   */
+  wasCalling?: boolean;
 }
 
 export interface PassMarkVerdict {
@@ -73,14 +85,12 @@ export function passMarkVerdict(input: PassMarkInput): PassMarkVerdict {
     input.examWinRate !== null && input.examReferenceWinRate !== null && input.examReferenceWinRate > 0
       ? input.examWinRate / input.examReferenceWinRate
       : null;
+  const benched = input.wasCalling === false;
+  const liveLine = benched ? PASS_MARK_RETURN_LIVE_LIFT : PASS_MARK_MIN_LIVE_LIFT;
   const failures: string[] = [];
-  if (
-    liveLiftLower !== null &&
-    input.graded >= PASS_MARK_MIN_GRADED &&
-    liveLiftLower < PASS_MARK_MIN_LIVE_LIFT
-  ) {
+  if (liveLiftLower !== null && input.graded >= PASS_MARK_MIN_GRADED && liveLiftLower < liveLine) {
     failures.push(
-      `its live lift lower bound is ${fixed(liveLiftLower)} on ${input.graded} graded calls, under ${PASS_MARK_MIN_LIVE_LIFT}`,
+      `its live lift lower bound is ${fixed(liveLiftLower)} on ${input.graded} graded calls, under ${liveLine}${benched ? " (the line a benched seat must reach to call again)" : ""}`,
     );
   }
   if (examLift !== null && examLift < MEMBER_MIN_EXAM_LIFT) {
@@ -209,6 +219,7 @@ export async function rejudgePassMarks(
       marketGraded: records.market.graded,
       marketWins: records.market.wins,
       ...exam,
+      wasCalling: before.get(id)?.calling,
     });
     const prior = before.get(id);
     const flipped = prior !== undefined && prior.calling !== verdict.calling;
