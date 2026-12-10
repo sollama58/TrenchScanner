@@ -268,6 +268,190 @@ export async function buildSpendReport(env: Env, now = Date.now()) {
   };
 }
 
+// ---------------------------------------------------------------------------------------------
+// Daily performance and the inputs held out of fits (in-depth evaluation, 2026-12-10)
+// ---------------------------------------------------------------------------------------------
+
+export const PERFORMANCE_DAILY_MAX_DAYS = 60;
+
+interface DailyCell {
+  rows: number;
+  wins: number;
+  /** Wins as a share of rows, in percent; null with no rows. */
+  ratePct: number | null;
+  /** The fixed exit plan's average return on these rows, in percent; null where none carries one. */
+  avgSimReturnPct: number | null;
+}
+
+interface DailyAccumulator {
+  rows: number;
+  wins: number;
+  simSum: number;
+  simRows: number;
+}
+
+const emptyAccumulator = (): DailyAccumulator => ({ rows: 0, wins: 0, simSum: 0, simRows: 0 });
+
+function dailyCell(a: DailyAccumulator): DailyCell {
+  return {
+    rows: a.rows,
+    wins: a.wins,
+    ratePct: a.rows > 0 ? Math.round((1000 * a.wins) / a.rows) / 10 : null,
+    avgSimReturnPct: a.simRows > 0 ? Math.round((10 * a.simSum) / a.simRows) / 10 : null,
+  };
+}
+
+/** Called rows' win rate over every decision's, the day's edge; null without both. */
+export function dailyLift(called: DailyCell, all: DailyCell): number | null {
+  if (called.ratePct === null || all.ratePct === null || all.ratePct === 0) return null;
+  return Math.round((100 * called.ratePct) / all.ratePct) / 100;
+}
+
+/**
+ * Day by day, how the decision rows did: every decision, the ones a seat called and the ones none
+ * did, with the edge between them, split by path (in-depth evaluation 2026-12-10: answering "did
+ * the hit rate or the models' edge move, and on which path" took an 80 MB export and a script each
+ * time). Decision rows are every sample kind but the hourly and match samples; a win is the label
+ * the models train on (2x within 15 minutes before the stop). Finalized, not disqualified.
+ */
+export async function buildDailyPerformance(days: number, now = Date.now()) {
+  const since = new Date(now - days * DAY_MS);
+  const rows = await prisma.$queryRaw<
+    {
+      day: Date;
+      kind: string;
+      called: boolean;
+      rows: number;
+      wins: number;
+      sim_sum: number | null;
+      sim_rows: number;
+    }[]
+  >`
+    SELECT date_trunc('day', "anchorAt") AS day, "sampleKind" AS kind,
+           (jsonb_typeof("seatCalls") = 'array' AND jsonb_array_length("seatCalls") > 0) AS called,
+           count(*)::int AS rows,
+           count(*) FILTER (WHERE "hit2xIn15m")::int AS wins,
+           sum("simReturnPct")::float8 AS sim_sum,
+           count("simReturnPct")::int AS sim_rows
+    FROM "CandidateOutcome"
+    WHERE "anchorAt" >= ${since}
+      AND "finalizedAt" IS NOT NULL
+      AND "disqualified" IS NOT TRUE
+      AND "sampleKind" NOT IN ('hourly', 'match')
+    GROUP BY 1, 2, 3
+    ORDER BY 1, 2, 3`;
+  type Split = { all: DailyAccumulator; called: DailyAccumulator; uncalled: DailyAccumulator };
+  const emptySplit = (): Split => ({
+    all: emptyAccumulator(),
+    called: emptyAccumulator(),
+    uncalled: emptyAccumulator(),
+  });
+  const byDay = new Map<string, { total: Split; paths: Map<string, Split> }>();
+  for (const r of rows) {
+    const day = r.day.toISOString().slice(0, 10);
+    const entry = byDay.get(day) ?? { total: emptySplit(), paths: new Map<string, Split>() };
+    byDay.set(day, entry);
+    const path = entry.paths.get(r.kind) ?? emptySplit();
+    entry.paths.set(r.kind, path);
+    for (const split of [entry.total, path]) {
+      for (const cell of [split.all, r.called ? split.called : split.uncalled]) {
+        cell.rows += r.rows;
+        cell.wins += r.wins;
+        cell.simSum += r.sim_sum ?? 0;
+        cell.simRows += r.sim_rows;
+      }
+    }
+  }
+  const shape = (s: Split) => {
+    const all = dailyCell(s.all);
+    const called = dailyCell(s.called);
+    return { all, called, uncalled: dailyCell(s.uncalled), lift: dailyLift(called, all) };
+  };
+  return {
+    window: { days, since: since.toISOString(), until: new Date(now).toISOString() },
+    rule: "Decision rows (not hourly or match samples), finalized, not disqualified. A win is 2x within 15 minutes before the stop. Lift is the called rows' rate over every decision's. The newest day is still filling.",
+    days: [...byDay.entries()].map(([day, e]) => ({
+      day,
+      ...shape(e.total),
+      byPath: Object.fromEntries([...e.paths.entries()].map(([kind, s]) => [kind, shape(s)])),
+    })),
+  };
+}
+
+/** How many of the newest stored fits are read for the held inputs: one run stores every seat. */
+const FIT_INPUTS_MODELS = 80;
+/** Fits stored within this long of the newest one belong to the same training run. */
+const SAME_RUN_MS = 30 * 60_000;
+
+interface StoredHeldFeature {
+  feature: string;
+  referencePct: number;
+  recentPct: number;
+}
+
+function storedHeldFeatures(evalMetrics: unknown): StoredHeldFeature[] | null {
+  if (typeof evalMetrics !== "object" || evalMetrics === null) return null;
+  const held = (evalMetrics as { heldFeatures?: unknown }).heldFeatures;
+  if (!Array.isArray(held)) return null;
+  return held.filter(
+    (h): h is StoredHeldFeature =>
+      typeof h === "object" &&
+      h !== null &&
+      typeof (h as StoredHeldFeature).feature === "string" &&
+      typeof (h as StoredHeldFeature).referencePct === "number" &&
+      typeof (h as StoredHeldFeature).recentPct === "number",
+  );
+}
+
+/**
+ * The inputs the newest training run held out of its fits (core's curation/featureOnset.ts), and
+ * how many seats held each (in-depth evaluation 2026-12-10: whether a new input had joined the
+ * fits could only be guessed from each seat's twelve heaviest inputs). An input is held while its
+ * coverage on the older rows is too far from its coverage on the newest ones: `waiting` ones are
+ * new and filling in, `fading` ones are going dead. Inputs under 2% on both spans are left out:
+ * they are not wired, not waiting.
+ */
+export async function buildFitInputs() {
+  const models = await prisma.curatorModel.findMany({
+    orderBy: { createdAt: "desc" },
+    take: FIT_INPUTS_MODELS,
+    select: { contestant: true, createdAt: true, evalMetrics: true },
+  });
+  const newest = models[0]?.createdAt ?? null;
+  const run = newest ? models.filter((m) => newest.getTime() - m.createdAt.getTime() <= SAME_RUN_MS) : [];
+  const guarded = run.flatMap((m) => {
+    const held = storedHeldFeatures(m.evalMetrics);
+    return held ? [{ contestant: m.contestant, held }] : [];
+  });
+  const byFeature = new Map<string, { referencePct: number; recentPct: number; seats: number }>();
+  for (const seat of guarded) {
+    for (const h of seat.held) {
+      if (Math.max(h.referencePct, h.recentPct) < 2) continue;
+      const row = byFeature.get(h.feature) ?? {
+        referencePct: h.referencePct,
+        recentPct: h.recentPct,
+        seats: 0,
+      };
+      row.seats += 1;
+      byFeature.set(h.feature, row);
+    }
+  }
+  return {
+    fitAt: newest,
+    fitsInRun: run.length,
+    fitsWithGuard: guarded.length,
+    held: [...byFeature.entries()]
+      .map(([feature, h]) => ({
+        feature,
+        state: h.recentPct >= h.referencePct ? ("waiting" as const) : ("fading" as const),
+        referencePct: h.referencePct,
+        recentPct: h.recentPct,
+        seats: h.seats,
+      }))
+      .sort((a, b) => b.recentPct - a.recentPct),
+  };
+}
+
 /** The work waiting: queued manual runs and retrains, and the backlogs the jobs report. */
 export async function buildQueueReport() {
   const [retrains, runs, heartbeats] = await Promise.all([
@@ -591,6 +775,8 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
       modelBoard: "/stats/models",
       hitRates: "/stats/hit-rates?days=7",
       trainer: "/stats/ops/trainer?metrics=false",
+      fitInputs: "/stats/ops/trainer/inputs",
+      performanceDaily: "/stats/ops/performance/daily?days=14",
       aiReviewer: "/stats/ops/ai",
       access: "/stats/ops/access",
     },
