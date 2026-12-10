@@ -24,7 +24,12 @@ import {
 } from "./curated.js";
 import type { ViewStampBuffer } from "../viewStamps.js";
 import { SharedCache } from "../sharedCache.js";
-import { lighthouseQuerySchema, lighthouseSignalsQuerySchema } from "../marketLighthouse.js";
+import {
+  lighthouseHoursQuerySchema,
+  lighthouseQuerySchema,
+  lighthouseScreenQuerySchema,
+  lighthouseSignalsQuerySchema,
+} from "../marketLighthouse.js";
 import { lighthouseHistoryQuerySchema } from "../lighthouseHistory.js";
 import { loadMarketWeather } from "../marketWeather.js";
 import type { MarketBar } from "../marketBar.js";
@@ -367,6 +372,24 @@ export async function registerGuestRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
     }
     return opts.reports.lighthouse.signals(opts.env, parsed.data.days);
+  });
+
+  /** The safety screen and how screened tokens did, alone, up to a month (marketLighthouse.ts). */
+  app.get("/lighthouse/screen", { config: { rateLimit: GUEST_RATE_LIMIT } }, async (request, reply) => {
+    const parsed = lighthouseScreenQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return opts.reports.lighthouse.screen(opts.env, parsed.data.days);
+  });
+
+  /** The hour-of-day chart over a window of the hourly history, in the reader's zone (marketLighthouse.ts). */
+  app.get("/lighthouse/hours", { config: { rateLimit: GUEST_RATE_LIMIT } }, async (request, reply) => {
+    const parsed = lighthouseHoursQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return opts.reports.lighthouse.hours(parsed.data.days, parsed.data.tz);
   });
 
   /** The Lighthouse tab's trends, the same aggregates-only answer subscribers get. */

@@ -36,12 +36,13 @@ import {
 import { changeSlots, drawPricingChange, type ChartChange } from "../pricingChange";
 import { prettyLabel } from "../tokensage/showcase";
 import {
+  clockAngle,
   clockHour,
+  clockWedges,
   hourSpan,
   hourStats,
   localHours,
   MIN_HOUR_GRADED,
-  niceCeil,
   type Clock,
   type HourOfDayData,
   type HourRow,
@@ -485,7 +486,11 @@ function bucketTick(iso: string, hours: number) {
   const t = new Date(iso);
   if (hours >= 24)
     return t.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short", day: "numeric" });
-  return `${t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`;
+  const time = t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  // Over several days (6-hour buckets) a bare time repeats: name the day too.
+  return hours >= 6
+    ? `${t.toLocaleDateString("en-US", { timeZone: "UTC", weekday: "short" })} ${time}`
+    : time;
 }
 
 export async function renderScreenedCard(s: Screened, span: string): Promise<HTMLCanvasElement> {
@@ -578,12 +583,21 @@ const clockGlyph = (ctx: CanvasRenderingContext2D) => {
   ctx.stroke();
 };
 
+/** The best hour's ember, as on the page (beacon.css --bcn-ember); the other wedges are --series-1. */
+const EMBER = "#ff7a2f";
+
 /**
- * The screened field by hour of the day on the sharer's clock (hourOfDay.ts): the best hours
- * called out, then the 2x rate with the whole day's rate across it and the best hour lit, and
- * the average return around zero. The badge names the zone, since the hours are the sharer's.
+ * The screened field by hour of the day on the sharer's clock (hourOfDay.ts), drawn as the
+ * page's beam clock (Beacon.tsx BeamClock, user ask 2026-12-10): 24 wedges round a dial, the
+ * longer and brighter the more often that hour's tokens doubled, the best hour burning ember
+ * under the lighthouse's beam, thin hours faint. Beside it the hours worth calling out. The badge
+ * names the zone, since the hours are the sharer's; `over` is the window ("last 7 days").
  */
-export async function renderHourOfDayCard(h: HourOfDayData, clock: Clock): Promise<HTMLCanvasElement> {
+export async function renderHourOfDayCard(
+  h: HourOfDayData,
+  clock: Clock,
+  over = `all ${n(h.days)} days kept`,
+): Promise<HTMLCanvasElement> {
   const { canvas, ctx, icon } = await cardCanvas(2);
   if (!ctx) return canvas;
   const { hours, minutes } = localHours(h, clock);
@@ -591,8 +605,8 @@ export async function renderHourOfDayCard(h: HourOfDayData, clock: Clock): Promi
   frame(
     ctx,
     icon,
-    "By hour of the day",
-    `Every token that passed our safety pre-checks over ${n(h.days)} days, by the hour it was decided on.`,
+    "When the tide turns",
+    `Every token that passed our safety pre-checks, ${over}, by the hour it was decided on.`,
     {
       badge: (c, right, cy) => pill(c, right, cy, `Local time · ${clock.name}`, clockGlyph),
       footer: `${n(st.calls)} screened, ${n(st.graded)} graded on a fixed exit plan, ${RULE_RANGE_SHORT}`,
@@ -603,145 +617,122 @@ export async function renderHourOfDayCard(h: HourOfDayData, clock: Clock): Promi
     empty(ctx, "Nothing graded yet.");
     return canvas;
   }
+
+  // The dial, left: rings, the beam on the best hour, the wedges, the four quarter hours.
+  const cx = PAD + 168;
+  const cy = (BODY_TOP + BODY_BOTTOM) / 2 + 2;
+  const r1 = Math.min(136, (BODY_BOTTOM - BODY_TOP) / 2 - 20);
+  const r0 = r1 * 0.38;
+  const wedges = clockWedges(hours);
+  ctx.save();
+  ctx.fillStyle = "rgba(5, 9, 19, 0.55)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r1 + 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+  ctx.lineWidth = 1;
+  for (const f of [0.33, 0.66, 1]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r0 + (r1 - r0) * f, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  const best = wedges.find((w) => w.kind === "best");
+  if (best) {
+    // The lighthouse's beam, a soft cone from the hub out past the best hour's wedge.
+    const mid = (best.a0 + best.a1) / 2;
+    const beam = ctx.createRadialGradient(cx, cy, r0 * 0.6, cx, cy, r1 + 18);
+    beam.addColorStop(0, "rgba(255, 211, 107, 0.34)");
+    beam.addColorStop(1, "rgba(255, 211, 107, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r1 + 18, mid - 0.32, mid + 0.32);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (const w of wedges) {
+    const rr = r0 + (r1 - r0) * w.reach;
+    ctx.globalAlpha = w.kind === "thin" ? 0.22 : 0.45 + 0.55 * w.reach;
+    ctx.fillStyle = w.kind === "best" ? EMBER : w.kind === "thin" ? "#8b97b3" : SERIES[0]!;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, w.a0, w.a1);
+    ctx.arc(cx, cy, r0, w.a1, w.a0, true);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = MUTED;
+  ctx.font = `600 14px ${FONT}`;
+  for (const q of [0, 6, 12, 18]) {
+    const a = clockAngle(q);
+    const label = minutes ? clockHour(q, minutes, "en-US") : String(q).padStart(2, "0");
+    ctx.fillText(label, cx + (r1 + 20) * Math.cos(a), cy + (r1 + 20) * Math.sin(a));
+  }
+  // The hub: the best hour and its rate, on a dark disc so the beam never runs under the words.
+  ctx.fillStyle = "#0a1226";
+  ctx.beginPath();
+  ctx.arc(cx, cy, r0 - 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = INK;
+  ctx.font = `750 ${r0 > 44 ? 22 : 18}px ${FONT}`;
+  ctx.fillText(
+    clip(ctx, st.best2x ? hourSpan(st.best2x.hour, minutes, "en-US") : "–", r0 * 2 - 8),
+    cx,
+    cy - 8,
+  );
+  ctx.fillStyle = st.best2x ? EMBER : MUTED;
+  ctx.font = `600 14px ${FONT}`;
+  ctx.fillText(st.best2x ? `best · ${pct(st.best2x.hit2xPct, 1)}` : "too few yet", cx, cy + 14);
+  ctx.restore();
+
+  // The hours worth calling out, right, two by two.
   const span = (x: HourRow | null) => (x ? hourSpan(x.hour, minutes, "en-US") : "–");
-  const statsY = BODY_TOP + 36;
+  const x0 = cx + r1 + 70;
+  const x1 = CARD_W - PAD;
   stats(
     ctx,
     [
       {
         value: span(st.best2x),
         label: `best for 2x · ${pct(st.best2x?.hit2xPct ?? null, 1)}`,
-        swatch: SERIES[0],
+        swatch: EMBER,
       },
       {
         value: span(st.bestReturn),
         label: `best return · ${signedPct(st.bestReturn?.avgReturnPct ?? null, 1)}`,
         color: tone(st.bestReturn?.avgReturnPct ?? null),
       },
-      { value: span(st.busiest), label: `busiest · ${n(st.busiest?.calls ?? 0)} screened` },
-      { value: pct(st.hit2xPct, 1), label: `hit 2x across the day` },
     ],
-    statsY,
-    PAD,
-    CARD_W - PAD,
-    38,
+    BODY_TOP + 70,
+    x0,
+    x1,
+    44,
   );
-
-  const left = PAD + 132;
-  const right = CARD_W - PAD;
-  const slot = (right - left) / 24;
-  const bw = Math.min(26, slot * 0.64);
-  const bx = (i: number) => left + slot * i + (slot - bw) / 2;
-  const thin = (x: HourRow) => x.graded < MIN_HOUR_GRADED;
-  const name = (text: string, y: number) => {
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = INK2;
-    ctx.font = `600 17px ${FONT}`;
-    ctx.fillText(text, PAD, y);
-  };
-  const tick = (text: string, y: number, strong = false) => {
-    ctx.strokeStyle = strong ? "rgba(255, 255, 255, 0.2)" : "rgba(255, 255, 255, 0.07)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = MUTED;
-    ctx.font = `500 14px ${FONT}`;
-    ctx.fillText(text, left - 10, y);
-  };
-
-  // 2x rate: bars from zero, the best hour lit with its rate above it, the day's rate across.
-  const rTop = statsY + 80;
-  const rBase = rTop + 104;
-  const top = niceCeil(Math.max(10, ...hours.map((x) => x.hit2xPct ?? 0)));
-  const ry = (v: number) => rBase - (v / top) * (rBase - rTop);
-  name("2x rate", (rTop + rBase) / 2);
-  tick(`${top}%`, rTop);
-  tick(`${top / 2}%`, ry(top / 2));
-  tick("0%", rBase, true);
-  hours.forEach((x, i) => {
-    if (x.hit2xPct === null) return;
-    const best = st.best2x?.hour === x.hour;
-    const bh = Math.max(2, rBase - ry(x.hit2xPct));
-    ctx.globalAlpha = thin(x) ? 0.3 : best ? 1 : 0.78;
-    ctx.fillStyle = best ? "#6aa9f4" : SERIES[0]!;
-    corners(ctx, bx(i), rBase - bh, bw, bh, [4, 4, 0, 0]);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    if (best) {
-      ctx.textAlign = "center";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = INK;
-      ctx.font = `700 15px ${FONT}`;
-      ctx.fillText(pct(x.hit2xPct, 1), bx(i) + bw / 2, rBase - bh - 7);
-    }
-  });
-  if (st.hit2xPct !== null) {
-    const y = ry(st.hit2xPct);
-    ctx.save();
-    ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(left, y);
-    ctx.lineTo(right, y);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Average return: around zero, gains up and losses down in the page's two return colors.
-  const aTop = rBase + 30;
-  const aBase = aTop + 54;
-  const mid = (aTop + aBase) / 2;
-  const retTop = niceCeil(Math.max(5, ...hours.map((x) => Math.abs(x.avgReturnPct ?? 0))));
-  name("Avg return", mid);
-  tick(`+${retTop}%`, aTop);
-  tick(`−${retTop}%`, aBase);
-  tick("0%", mid, true);
-  hours.forEach((x, i) => {
-    if (x.avgReturnPct === null) return;
-    const v = Math.max(-retTop, Math.min(retTop, x.avgReturnPct));
-    const bh = Math.max(2, (Math.abs(v) / retTop) * (aBase - mid));
-    ctx.globalAlpha = thin(x) ? 0.3 : 0.9;
-    ctx.fillStyle = v >= 0 ? SERIES[0]! : SERIES[1]!;
-    if (v >= 0) corners(ctx, bx(i), mid - bh, bw, bh, [4, 4, 0, 0]);
-    else corners(ctx, bx(i), mid, bw, bh, [0, 0, 4, 4]);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  });
-
-  // The hours, every third, on the sharer's clock.
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
+  stats(
+    ctx,
+    [
+      { value: span(st.busiest), label: `busiest · ${n(st.busiest?.calls ?? 0)} screened` },
+      { value: pct(st.hit2xPct, 1), label: "hit 2x across the day", swatch: SERIES[0] },
+    ],
+    BODY_TOP + 178,
+    x0,
+    x1,
+    44,
+  );
+  // How to read the dial.
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
   ctx.fillStyle = MUTED;
-  ctx.font = `500 14px ${FONT}`;
-  hours.forEach((x, i) => {
-    if (x.hour % 3 === 0)
-      ctx.fillText(clockHour(x.hour, minutes, "en-US"), left + slot * i + slot / 2, aBase + 8);
-  });
-  // The dashed line's key, right-aligned under the chart.
-  if (st.hit2xPct !== null) {
-    ctx.textAlign = "left";
-    ctx.textBaseline = "middle";
-    ctx.font = `500 14px ${FONT}`;
-    const key = `whole day ${pct(st.hit2xPct, 1)}`;
-    const kx = right - ctx.measureText(key).width;
-    ctx.save();
-    ctx.setLineDash([6, 5]);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(kx - 34, rTop - 18);
-    ctx.lineTo(kx - 8, rTop - 18);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = INK2;
-    ctx.fillText(key, kx, rTop - 18);
-  }
+  ctx.font = `500 16px ${FONT}`;
+  for (const [i, line] of wrap(
+    ctx,
+    `The longer and brighter the wedge, the more often that hour's tokens hit 2x within 15 minutes. Faint hours have under ${MIN_HOUR_GRADED} graded.`,
+    x1 - x0,
+    2,
+  ).entries())
+    ctx.fillText(line, x0, BODY_TOP + 262 + i * 22);
   ctx.textAlign = "left";
   return canvas;
 }

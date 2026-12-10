@@ -2485,8 +2485,19 @@ export interface LighthouseHistory {
 }
 
 /**
+ * GET /curated/lighthouse/screen and /guest/lighthouse/screen: the safety screen and how screened
+ * tokens did over 1, 3, 7, 14 or 30 days, without TokenSage's reads.
+ */
+export interface LighthouseScreen {
+  computedAt?: string;
+  window: { days: number; since: string };
+  screened: Omit<MarketLighthouse["screened"], "byHourOfDay">;
+  safetyScreen?: MarketLighthouse["safetyScreen"];
+}
+
+/**
  * GET /curated/lighthouse/signals and /guest/lighthouse/signals: the Lighthouse's "Signals at a
- * glance", and how calls did by narrative, over 1, 7 or 30 days.
+ * glance", and how calls did by narrative, over 1, 3, 7, 14 or 30 days.
  */
 export interface LighthouseSignals {
   window: { days: number; since: string };
@@ -2580,6 +2591,11 @@ export interface MarketLighthouse {
        * Absent from older API builds, whose hours are UTC.
        */
       timeZone?: string;
+      /**
+       * The window asked for in days (/lighthouse/hours), 0 for all the history kept, which the
+       * full answer always sums. Absent from older API builds.
+       */
+      window?: number;
       /** Days of history behind the figures; 0 before the rollup has run. */
       days: number;
       hours: {

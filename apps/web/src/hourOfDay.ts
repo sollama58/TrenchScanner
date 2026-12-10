@@ -114,3 +114,36 @@ export function niceCeil(v: number): number {
   for (const m of [1, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= v - 1e-9) return m * p;
   return 10 * p;
 }
+
+/** A beam-clock wedge (Beacon.tsx's BeamClock and its share image, lighthouseCards.ts). */
+export interface ClockWedge {
+  row: HourRow;
+  /** Start and end angle in radians, clockwise from 3 o'clock, with midnight at the top. */
+  a0: number;
+  a1: number;
+  /** How far out the wedge reaches, 0-1 of the ring: the hour's 2x rate against the best's. */
+  reach: number;
+  /** "best" burns ember; "thin" (under MIN_HOUR_GRADED graded) stays faint. */
+  kind: "best" | "solid" | "thin";
+}
+
+/** Where hour `h` (fractional) sits on the beam clock: midnight at the top, clockwise. */
+export const clockAngle = (h: number) => ((h - 6) / 24) * 2 * Math.PI;
+
+/**
+ * The beam clock's 24 wedges, one per hour on the reader's clock: the longer the wedge, the more
+ * often that hour's tokens doubled, scaled to the best solid hour so a thin hour's lucky rate
+ * never sets the scale.
+ */
+export function clockWedges(hours: HourRow[]): ClockWedge[] {
+  const solid = (x: HourRow) => x.graded >= MIN_HOUR_GRADED && x.hit2xPct !== null;
+  const top = Math.max(1, ...hours.filter(solid).map((x) => x.hit2xPct ?? 0));
+  const best = hourStats(hours).best2x;
+  return hours.map((row, i) => ({
+    row,
+    a0: clockAngle(i) + 0.02,
+    a1: clockAngle(i + 1) - 0.02,
+    reach: solid(row) ? Math.max(0.06, Math.min(1, (row.hit2xPct ?? 0) / top)) : 0.08,
+    kind: best?.hour === row.hour ? "best" : solid(row) ? "solid" : "thin",
+  }));
+}

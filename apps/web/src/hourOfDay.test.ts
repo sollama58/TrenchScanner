@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { hourSpan, hourStats, localHours, niceCeil, type HourOfDayData, type HourRow } from "./hourOfDay";
+import {
+  clockAngle,
+  clockWedges,
+  hourSpan,
+  hourStats,
+  localHours,
+  MIN_HOUR_GRADED,
+  niceCeil,
+  type HourOfDayData,
+  type HourRow,
+} from "./hourOfDay";
 
 const row = (hour: number, over: Partial<HourRow> = {}): HourRow => ({
   hour,
@@ -66,5 +76,24 @@ describe("hourStats", () => {
     expect(st.busiest?.hour).toBe(2);
     expect(st.calls).toBe(100 * 21 + 300 + 100 + 100);
     expect(st.hit2xPct).toBeCloseTo((10 * 2200 + 30 * 300 + 90 * 5) / 2505);
+  });
+});
+
+describe("clockWedges", () => {
+  it("puts midnight at the top and scales each hour to the best solid one", () => {
+    expect(clockAngle(0)).toBeCloseTo(-Math.PI / 2);
+    expect(clockAngle(6)).toBeCloseTo(0);
+    const hours = Array.from({ length: 24 }, (_, i) =>
+      row(i, i === 9 ? { hit2xPct: 40 } : i === 3 ? { hit2xPct: 90, graded: MIN_HOUR_GRADED - 1 } : {}),
+    );
+    const w = clockWedges(hours);
+    expect(w).toHaveLength(24);
+    // A thin hour's lucky rate neither wins nor sets the scale.
+    expect(w[3]!.kind).toBe("thin");
+    expect(w[9]!.kind).toBe("best");
+    expect(w[9]!.reach).toBe(1);
+    expect(w[0]!.reach).toBeCloseTo(10 / 40);
+    expect(w[0]!.a0).toBeGreaterThan(clockAngle(0));
+    expect(w[0]!.a1).toBeLessThan(clockAngle(1));
   });
 });

@@ -88,7 +88,7 @@ const PERSIST = new Set([
   "/guest/lighthouse/history?days=30&bucket=day&dimension=category",
 ]);
 /** The Lighthouse's Right now, whose path ends with the reader's zone (routes.ts lighthousePath). */
-const PERSIST_PREFIXES = ["/curated/lighthouse?days=7&", "/guest/lighthouse?days=7&"];
+const PERSIST_PREFIXES = ["/curated/lighthouse?days=1&", "/guest/lighthouse?days=1&"];
 const persisted = (path: string) =>
   PERSIST.has(path) || PERSIST_PREFIXES.some((prefix) => path.startsWith(prefix));
 const STORE_KEY = "ts-cache-v1";

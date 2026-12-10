@@ -16,7 +16,7 @@ const fills = (name: string) =>
 describe.skipIf(!dbAvailable)("lighthouse keepWarm", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("fills every window once, then refills only the windows read lately", async () => {
+  it("fills the startup windows once, then refills only the windows read lately", async () => {
     const env = loadEnv();
     const lighthouse = createLighthouseCache();
     // Far ahead: every cache counts as due on each pass, so only `wanted` decides.
@@ -28,6 +28,9 @@ describe.skipIf(!dbAvailable)("lighthouse keepWarm", () => {
     expect(day0).toBeGreaterThanOrEqual(1);
     expect(week0).toBeGreaterThanOrEqual(1);
     expect(month0).toBeGreaterThanOrEqual(1);
+    // The other windows wait for a reader: a fortnight's aggregates never run for nobody.
+    expect(fills("lighthouse 14d")).toBe(0);
+    expect(fills("lighthouse screen 30d")).toBe(0);
 
     // Nobody read anything: nothing is refilled.
     await lighthouse.keepWarm(env, AHEAD);
@@ -42,6 +45,13 @@ describe.skipIf(!dbAvailable)("lighthouse keepWarm", () => {
     expect(fills("lighthouse 1d")).toBeGreaterThan(day1);
     expect(fills("lighthouse 7d")).toBe(week0);
     expect(fills("lighthouse signals 30d")).toBe(month0);
+
+    // A window first filled by a reader is kept warm while read, like the rest.
+    await lighthouse.screen(env, 30);
+    const screen1 = fills("lighthouse screen 30d");
+    expect(screen1).toBe(1);
+    await lighthouse.keepWarm(env, AHEAD);
+    expect(fills("lighthouse screen 30d")).toBeGreaterThan(screen1);
 
     // An hour on with no further read, it is let go too.
     vi.useFakeTimers({ now: Date.now() + READ_KEEPS_WARM_MS + 1, toFake: ["Date"] });

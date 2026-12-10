@@ -4,7 +4,18 @@ import { usePolling } from "../hooks";
 import { lighthousePath } from "../routes";
 import { pct } from "../format";
 import type { StyleKind } from "../modelStyle";
-import { hourSpan, hourStats, localClock, localHours, MIN_HOUR_GRADED, type HourRow } from "../hourOfDay";
+import {
+  clockAngle,
+  clockHour,
+  clockWedges,
+  hourSpan,
+  hourStats,
+  localClock,
+  localHours,
+  MIN_HOUR_GRADED,
+  type HourOfDayData,
+  type HourRow,
+} from "../hourOfDay";
 import { PixelBot } from "./PixelBot";
 import { ShareButton } from "./ShareImageDialog";
 
@@ -206,14 +217,60 @@ export function weatherWords(w: MarketWeather | null): { head: ReactNode; lead: 
   };
 }
 
-/** The best hour for 2x on the reader's clock, from the window's hour-of-day rows. */
-export function bestHour(d: MarketLighthouse | null): { row: HourRow; label: string } | null {
-  const h = d?.screened.byHourOfDay;
+/** The best hour for 2x on the reader's clock, from hour-of-day rows. */
+export function bestHour(h: HourOfDayData | null | undefined): { row: HourRow; label: string } | null {
   if (!h || h.days === 0) return null;
   const clock = localClock();
   const { hours, minutes } = localHours(h, clock);
   const best = hourStats(hours).best2x;
   return best ? { row: best, label: hourSpan(best.hour, minutes) } : null;
+}
+
+/** A window's switch label: "24h", "7d", or "All" for everything kept (0). */
+export const windowLabel = (days: number) => (days === 0 ? "All" : days === 1 ? "24h" : `${days}d`);
+/** A window in words: "24 hours", "14 days", "all the history kept". */
+export const spanOf = (days: number) =>
+  days === 0 ? "all the history kept" : days === 1 ? "24 hours" : `${days} days`;
+
+/**
+ * A chapter's own window, which follows the hero's switch: picking there resets every chapter to
+ * that window, or to `fallback` where the chapter doesn't offer it; picking here moves only this
+ * chapter until the hero's switch moves again.
+ */
+export function useChapterWindow(hero: number, windows: readonly number[], fallback: number) {
+  const [picked, setPicked] = useState<{ hero: number; days: number } | null>(null);
+  const days = picked && picked.hero === hero ? picked.days : windows.includes(hero) ? hero : fallback;
+  return [days, (d: number) => setPicked({ hero, days: d })] as const;
+}
+
+/** A chapter's window switch, beside its title. */
+export function WindowSwitch({
+  windows,
+  days,
+  onDays,
+  label,
+}: {
+  windows: readonly number[];
+  days: number;
+  onDays: (d: number) => void;
+  label: string;
+}) {
+  return (
+    <div className="segmented small bcn-win" role="tablist" aria-label={label}>
+      {windows.map((w) => (
+        <button
+          key={w}
+          type="button"
+          role="tab"
+          aria-selected={w === days}
+          className={w === days ? "on" : ""}
+          onClick={() => onDays(w)}
+        >
+          {windowLabel(w)}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 /** The tab's first screen: the scene, the weather in words, the window switch and four buoys. */
@@ -234,8 +291,8 @@ export function BeaconHero({
   const weather = usePolling<MarketWeather>(`${base}/weather`, 300_000).data;
   const d = usePolling<MarketLighthouse>(lighthousePath(base, days), 300_000).data;
   const words = weatherWords(weather);
-  const span = days === 1 ? "24 hours" : `${days} days`;
-  const best = bestHour(d);
+  const span = spanOf(days);
+  const best = bestHour(d?.screened.byHourOfDay);
   const rugs = d?.safetyScreen?.rejectedPct ?? null;
   const asOf = d?.computedAt
     ? new Date(d.computedAt).toLocaleString([], {
@@ -257,7 +314,7 @@ export function BeaconHero({
         <h2 className="bcn-title">{words.head}</h2>
         {words.lead && <p className="bcn-lead">{words.lead}</p>}
         <div className="bcn-row">
-          <div className="bcn-seg" role="tablist" aria-label="Window">
+          <div className="bcn-seg" role="tablist" aria-label="Window for every chapter">
             {windows.map((w) => (
               <button
                 key={w}
@@ -266,7 +323,7 @@ export function BeaconHero({
                 className={w === days ? "on" : ""}
                 onClick={() => onDays(w)}
               >
-                {w === 1 ? "24h" : `${w}d`}
+                {windowLabel(w)}
               </button>
             ))}
           </div>
@@ -366,6 +423,7 @@ export function Chapter({
   title,
   keeper,
   say,
+  tools,
   children,
 }: {
   id: string;
@@ -373,6 +431,8 @@ export function Chapter({
   title: string;
   keeper: Keeper;
   say?: ReactNode;
+  /** The chapter's window switch, under its title. */
+  tools?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -380,6 +440,7 @@ export function Chapter({
       <div className="bcn-side">
         <div className="bcn-num">Chapter {String(n).padStart(2, "0")}</div>
         <h2 id={`${id}-h`}>{title}</h2>
+        {tools && <div className="bcn-side-tools">{tools}</div>}
         {say && (
           <div className="bcn-keeper">
             <span className="bcn-keeper-bot" aria-hidden>
@@ -402,9 +463,7 @@ export function BeamClock({ hours, minutes, label }: { hours: HourRow[]; minutes
   const size = 300;
   const c = size / 2;
   const r0 = size * 0.17;
-  const r1 = size * 0.46;
-  const solid = (x: HourRow) => x.graded >= MIN_HOUR_GRADED && x.hit2xPct !== null;
-  const top = Math.max(1, ...hours.filter(solid).map((x) => x.hit2xPct ?? 0));
+  const r1 = size * 0.42;
   const best = hourStats(hours).best2x;
   const P = (a: number, r: number) =>
     `${(c + r * Math.cos(a)).toFixed(1)} ${(c + r * Math.sin(a)).toFixed(1)}`;
@@ -415,32 +474,33 @@ export function BeamClock({ hours, minutes, label }: { hours: HourRow[]; minutes
         {[0.33, 0.66, 1].map((f) => (
           <circle key={f} cx={c} cy={c} r={r0 + (r1 - r0) * f} className="bcn-clock-ring" />
         ))}
-        {hours.map((x, i) => {
-          const a0 = ((i - 6) / 24) * 2 * Math.PI + 0.02;
-          const a1 = ((i - 5) / 24) * 2 * Math.PI - 0.02;
-          const v = solid(x) ? (x.hit2xPct ?? 0) / top : 0.08;
-          const rr = r0 + (r1 - r0) * Math.max(0.06, Math.min(1, v));
-          const cls = best?.hour === x.hour ? "best" : solid(x) ? "" : "thin";
+        {clockWedges(hours).map((w, i) => {
+          const rr = r0 + (r1 - r0) * w.reach;
+          const cls = w.kind === "solid" ? "" : w.kind;
           return (
             <path
-              key={x.hour}
+              key={w.row.hour}
               className={`bcn-wedge ${cls}`}
-              style={{ animationDelay: `${i * 35}ms`, opacity: cls === "thin" ? 0.25 : 0.45 + 0.55 * v }}
-              d={`M${P(a0, r0)} L${P(a0, rr)} A${rr} ${rr} 0 0 1 ${P(a1, rr)} L${P(a1, r0)} A${r0} ${r0} 0 0 0 ${P(a0, r0)}Z`}
+              style={{
+                animationDelay: `${i * 35}ms`,
+                opacity: w.kind === "thin" ? 0.25 : 0.45 + 0.55 * w.reach,
+              }}
+              d={`M${P(w.a0, r0)} L${P(w.a0, rr)} A${rr} ${rr} 0 0 1 ${P(w.a1, rr)} L${P(w.a1, r0)} A${r0} ${r0} 0 0 0 ${P(w.a0, r0)}Z`}
             />
           );
         })}
         {[0, 6, 12, 18].map((h) => {
-          const a = ((h - 6) / 24) * 2 * Math.PI + Math.PI / 24;
+          // On the hour's boundary, where that time of day falls: wedge h runs from it to h+1.
+          const a = clockAngle(h);
           return (
             <text
               key={h}
-              x={c + (r1 + 12) * Math.cos(a)}
-              y={c + (r1 + 12) * Math.sin(a) + 4}
+              x={c + (r1 + 15) * Math.cos(a)}
+              y={c + (r1 + 15) * Math.sin(a) + 4}
               textAnchor="middle"
               className="bcn-clock-tick"
             >
-              {String(h).padStart(2, "0")}
+              {minutes ? clockHour(h, minutes) : String(h).padStart(2, "0")}
             </text>
           );
         })}

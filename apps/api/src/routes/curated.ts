@@ -42,6 +42,8 @@ import {
   createLighthouseCache,
   lighthouseQuerySchema,
   lighthouseSignalsQuerySchema,
+  lighthouseScreenQuerySchema,
+  lighthouseHoursQuerySchema,
 } from "../marketLighthouse.js";
 import { createLighthouseHistoryCache, lighthouseHistoryQuerySchema } from "../lighthouseHistory.js";
 import { createWalletScorecardsCache, walletScorecardsQuerySchema } from "../walletScorecards.js";
@@ -1086,6 +1088,24 @@ export async function registerCuratedRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
     }
     return opts.reports.lighthouse.signals(opts.env, parsed.data.days);
+  });
+
+  /** The safety screen and how screened tokens did, alone, up to a month (marketLighthouse.ts). */
+  app.get("/lighthouse/screen", async (request, reply) => {
+    const parsed = lighthouseScreenQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return opts.reports.lighthouse.screen(opts.env, parsed.data.days);
+  });
+
+  /** The hour-of-day chart over a window of the hourly history, in the reader's zone (marketLighthouse.ts). */
+  app.get("/lighthouse/hours", async (request, reply) => {
+    const parsed = lighthouseHoursQuerySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return opts.reports.lighthouse.hours(parsed.data.days, parsed.data.tz);
   });
 
   /** The Lighthouse tab's trends: the kept-for-good hourly sums per hour, day or week (lighthouseHistory.ts). */

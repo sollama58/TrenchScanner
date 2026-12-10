@@ -73,15 +73,34 @@ const STALE_MS = 60 * 60_000;
  */
 export const READ_KEEPS_WARM_MS = 60 * 60_000;
 
-export const LIGHTHOUSE_WINDOWS = [1, 7] as const;
-export const lighthouseQuerySchema = z.object({
-  days: z.coerce
+/**
+ * The windows a part of the Lighthouse can be read over, as one schema each (days must be one of
+ * them). Per part since 2026-12-10 (the Beacon page's per-chapter switches): a part reads only as
+ * far back as its queries stay cheap.
+ */
+const windowDays = <W extends readonly number[]>(windows: W, fallback: W[number]) =>
+  z.coerce
     .number()
     .int()
-    .refine((d) => (LIGHTHOUSE_WINDOWS as readonly number[]).includes(d), {
-      message: `days must be one of ${LIGHTHOUSE_WINDOWS.join(", ")}`,
+    .refine((d) => (windows as readonly number[]).includes(d), {
+      message: `days must be one of ${windows.join(", ")}`,
     })
-    .default(1),
+    .default(fallback);
+
+/**
+ * The full answer's windows: TokenSage's dozen aggregates over its reads, 7-13 s for a week on
+ * production's database. A fortnight doubles that, so it stops there; the screened and safety
+ * parts, which don't read TokenSage, go to a month through /lighthouse/screen below.
+ */
+export const LIGHTHOUSE_WINDOWS = [1, 3, 7, 14] as const;
+/**
+ * The full windows filled at startup and kept warm while read. The others fill on their first read
+ * and are kept warm only while read after that, so a deploy never runs a fortnight's aggregates for
+ * nobody (READ_KEEPS_WARM_MS).
+ */
+const WARM_WINDOWS: readonly number[] = [1, 7];
+export const lighthouseQuerySchema = z.object({
+  days: windowDays(LIGHTHOUSE_WINDOWS, 1),
   /**
    * The reader's IANA zone, for the hour-of-day chart (screenedByHourOfDay). Canonicalized, so
    * "europe/berlin" and "Europe/Berlin" share one cache. Absent means UTC, and so does a zone
@@ -94,22 +113,32 @@ export const lighthouseQuerySchema = z.object({
 
 /**
  * Windows "Signals at a glance" can be read over. A day and a week are parts of the full answer
- * above, so they come from its cache; the month has a cache of its own holding just the signals,
+ * above, so they come from its cache; the rest have caches of their own holding just the signals,
  * since the full answer's dozen aggregates over a month of reads would cost far more than these.
  */
-export const SIGNAL_WINDOWS = [1, 7, 30] as const;
-export const lighthouseSignalsQuerySchema = z.object({
-  days: z.coerce
-    .number()
-    .int()
-    .refine((d) => (SIGNAL_WINDOWS as readonly number[]).includes(d), {
-      message: `days must be one of ${SIGNAL_WINDOWS.join(", ")}`,
-    })
-    .default(1),
+export const SIGNAL_WINDOWS = [1, 3, 7, 14, 30] as const;
+export const lighthouseSignalsQuerySchema = z.object({ days: windowDays(SIGNAL_WINDOWS, 1) });
+
+/**
+ * The safety screen and how screened tokens did, alone: the event rows and the hourly rollup, no
+ * TokenSage read, so a month costs little more than a week. A day and a week come from the full
+ * answer's cache.
+ */
+export const SCREEN_WINDOWS = [1, 3, 7, 14, 30] as const;
+export const lighthouseScreenQuerySchema = z.object({ days: windowDays(SCREEN_WINDOWS, 1) });
+
+/**
+ * The hour-of-day chart's windows, summed in memory from the hourly rows already held for it; 0 is
+ * every hour the rollup kept. No day: one sample an hour says nothing about the hour.
+ */
+export const HOUR_WINDOWS = [3, 7, 14, 30, 0] as const;
+export const lighthouseHoursQuerySchema = z.object({
+  days: windowDays(HOUR_WINDOWS, 0),
+  tz: readerZoneSchema,
 });
 
-/** The tide chart's buckets: hourly over a day, six-hourly over a week (28 bars either way, give or take). */
-const bucketHoursFor = (days: number) => (days <= 1 ? 1 : 6);
+/** The tide chart's buckets: 24 to 28 bars whatever the window (hourly over a day, 12-hourly over a fortnight). */
+const bucketHoursFor = (days: number) => (days <= 1 ? 1 : days <= 3 ? 3 : days <= 7 ? 6 : 12);
 
 /** Top-level categories drawn in the tide; the rest fold into "other" so no hue is ever generated. */
 const TIDE_SERIES = 5;
@@ -154,8 +183,8 @@ interface ScreenedRow {
   sim_open?: bigint;
 }
 
-/** The screened buckets: 3-hourly over a day, daily over a week. */
-const screenedBucketHoursFor = (days: number) => (days <= 1 ? 3 : 24);
+/** The screened buckets: 3-hourly over a day, 6-hourly over three days, daily from a week on. */
+const screenedBucketHoursFor = (days: number) => (days <= 1 ? 3 : days <= 3 ? 6 : 24);
 
 const rate = (won: number, of: number) => (of > 0 ? (won / of) * 100 : null);
 
@@ -316,7 +345,8 @@ function screenedHours() {
 }
 
 /**
- * The screened field by hour of the day in `timeZone`, over everything the rollup has kept:
+ * The screened field by hour of the day in `timeZone`, over the rows given (everything the rollup
+ * has kept, or a window's: HOUR_WINDOWS):
  * which hours launch the most decision-ready tokens and which hours' tokens pay. Always all 24
  * hours, zero where nothing was screened, so the chart's columns never shift.
  *
@@ -325,7 +355,7 @@ function screenedHours() {
  * the row starts in (00:00 UTC is 05:30 in Kolkata, hour 5). Done here with the same zone
  * database the browser names its zone from, not Postgres's, whose aliases differ.
  */
-function screenedByHourOfDay(rows: ScreenedHourRow[], timeZone: string) {
+function screenedByHourOfDay(rows: ScreenedHourRow[], timeZone: string, window = 0) {
   const localHour = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" });
   const sums = Array.from({ length: 24 }, () => ({
     calls: 0,
@@ -347,6 +377,8 @@ function screenedByHourOfDay(rows: ScreenedHourRow[], timeZone: string) {
   return {
     /** The zone the hours are in. */
     timeZone,
+    /** The window asked for, in days: 0 is every hour the rollup kept (HOUR_WINDOWS). */
+    window,
     /**
      * Days of hourly history behind the figures, from the first hour anything was screened
      * through the end of the last (0 before then).
@@ -689,6 +721,16 @@ export async function buildLighthouseSignals(days: number): Promise<LighthouseSi
   };
 }
 
+/** The safety screen and how screened tokens did over a window, without TokenSage's reads. */
+export async function buildLighthouseScreen(env: Env, days: number): Promise<LighthouseScreen> {
+  const since = new Date(Date.now() - days * DAY_MS);
+  const [screened, safetyScreen] = await Promise.all([
+    buildScreenedOutcomes(env, since, days),
+    buildSafetyScreen(since),
+  ]);
+  return { window: { days, since }, screened, safetyScreen };
+}
+
 type WindowLighthouse = Awaited<ReturnType<typeof buildMarketLighthouse>>;
 export interface LighthouseSignals {
   window: { days: number; since: Date };
@@ -721,6 +763,17 @@ const signalsOf = (m: WindowLighthouse): LighthouseSignals => ({
   },
 });
 type ScreenedByHourOfDay = ReturnType<typeof screenedByHourOfDay>;
+export interface LighthouseScreen {
+  window: { days: number; since: Date };
+  screened: WindowLighthouse["screened"];
+  safetyScreen: WindowLighthouse["safetyScreen"];
+}
+/** The screen part of a full window's answer, in /lighthouse/screen's shape. */
+const screenOf = (m: WindowLighthouse): LighthouseScreen => ({
+  window: { days: m.window.days, since: m.window.since },
+  screened: m.screened,
+  safetyScreen: m.safetyScreen,
+});
 export type MarketLighthouse = Omit<WindowLighthouse, "screened"> & {
   screened: WindowLighthouse["screened"] & { byHourOfDay: ScreenedByHourOfDay };
 };
@@ -743,6 +796,8 @@ export function createLighthouseCache() {
     staleWhileRevalidateMs: STALE_MS,
     name: "lighthouse screened hours",
   });
+  // Keyed by zone and hour window: bounded by the schema, a few hundred canonical zones times
+  // HOUR_WINDOWS.
   const hourCaches = new Map<string, SharedCache<ScreenedByHourOfDay>>();
   const windowCache = (days: number) => {
     let cache = caches.get(days);
@@ -764,13 +819,29 @@ export function createLighthouseCache() {
         staleWhileRevalidateMs: STALE_MS,
         name: `lighthouse signals ${days}d`,
       });
-      // Bounded by the schema: one per SIGNAL_WINDOWS outside LIGHTHOUSE_WINDOWS.
+      // Bounded by the schema: one per SIGNAL_WINDOWS outside WARM_WINDOWS.
       signalCaches.set(days, cache);
     }
     return cache;
   };
+  const screenCaches = new Map<number, SharedCache<LighthouseScreen>>();
+  const screenCache = (days: number) => {
+    let cache = screenCaches.get(days);
+    if (!cache) {
+      cache = new SharedCache<LighthouseScreen>(cacheMsFor(days), {
+        staleWhileRevalidateMs: STALE_MS,
+        name: `lighthouse screen ${days}d`,
+      });
+      // Bounded by the schema: one per SCREEN_WINDOWS outside WARM_WINDOWS.
+      screenCaches.set(days, cache);
+    }
+    return cache;
+  };
   // When each window (and any window, for the hourly rows) was last read, and which keepWarm has
-  // filled at least once: see READ_KEEPS_WARM_MS.
+  // filled at least once: see READ_KEEPS_WARM_MS. Only these are filled at startup whether read or
+  // not: the windows every page opens on. The rest (since 2026-12-10, the per-chapter switches)
+  // wait for a reader.
+  const STARTUP = new Set([...WARM_WINDOWS.map((d) => `window ${d}`), "any", "signals 30"]);
   const lastRead = new Map<string, number>();
   const warmedOnce = new Set<string>();
   const noteRead = (key: string) => {
@@ -779,20 +850,50 @@ export function createLighthouseCache() {
     lastRead.set("any", at);
   };
   const wanted = (key: string): boolean => {
-    if (!warmedOnce.has(key)) {
+    if (STARTUP.has(key) && !warmedOnce.has(key)) {
       warmedOnce.add(key);
       return true;
     }
     const at = lastRead.get(key);
     return at !== undefined && Date.now() - at < READ_KEEPS_WARM_MS;
   };
-  const isFullWindow = (days: number) => (LIGHTHOUSE_WINDOWS as readonly number[]).includes(days);
+  /** A day or a week: always held whole (startup and keepWarm), so its parts are read from it. */
+  const isWarmWindow = (days: number) => WARM_WINDOWS.includes(days);
   /** "Signals at a glance" for a window: a day or a week from the full answer's cache, else its own. */
   const signals = async (env: Env, days: number): Promise<LighthouseSignals> => {
-    noteRead(isFullWindow(days) ? `window ${days}` : `signals ${days}`);
-    return isFullWindow(days)
+    noteRead(isWarmWindow(days) ? `window ${days}` : `signals ${days}`);
+    return isWarmWindow(days)
       ? signalsOf(await windowCache(days).get(() => buildMarketLighthouse(env, days)))
       : signalCache(days).get(() => buildLighthouseSignals(days));
+  };
+  /** The safety screen and screened tokens for a window: a day or a week from the full answer's cache. */
+  const screen = async (env: Env, days: number): Promise<LighthouseScreen & { computedAt: string }> => {
+    noteRead(isWarmWindow(days) ? `window ${days}` : `screen ${days}`);
+    if (isWarmWindow(days)) {
+      const { data, computedAt } = await windowCache(days).getStamped(() => buildMarketLighthouse(env, days));
+      return withComputedAt({ data: screenOf(data), computedAt });
+    }
+    return withComputedAt(await screenCache(days).getStamped(() => buildLighthouseScreen(env, days)));
+  };
+  /** The hour-of-day chart in `timeZone` over the last `days` (0: everything kept). */
+  const hours = (days: number, timeZone = "UTC"): Promise<ScreenedByHourOfDay> => {
+    lastRead.set("any", Date.now());
+    const key = `${timeZone}|${days}`;
+    let hourCache = hourCaches.get(key);
+    if (!hourCache) {
+      hourCache = new SharedCache<ScreenedByHourOfDay>(CACHE_MS, { staleWhileRevalidateMs: STALE_MS });
+      // Bounded by the schema: canonical named zones only (canonicalTimeZone) times HOUR_WINDOWS.
+      hourCaches.set(key, hourCache);
+    }
+    return hourCache.get(async () => {
+      const rows = await hoursCache.get(screenedHours);
+      const from = days > 0 ? Date.now() - days * DAY_MS : -Infinity;
+      return screenedByHourOfDay(
+        days > 0 ? rows.filter((r) => r.hour.getTime() >= from) : rows,
+        timeZone,
+        days,
+      );
+    });
   };
   const read = async (
     env: Env,
@@ -800,23 +901,17 @@ export function createLighthouseCache() {
     timeZone = "UTC",
   ): Promise<MarketLighthouse & { computedAt: string }> => {
     noteRead(`window ${days}`);
-    let hourCache = hourCaches.get(timeZone);
-    if (!hourCache) {
-      hourCache = new SharedCache<ScreenedByHourOfDay>(CACHE_MS, { staleWhileRevalidateMs: STALE_MS });
-      // Bounded by the schema: canonical named zones only (canonicalTimeZone), a few hundred.
-      hourCaches.set(timeZone, hourCache);
-    }
     const [stamped, byHourOfDay] = await Promise.all([
       windowCache(days).getStamped(() => buildMarketLighthouse(env, days)),
-      hourCache.get(async () => screenedByHourOfDay(await hoursCache.get(screenedHours), timeZone)),
+      hours(0, timeZone),
     ]);
     const m = withComputedAt(stamped);
     return { ...m, screened: { ...m.screened, byHourOfDay } };
   };
   /**
    * Starts a refill of every window, and of the hourly rows, whose answer is due or missing and
-   * that was read in the last READ_KEEPS_WARM_MS (or never filled yet); a fresh one, or one
-   * already filling, is left alone. One window at a time, so the refills never
+   * that was read in the last READ_KEEPS_WARM_MS (or, for the STARTUP ones, never filled yet); a
+   * fresh one, or one already filling, is left alone. One window at a time, so the refills never
    * hold more than one window's queries on the pool. `aheadMs` also refills one expiring within
    * that long (SharedCache.warm). Never rejects.
    */
@@ -826,8 +921,11 @@ export function createLighthouseCache() {
         await windowCache(days).warm(() => buildMarketLighthouse(env, days), aheadMs);
     if (wanted("any")) await hoursCache.warm(screenedHours, aheadMs);
     for (const days of SIGNAL_WINDOWS)
-      if (!isFullWindow(days) && wanted(`signals ${days}`))
+      if (!isWarmWindow(days) && wanted(`signals ${days}`))
         await signalCache(days).warm(() => buildLighthouseSignals(days), aheadMs);
+    for (const days of SCREEN_WINDOWS)
+      if (!isWarmWindow(days) && wanted(`screen ${days}`))
+        await screenCache(days).warm(() => buildLighthouseScreen(env, days), aheadMs);
   };
-  return Object.assign(read, { keepWarm, signals });
+  return Object.assign(read, { keepWarm, signals, screen, hours });
 }

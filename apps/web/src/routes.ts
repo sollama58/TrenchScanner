@@ -162,6 +162,12 @@ export const lighthousePath = (base: string, days: number) => {
   return `${base}/lighthouse?days=${days}${tz ? `&tz=${encodeURIComponent(tz)}` : ""}`;
 };
 
+/** The Lighthouse's hour-of-day clock over the last `days` (0: all kept), in the reader's zone. */
+export const lighthouseHoursPath = (base: string, days: number) => {
+  const tz = browserTimeZone();
+  return `${base}/lighthouse/hours?days=${days}${tz ? `&tz=${encodeURIComponent(tz)}` : ""}`;
+};
+
 /** The Model tab's Week chart: the learning curve with its days in the reader's zone. */
 export const learningPath = (base: string, days: number) => {
   const tz = browserTimeZone();
@@ -182,7 +188,9 @@ export const TAB_DATA: Record<Tab, string[]> = {
   model: ["/curated/insights?days=7", "/curated/models?days=7"],
   lighthouse: [
     "/curated/lighthouse/history?days=30&bucket=day&dimension=category",
-    lighthousePath("/curated", 7),
+    lighthousePath("/curated", 1),
+    "/curated/lighthouse/screen?days=1",
+    lighthouseHoursPath("/curated", 0),
   ],
   filters: [
     "/filters",
