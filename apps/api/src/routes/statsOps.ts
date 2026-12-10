@@ -17,7 +17,10 @@ import { SIDE_SUMMARY_MAX, sideWalletKolReport, sideWalletSummary } from "../sid
 import {
   accessReport,
   buildDiagnostics,
+  buildDailyPerformance,
+  buildFitInputs,
   buildFreshnessReport,
+  PERFORMANCE_DAILY_MAX_DAYS,
   buildQueueReport,
   buildSpendReport,
   OPS_TOKEN_LIMIT_PER_MIN,
@@ -55,6 +58,8 @@ export const OPS_READS: readonly string[] = [
   "/access",
   "/errors",
   "/trainer",
+  "/trainer/inputs",
+  "/performance/daily",
   "/job-runs",
   // sideWalletDiagnostics.ts (2026-12-08): the Side Wallet Checker's lists, near misses and labels.
   "/side-wallets",
@@ -192,6 +197,10 @@ export function maskActorWallets(text: string): string {
 }
 
 const accessSchema = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
+
+const dailySchema = z.object({
+  days: z.coerce.number().int().min(1).max(PERFORMANCE_DAILY_MAX_DAYS).default(14),
+});
 
 const hoursSchema = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) });
 
@@ -466,6 +475,16 @@ export async function registerStatsOpsRoutes(
   app.get("/freshness", async () => buildFreshnessReport());
   app.get("/spend", async () => buildSpendReport(opts.env));
   app.get("/queues", async () => buildQueueReport());
+  /** Day by day: decisions, called and not called, the edge between them, by path. */
+  app.get("/performance/daily", async (request, reply) => {
+    const parsed = dailySchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return buildDailyPerformance(parsed.data.days);
+  });
+  /** The inputs the newest training run held out of its fits, and how many seats held each. */
+  app.get("/trainer/inputs", async () => buildFitInputs());
   /** Who called /stats on this API instance, newest first (the caller kind and a hashed address). */
   app.get("/access", async (request, reply) => {
     const parsed = accessSchema.safeParse(request.query);

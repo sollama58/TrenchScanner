@@ -5,7 +5,10 @@ import { loadEnv, prisma, processKey, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer, routesOf } from "../server.js";
 import {
+  buildDailyPerformance,
+  buildFitInputs,
   clearStatsAccessLog,
+  dailyLift,
   endpointWarning,
   fdsaIdleWarnings,
   fdsaProblem,
@@ -142,6 +145,8 @@ describe.skipIf(!dbAvailable)("/stats/ops diagnostics", () => {
     "/stats/ops/spend",
     "/stats/ops/queues",
     "/stats/ops/access",
+    "/stats/ops/performance/daily",
+    "/stats/ops/trainer/inputs",
   ])("%s answers the token and refuses anyone else", async (url) => {
     const res = await get(url);
     expect(res.statusCode, res.body).toBe(200);
@@ -260,6 +265,124 @@ describe.skipIf(!dbAvailable)("/stats/ops diagnostics", () => {
  * under /stats and /admin, and anywhere else must get no further than a request with no
  * credentials at all - the token is no session, no admin and no API key.
  */
+describe("dailyLift", () => {
+  const cell = (ratePct: number | null) => ({ rows: 10, wins: 1, ratePct, avgSimReturnPct: null });
+  it("is the called rate over every decision's, and null without both", () => {
+    expect(dailyLift(cell(24), cell(16))).toBe(1.5);
+    expect(dailyLift(cell(null), cell(16))).toBeNull();
+    expect(dailyLift(cell(24), cell(0))).toBeNull();
+  });
+});
+
+describe.skipIf(!dbAvailable)("daily performance and fit inputs (in-depth evaluation 2026-12-10)", () => {
+  const TAG = `diag-daily-${Date.now()}`;
+  // A day no other test writes to, so the counts are this test's own.
+  const DAY = "2019-03-05";
+  const tokenIds: string[] = [];
+  const modelIds: string[] = [];
+
+  afterAll(async () => {
+    await prisma.candidateOutcome.deleteMany({ where: { tokenId: { in: tokenIds } } });
+    await prisma.token.deleteMany({ where: { id: { in: tokenIds } } });
+    await prisma.curatorModel.deleteMany({ where: { id: { in: modelIds } } });
+  });
+
+  async function outcome(o: {
+    kind: string;
+    calls: string[] | null;
+    won: boolean;
+    sim: number | null;
+    finalized?: boolean;
+    disqualified?: boolean;
+  }) {
+    const token = await prisma.token.create({ data: { mintAddress: `${TAG}-${tokenIds.length}` } });
+    tokenIds.push(token.id);
+    const at = new Date(`${DAY}T12:00:00.000Z`);
+    await prisma.candidateOutcome.create({
+      data: {
+        tokenId: token.id,
+        anchorAt: at,
+        anchorPriceUsd: 1,
+        anchorMcapUsd: 9_000,
+        features: {},
+        nextCheckAt: at,
+        peak1hPriceUsd: 1,
+        low1hPriceUsd: 1,
+        lowBefore2xPriceUsd: 1,
+        peak24hPriceUsd: 1,
+        sampleKind: o.kind,
+        ...(o.calls ? { seatCalls: o.calls } : {}),
+        finalizedAt: o.finalized === false ? null : at,
+        hit2xIn15m: o.won,
+        disqualified: o.disqualified ?? false,
+        simReturnPct: o.sim,
+      },
+    });
+  }
+
+  it("counts a day's decisions, called and not, by path, and leaves out what is not a decision", async () => {
+    await outcome({ kind: "entry", calls: ["catcher"], won: true, sim: 100 });
+    await outcome({ kind: "entry", calls: ["catcher", "runner"], won: false, sim: -50 });
+    await outcome({ kind: "entry", calls: [], won: false, sim: -50 });
+    await outcome({ kind: "event", calls: null, won: false, sim: null });
+    // Not decisions, not graded, or thrown out: none of these is counted.
+    await outcome({ kind: "hourly", calls: ["catcher"], won: true, sim: 100 });
+    await outcome({ kind: "match", calls: ["catcher"], won: true, sim: 100 });
+    await outcome({ kind: "entry", calls: ["catcher"], won: true, sim: 100, finalized: false });
+    await outcome({ kind: "entry", calls: ["catcher"], won: true, sim: 100, disqualified: true });
+
+    const report = await buildDailyPerformance(1, new Date(`${DAY}T23:00:00.000Z`).getTime());
+    const day = report.days.find((d) => d.day === DAY);
+    expect(day).toBeDefined();
+    expect(day?.all).toEqual({ rows: 4, wins: 1, ratePct: 25, avgSimReturnPct: 0 });
+    expect(day?.called).toEqual({ rows: 2, wins: 1, ratePct: 50, avgSimReturnPct: 25 });
+    expect(day?.uncalled).toEqual({ rows: 2, wins: 0, ratePct: 0, avgSimReturnPct: -50 });
+    expect(day?.lift).toBe(2);
+    expect(Object.keys(day?.byPath ?? {}).sort()).toEqual(["entry", "event"]);
+    expect(day?.byPath.entry?.called.rows).toBe(2);
+    expect(day?.byPath.event?.all).toEqual({ rows: 1, wins: 0, ratePct: 0, avgSimReturnPct: null });
+  });
+
+  it("lists the inputs the newest run held, with the seats holding each, and skips unwired ones", async () => {
+    // Later than any fit another test stores, so this pair is the newest run.
+    const at = new Date("2099-01-01T00:00:00.000Z");
+    const fit = async (contestant: string, minutesBefore: number, evalMetrics: object) => {
+      const row = await prisma.curatorModel.create({
+        data: {
+          contestant,
+          createdAt: new Date(at.getTime() - minutesBefore * 60_000),
+          kind: "test",
+          params: {},
+          trainingRows: 1,
+          trainingFrom: at,
+          trainingTo: at,
+          evalMetrics,
+          status: "retired",
+        },
+      });
+      modelIds.push(row.id);
+    };
+    const waiting = { feature: "shapeBuys30s", referencePct: 10, recentPct: 70 };
+    const fading = { feature: "devInitialBuySol", referencePct: 30, recentPct: 5 };
+    const unwired = { feature: "neverWired", referencePct: 0, recentPct: 1 };
+    await fit(`${TAG}-a`, 0, { heldFeatures: [waiting, fading, unwired] });
+    await fit(`${TAG}-b`, 5, { heldFeatures: [waiting] });
+    await fit(`${TAG}-stacked`, 6, {});
+    await fit(`${TAG}-earlier-run`, 120, {
+      heldFeatures: [{ feature: "old", referencePct: 50, recentPct: 5 }],
+    });
+
+    const report = await buildFitInputs();
+    expect(report.fitAt?.toISOString()).toBe(at.toISOString());
+    expect(report.fitsInRun).toBe(3);
+    expect(report.fitsWithGuard).toBe(2);
+    expect(report.held).toEqual([
+      { feature: "shapeBuys30s", state: "waiting", referencePct: 10, recentPct: 70, seats: 2 },
+      { feature: "devInitialBuySol", state: "fading", referencePct: 30, recentPct: 5, seats: 1 },
+    ]);
+  });
+});
+
 describe.skipIf(!dbAvailable)("STATS_API_TOKEN on every write route", () => {
   let app: FastifyInstance;
 
