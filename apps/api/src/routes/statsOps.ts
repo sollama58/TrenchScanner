@@ -20,7 +20,9 @@ import {
   buildDailyPerformance,
   buildFitInputs,
   buildFreshnessReport,
+  buildPricePaths,
   PERFORMANCE_DAILY_MAX_DAYS,
+  PRICE_PATHS_MAX_MINTS,
   buildQueueReport,
   buildSpendReport,
   OPS_TOKEN_LIMIT_PER_MIN,
@@ -60,6 +62,7 @@ export const OPS_READS: readonly string[] = [
   "/trainer",
   "/trainer/inputs",
   "/performance/daily",
+  "/price-paths",
   "/job-runs",
   // sideWalletDiagnostics.ts (2026-12-08): the Side Wallet Checker's lists, near misses and labels.
   "/side-wallets",
@@ -200,6 +203,26 @@ const accessSchema = z.object({ limit: z.coerce.number().int().min(1).max(500).d
 
 const dailySchema = z.object({
   days: z.coerce.number().int().min(1).max(PERFORMANCE_DAILY_MAX_DAYS).default(14),
+});
+
+/** A comma list of mint addresses (base58), at most PRICE_PATHS_MAX_MINTS. */
+const pricePathsSchema = z.object({
+  mints: z
+    .string()
+    .transform((v) => [
+      ...new Set(
+        v
+          .split(",")
+          .map((m) => m.trim())
+          .filter(Boolean),
+      ),
+    ])
+    .pipe(
+      z
+        .array(z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/))
+        .min(1)
+        .max(PRICE_PATHS_MAX_MINTS),
+    ),
 });
 
 const hoursSchema = z.object({ hours: z.coerce.number().int().min(1).max(168).default(24) });
@@ -482,6 +505,14 @@ export async function registerStatsOpsRoutes(
       return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
     }
     return buildDailyPerformance(parsed.data.days);
+  });
+  /** Stored second-by-second price paths for a few coins, unpacked: ?mints=a,b,c. */
+  app.get("/price-paths", async (request, reply) => {
+    const parsed = pricePathsSchema.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message ?? "invalid request" });
+    }
+    return buildPricePaths(parsed.data.mints);
   });
   /** The inputs the newest training run held out of its fits, and how many seats held each. */
   app.get("/trainer/inputs", async () => buildFitInputs());
