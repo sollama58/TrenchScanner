@@ -463,7 +463,9 @@ export async function runStackExam(
       ? {
           model: learnedModel,
           cut: lab.learned.cut ?? Infinity,
-          plan: lab.tuned.plan,
+          fullCut: lab.learned.fullCut ?? lab.learned.cut ?? Infinity,
+          plan: lab.learned.plan ?? lab.tuned.plan,
+          net: lab.learned.net ?? "tuned",
           rows: lab.learned.rows,
           sellShare: lab.learned.sellShare,
           train: lab.learned.train,

@@ -1,4 +1,9 @@
-import { scoreLearnedTrader, trainLearnedTrader, type LearnedTraderModel } from "./learnedTrader.js";
+import {
+  scoreLearnedTrader,
+  trainLearnedTrader,
+  type LearnedNet,
+  type LearnedTraderModel,
+} from "./learnedTrader.js";
 import { dayOf, emptyPlanDayStats, planScore, type ExitPickRule } from "./exitPick.js";
 import { decideAdaptiveExit, type FdsaExitReason, type FdsaPositionState } from "./adaptiveExit.js";
 import {
@@ -100,7 +105,7 @@ export const FDSA_LAB_FRICTIONS: LabFrictions = {
 /** The same desk pricing every second, as it could off the curve tape's stream. */
 export const FDSA_LAB_STREAM_FRICTIONS: LabFrictions = { ...FDSA_LAB_FRICTIONS, tickSec: 1, sellDelaySec: 1 };
 
-/** "learned": the learned trader's own sell-everything call (learnedTrader.ts). */
+/** "learned": the learned trader sold the last of the position (learnedTrader.ts). */
 export type LabExitReason = FdsaExitReason | "path_end" | "learned";
 
 /** What a tick hook sees: the moment the engine has decided to hold. */
@@ -165,8 +170,12 @@ export function replayExitPlan(
   trade: LabTrade,
   plan: FdsaExitPlan,
   fr: LabFrictions,
-  /** Asked on every tick the plan holds; true sells everything held ("learned"). */
-  exitNow?: (tick: LabTick) => boolean,
+  /**
+   * Asked on every tick the plan holds: true sells everything held ("learned"); a number is the
+   * share of the ORIGINAL position that should be sold by now (the learned trader's scale-out), so
+   * the gap over what is already sold is sold, never bought back. False or 0 holds.
+   */
+  exitNow?: (tick: LabTick) => boolean | number,
 ): LabResult | null {
   const pts = trade.points;
   if (pts.length === 0 || pts[0]!.sec > 0) return null;
@@ -214,8 +223,8 @@ export function replayExitPlan(
       }
     } else if (exitNow) {
       const fillAt = Math.min(t + fr.sellDelaySec, last);
-      const exitValue =
-        proceeds + Math.max(0, 1 - state.soldFraction) * (fill.at(fillAt) / entryRel) * (1 - pen);
+      const unitFill = (fill.at(fillAt) / entryRel) * (1 - pen);
+      const exitValue = proceeds + Math.max(0, 1 - state.soldFraction) * unitFill;
       const sell = exitNow({
         sec: t,
         heldSec: t - fr.entryDelaySec,
@@ -226,7 +235,17 @@ export function replayExitPlan(
         entryRel,
         exitValue,
       });
-      if (sell) return finish(exitValue, "learned", fillAt - fr.entryDelaySec, pathPeak);
+      if (sell === true) return finish(exitValue, "learned", fillAt - fr.entryDelaySec, pathPeak);
+      if (typeof sell === "number" && sell > 0) {
+        const share = Math.min(1, sell) - state.soldFraction;
+        if (share > 1e-6) {
+          proceeds += share * unitFill;
+          state.soldFraction = Math.min(1, state.soldFraction + share);
+          if (state.soldFraction >= 1 - 1e-6) {
+            return finish(proceeds, "learned", fillAt - fr.entryDelaySec, pathPeak);
+          }
+        }
+      }
     }
   }
 }
@@ -419,12 +438,22 @@ export interface ExitLabReport {
   /** Claude's own entry plans, replayed on the coins it planned them for (all days). */
   claudePlans: { trades: number; claude: LabSummary; tunedOnSame: LabSummary | null } | null;
   /**
-   * The learned trader (learnedTrader.ts) riding on the tuned plan: trained and its cut picked on
-   * the earlier coins, graded on the later ones. Null when it was off or had too little to learn.
+   * The learned trader (learnedTrader.ts) riding on the tuned plan or a wider net built from it:
+   * trained, and its net and cuts picked, on the earlier coins, graded on the later ones. Null when it was off or had too little to learn.
    */
   learned: {
-    /** The odds at or over which it sells everything; null = never (the plan alone was best). */
+    /** The odds at or over which it starts selling; null = never (the plan alone was best). */
     cut: number | null;
+    /**
+     * The odds at or over which it has sold everything, scaling out by quarters from `cut`
+     * (learnedTrader.ts soldTarget); null with no cut. Absent on runs before 2026-12-10, which
+     * sold everything at `cut`.
+     */
+    fullCut?: number | null;
+    /** The net it rides on: the tuned plan, or the wider one built from it (learnedNetPlan). */
+    net?: LearnedNet;
+    /** That net as a plan. Absent on runs before 2026-12-10, which rode the tuned plan. */
+    plan?: FdsaExitPlan;
     trees: number;
     rows: number;
     sellShare: number;
@@ -577,6 +606,9 @@ export async function runExitLab(
       learnedModel = trader.model;
       learned = {
         cut: Number.isFinite(trader.cut) ? trader.cut : null,
+        fullCut: Number.isFinite(trader.cut) ? trader.fullCut : null,
+        net: trader.net,
+        plan: trader.plan,
         trees: trader.model.trees.length,
         rows: trader.rows,
         sellShare: Number(trader.sellShare.toFixed(3)),

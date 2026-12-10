@@ -16,7 +16,15 @@ type Summary = Record<string, unknown> | null;
 interface ExamShape {
   tuned?: { test?: Summary } | null;
   baselines?: { name?: string; test?: Summary }[];
-  learned?: { trees?: number; rows?: number; sellShare?: number; test?: Summary } | null;
+  learned?: {
+    trees?: number;
+    rows?: number;
+    sellShare?: number;
+    /** Since 2026-12-10: where it has sold everything (scaling out from the cut), and its net. */
+    fullCut?: number | null;
+    net?: string;
+    test?: Summary;
+  } | null;
   plansTried?: number;
   /** The stack exam (core's fdsa/stackExam.ts), on runs since it was added. */
   stack?: unknown;
@@ -50,6 +58,9 @@ export function exitRunView(row: {
     learner: exam.learned
       ? {
           cut: row.learnerCut,
+          // Runs before 2026-12-10 sold everything at the cut, on the tuned plan.
+          fullCut: exam.learned.fullCut !== undefined ? exam.learned.fullCut : row.learnerCut,
+          net: exam.learned.net ?? "tuned",
           trees: exam.learned.trees ?? null,
           rows: exam.learned.rows ?? null,
           sellShare: exam.learned.sellShare ?? null,

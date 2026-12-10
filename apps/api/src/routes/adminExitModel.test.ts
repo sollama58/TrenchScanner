@@ -49,7 +49,7 @@ describe("exit model runs", () => {
       exam,
     });
     expect(v.plansTried).toBe(972);
-    expect(v.learner).toEqual({ cut: 0.7, trees: 12, rows: 900, sellShare: 0.3 });
+    expect(v.learner).toEqual({ cut: 0.7, fullCut: 0.7, net: "tuned", trees: 12, rows: 900, sellShare: 0.3 });
     expect(v.test.tuned).toEqual(summary(4));
     expect(v.test.learned).toEqual(summary(5));
     expect(v.test.ladder).toEqual(summary(-9));
