@@ -1,12 +1,13 @@
 // Must precede the @trenchscanner/core import - constructing PrismaClient reads DATABASE_URL.
 import "../bootstrap-env.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { loadEnv, prisma, processKey, type Env } from "@trenchscanner/core";
+import { loadEnv, packPath, prisma, processKey, type Env } from "@trenchscanner/core";
 import type { FastifyInstance } from "fastify";
 import { buildServer, routesOf } from "../server.js";
 import {
   buildDailyPerformance,
   buildFitInputs,
+  buildPricePaths,
   clearStatsAccessLog,
   dailyLift,
   endpointWarning,
@@ -341,6 +342,54 @@ describe.skipIf(!dbAvailable)("daily performance and fit inputs (in-depth evalua
     expect(Object.keys(day?.byPath ?? {}).sort()).toEqual(["entry", "event"]);
     expect(day?.byPath.entry?.called.rows).toBe(2);
     expect(day?.byPath.event?.all).toEqual({ rows: 1, wins: 0, ratePct: 0, avgSimReturnPct: null });
+  });
+
+  it("returns a coin's stored price paths unpacked, oldest first, and refuses a bad mint list", async () => {
+    const mint = "So11111111111111111111111111111111111111112";
+    const at = new Date("2019-03-05T12:00:00.000Z");
+    const save = (
+      startSec: number,
+      rows: { sec: number; price: number; netSol: number; changes: number }[],
+    ) =>
+      prisma.pricePathRecord.create({
+        data: {
+          mint,
+          startAt: new Date(at.getTime() + startSec * 1_000),
+          endAt: new Date(at.getTime() + (startSec + 60) * 1_000),
+          seconds: rows.length,
+          bytes: 1,
+          reason: "aged",
+          data: packPath(rows),
+        },
+      });
+    const later = await save(60, [{ sec: 0, price: 2, netSol: 0, changes: 1 }]);
+    const first = await save(0, [
+      { sec: 0, price: 1, netSol: 0.5, changes: 1 },
+      { sec: 7, price: 1.5, netSol: -0.25, changes: 3 },
+    ]);
+    try {
+      const report = await buildPricePaths([mint]);
+      expect(report.paths.map((p) => p.startAt.toISOString())).toEqual([
+        first.startAt.toISOString(),
+        later.startAt.toISOString(),
+      ]);
+      expect(report.paths[0]?.rows).toEqual([
+        [0, 1, 0.5, 1],
+        [7, 1.5, -0.25, 3],
+      ]);
+      const server = await buildServer({ ...loadEnv(), STATS_API_TOKEN: TOKEN });
+      try {
+        const get = (url: string) =>
+          server.inject({ method: "GET", url, headers: { authorization: `Bearer ${TOKEN}` } });
+        expect((await get(`/stats/ops/price-paths?mints=${mint}`)).statusCode).toBe(200);
+        expect((await get("/stats/ops/price-paths")).statusCode).toBe(400);
+        expect((await get("/stats/ops/price-paths?mints=not-a-mint")).statusCode).toBe(400);
+      } finally {
+        await server.close();
+      }
+    } finally {
+      await prisma.pricePathRecord.deleteMany({ where: { id: { in: [first.id, later.id] } } });
+    }
   });
 
   it("lists the inputs the newest run held, with the seats holding each, and skips unwired ones", async () => {

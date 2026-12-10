@@ -1,0 +1,105 @@
+/* The Live tab's mini lighthouse (MiniBeacon.tsx): the icon's sweeping beam and the dropdown's night band. */
+.mini-beacon {
+  display: inline-block;
+  vertical-align: -3px;
+  color: #ffd36b;
+  overflow: visible;
+}
+.mini-beacon-beam {
+  transform-box: view-box;
+  transform-origin: 21px 6px;
+  animation: mini-sweep 6s linear infinite;
+}
+.mini-beacon-lamp {
+  animation: mini-lamp 3s linear infinite;
+}
+@keyframes mini-sweep {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  25%,
+  75% {
+    transform: scaleX(0.05);
+  }
+  50% {
+    transform: scaleX(-0.6);
+  }
+}
+@keyframes mini-lamp {
+  0%,
+  50%,
+  100% {
+    opacity: 0.7;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+}
+.mini-beacon-band {
+  position: relative;
+  isolation: isolate;
+  margin: -14px -16px 10px;
+  padding: 12px 74px 16px 16px;
+  border-radius: 10px 10px 0 0;
+  overflow: hidden;
+  color: #eef2fb;
+  background:
+    linear-gradient(transparent calc(100% - 6px), #13265a calc(100% - 6px)),
+    linear-gradient(180deg, #060b1a, #0f1d40);
+}
+.mini-beacon-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.mini-band-beam {
+  transform-box: view-box;
+  transform-origin: 318px 16px;
+  animation: mini-sweep 7s linear infinite;
+}
+.mini-flash {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mini-lamp 3.5s linear infinite;
+}
+.mini-star {
+  animation: mini-twinkle 3s ease-in-out infinite;
+}
+@keyframes mini-twinkle {
+  50% {
+    opacity: 0.2;
+  }
+}
+.mini-beacon-text strong {
+  display: block;
+  font-size: 13.5px;
+  color: #fff;
+}
+.mini-beacon-text .faint {
+  font-size: 11.5px;
+}
+.mini-beacon-text .faint {
+  color: #a9b4cf;
+}
+.mini-beacon-text a {
+  color: #ffd36b;
+  font-weight: 600;
+  font-size: 12px;
+  text-decoration: none;
+}
+.mini-beacon-text a:hover {
+  text-decoration: underline;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-beacon-beam,
+  .mini-beacon-lamp,
+  .mini-band-beam,
+  .mini-flash,
+  .mini-star {
+    animation: none;
+  }
+}

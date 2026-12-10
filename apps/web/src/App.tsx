@@ -29,6 +29,7 @@ import {
   BubblesIcon,
   FlameIcon,
   GearIcon,
+  LighthouseIcon,
   ToolsIcon,
   LogoMark,
   LockIcon,
@@ -147,6 +148,8 @@ const TABS: { id: Tab; label: string; Icon: typeof PulseIcon }[] = [
   { id: "model", label: "Models", Icon: RobotIcon },
   // Filters is where the feed is tuned and where alerts are set up.
   { id: "filters", label: "Filters", Icon: SlidersIcon },
+  // The Lighthouse back in the tab bar, under Filters (user ask 2026-12-10, with the Beacon redesign).
+  { id: "lighthouse", label: "Lighthouse", Icon: LighthouseIcon },
   // Lookups paid for with Burn Credits, on top of a subscription.
   { id: "utilities", label: "Utilities", Icon: ToolsIcon },
   { id: "settings", label: "Settings", Icon: GearIcon },
@@ -159,11 +162,6 @@ const ADMIN_TAB = { id: "admin" as Tab, label: "Admin", Icon: ShieldIcon };
 const FDSA_TAB = { id: "fdsa" as Tab, label: "FDSA" };
 /** The coin simulator (user ask 2026-12-05): its own page, linked from Utilities rather than the tab bar. */
 const SIMULATOR_TAB = { id: "simulator" as Tab, label: "Coin simulator" };
-/**
- * The Market Lighthouse (user ask 2026-12-09): out of the tab bar, opened from its Utilities card or
- * any #lighthouse link. Replaced the Settings switch that showed or hid it as a tab.
- */
-const LIGHTHOUSE_TAB = { id: "lighthouse" as Tab, label: "Lighthouse" };
 /**
  * The Long Tail hackathon page (user ask 2026-12-06): Overhang's one home, at #hackathon, off the
  * tab bar. Open to everyone, so a judge's link shows it without a wallet or the guest button.
@@ -597,7 +595,6 @@ export function App() {
       PORTFOLIO_TAB,
       FDSA_TAB,
       SIMULATOR_TAB,
-      LIGHTHOUSE_TAB,
       HACKATHON_TAB,
       TRADING_MODELS_TAB,
       CONNECT_TAB,
@@ -607,8 +604,8 @@ export function App() {
     session.state === "signed-in" || session.state === "guest"
       ? `Loading ${tabLabel || "TrenchScanner"}`
       : "Loading TrenchScanner";
-  // The tab bar's button for this view, when it shows one (the Lighthouse, opened from Utilities or a
-  // link, and Portfolio, which the wallet menu opens, have none): it names the tab panel.
+  // The tab bar's button for this view, when it shows one (Portfolio, which the wallet menu opens,
+  // and the pages opened from links have none): it names the tab panel.
   const tabButtonShown = (guest ? TABS : tabs).some((t) => t.id === tab);
   const panelProps = {
     role: "tabpanel",
@@ -793,8 +790,7 @@ export function App() {
               ) : (
                 <GuestLocked
                   label={
-                    [...TABS, FDSA_TAB, SIMULATOR_TAB, LIGHTHOUSE_TAB, CONNECT_TAB].find((t) => t.id === tab)
-                      ?.label ?? "this"
+                    [...TABS, FDSA_TAB, SIMULATOR_TAB, CONNECT_TAB].find((t) => t.id === tab)?.label ?? "this"
                   }
                   onConnect={connectWallet}
                 />

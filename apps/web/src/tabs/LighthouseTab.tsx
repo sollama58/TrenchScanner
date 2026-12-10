@@ -10,13 +10,20 @@ import { renderTrendCard, type TrendCardData } from "../components/lighthouseCar
 import { ShareButton } from "../components/ShareImageDialog";
 import { ExitPlanInfo } from "../components/ExitPlanInfo";
 import { AsOf } from "../components/AsOf";
-import { LighthouseBody, WINDOWS as NOW_WINDOWS, type Days } from "../components/MarketLighthouse";
+import {
+  CHAPTERS,
+  KEEPERS,
+  LighthouseBody,
+  WINDOWS as NOW_WINDOWS,
+  type Days,
+} from "../components/MarketLighthouse";
+import { BeaconHero, Chapter, ChapterRail } from "../components/Beacon";
+import "../components/beacon.css";
 import {
   ArrowRightIcon,
   ChevronDownIcon,
   CloseIcon,
   DownloadIcon,
-  LighthouseIcon,
   PlusIcon,
   SageIcon,
 } from "../components/Icons";
@@ -50,13 +57,17 @@ import {
 import { SHOWN_TARGETS } from "../shownGoals";
 
 /**
- * The Lighthouse tab: the Market Lighthouse's whole history, for building trends over weeks and
- * months. The Live tab's Lighthouse itself for the last day or week comes first; then the charts,
+ * The Lighthouse tab, in its Beacon design (Beacon.tsx, user pick 2026-12-10): a night-sea hero
+ * with the weather in words, a rail of chapters for the last day or week, then the logbook: the
+ * Market Lighthouse's whole history, for building trends over weeks and months. The charts come
  * folded away until opened, which the reader composes - any metrics on one chart, as lines or bars,
  * or a breakdown of the coins read by narrative, flag and so on - over a window and bucket picked
  * beside them, and which this browser remembers. Guests see the same aggregates-only answer, from the
  * guest routes, because nothing here names a coin.
  */
+
+/** The rail: the window's chapters, then the logbook of trends. */
+const RAIL = [...CHAPTERS, { id: "lh-logbook", label: "Logbook (trends)" }];
 
 const VIEW_KEY = "trenchscanner.lighthouse.view.v1";
 interface View {
@@ -123,208 +134,193 @@ export function LighthouseTab({ guest = false }: { guest?: boolean }) {
   const win = WINDOWS.find((w) => w.days === view.days)!;
 
   return (
-    <div className="stack lh-page">
-      <section className="panel lht-hero">
-        <div className="lh-beam" aria-hidden />
-        <div className="lh-head-row">
-          <span className="lh-head-icon" aria-hidden>
-            <LighthouseIcon size={22} />
-          </span>
-          <div className="lh-head-text">
-            <h2>Lighthouse</h2>
-            <p className="muted">
-              How the tokens that pass our pre-checks do, what the models make of them, and what TokenSage
-              sees across new coins: kept hour by hour for good, so trends can be read over weeks and months.
-            </p>
-          </div>
-          {/* The TokenSage page (apps/web/tokensage), served at /tokensage. */}
-          <a className="lht-sage-pill" href="/tokensage" title="Open the TokenSage page">
+    <div className="stack lh-page bcn-page">
+      <BeaconHero
+        base={api}
+        days={nowDays}
+        windows={NOW_WINDOWS}
+        onDays={(w) => setNowDays(w as Days)}
+        actions={
+          // The TokenSage page (apps/web/tokensage), served at /tokensage.
+          <a className="bcn-pill" href="/tokensage" title="Open the TokenSage page">
             <SageIcon size={14} />
             TokenSage
             <ArrowRightIcon size={13} />
           </a>
-        </div>
-      </section>
-
-      <section className="panel lht-now">
-        <header className="section-head">
-          <div>
-            <span className="eyebrow">Right now</span>
-            <h2>The last {nowDays === 1 ? "24 hours" : "7 days"} in full</h2>
-            <p className="faint small">
-              The weather, how screened tokens did and what TokenSage sees, with every chart and breakdown.
-            </p>
-          </div>
-          <div className="segmented small" role="tablist" aria-label="Window">
-            {NOW_WINDOWS.map((w) => (
-              <button
-                key={w}
-                role="tab"
-                aria-selected={w === nowDays}
-                className={w === nowDays ? "on" : ""}
-                onClick={() => setNowDays(w)}
-              >
-                {w === 1 ? "24h" : "7d"}
-              </button>
-            ))}
-          </div>
-        </header>
-        <LighthouseBody base={api} days={nowDays} />
-      </section>
-
-      <section className={`panel lht-charts${history.stale ? " stale" : ""}`} aria-busy={history.stale}>
-        <header className="section-head">
-          <div>
-            <span className="eyebrow">Trends · last {win.long}</span>
-            <h2>Your charts</h2>
-            <p className="faint small">
-              Pick any metrics for a chart, lines or bars, or break the coins read down by what TokenSage saw.
-              This browser remembers your layout.
-            </p>
-          </div>
-          <div className="feed-controls">
-            {chartsOpen && (
-              <>
-                <label className="lht-add">
-                  <PlusIcon size={14} />
-                  <select
-                    value=""
-                    aria-label="Add a chart"
-                    onChange={(e) => {
-                      const preset = PRESETS[Number(e.target.value)];
-                      if (!preset) return;
-                      const made = preset.make();
-                      setPanels((ps) => (hasPanel(ps, made) ? ps : [...ps, made]));
-                    }}
-                  >
-                    <option value="" disabled>
-                      Add chart…
-                    </option>
-                    {PRESETS.map((p, i) => {
-                      const active = hasPanel(panels, p.make());
-                      return (
-                        <option key={p.label} value={i} disabled={active}>
-                          {p.label}
-                          {active ? " (on the page)" : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </label>
-                <button type="button" className="ghost stats-btn" onClick={() => setPanels(defaultPanels())}>
-                  Reset
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className="ghost stats-btn"
-              aria-expanded={chartsOpen}
-              aria-controls="lht-charts-body"
-              onClick={() => setChartsOpen((o) => !o)}
-            >
-              {chartsOpen ? "Hide charts" : "Show charts"}
-            </button>
-          </div>
-        </header>
-        {chartsOpen && (
+        }
+      />
+      <ChapterRail chapters={RAIL} />
+      <LighthouseBody base={api} days={nowDays} />
+      <Chapter
+        id="lh-logbook"
+        n={7}
+        title="The logbook"
+        keeper={KEEPERS.logbook!}
+        say={
           <>
-            <div className="lht-controls">
-              <div className="lht-control">
-                <span className="lht-control-label">Window</span>
-                <div className="segmented small" role="tablist" aria-label="Window">
-                  {WINDOWS.map((w) => (
-                    <button
-                      key={w.days}
-                      role="tab"
-                      aria-selected={w.days === view.days}
-                      className={w.days === view.days ? "on" : ""}
-                      onClick={() => setDays(w.days)}
+            Every hour is kept for good. Build any chart over weeks or months; this browser remembers your
+            layout.
+          </>
+        }
+      >
+        <section className={`panel lht-charts${history.stale ? " stale" : ""}`} aria-busy={history.stale}>
+          <header className="section-head">
+            <div>
+              <span className="eyebrow">Trends · last {win.long}</span>
+              <h2>Your charts</h2>
+              <p className="faint small">
+                Pick any metrics for a chart, lines or bars, or break the coins read down by what TokenSage
+                saw. This browser remembers your layout.
+              </p>
+            </div>
+            <div className="feed-controls">
+              {chartsOpen && (
+                <>
+                  <label className="lht-add">
+                    <PlusIcon size={14} />
+                    <select
+                      value=""
+                      aria-label="Add a chart"
+                      onChange={(e) => {
+                        const preset = PRESETS[Number(e.target.value)];
+                        if (!preset) return;
+                        const made = preset.make();
+                        setPanels((ps) => (hasPanel(ps, made) ? ps : [...ps, made]));
+                      }}
                     >
-                      {w.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <div className="lht-control">
-                <span className="lht-control-label">Per</span>
-                <div className="segmented small" role="tablist" aria-label="Bucket">
-                  {BUCKETS.map((b) => {
-                    const ok = bucketAllowed(b.id, view.days);
-                    return (
-                      <button
-                        key={b.id}
-                        role="tab"
-                        aria-selected={b.id === view.bucket}
-                        className={b.id === view.bucket ? "on" : ""}
-                        disabled={!ok}
-                        title={ok ? undefined : "Hourly points cover up to 30 days"}
-                        onClick={() => setView((v) => ({ ...v, bucket: b.id }))}
-                      >
-                        {b.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                      <option value="" disabled>
+                        Add chart…
+                      </option>
+                      {PRESETS.map((p, i) => {
+                        const active = hasPanel(panels, p.make());
+                        return (
+                          <option key={p.label} value={i} disabled={active}>
+                            {p.label}
+                            {active ? " (on the page)" : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="ghost stats-btn"
+                    onClick={() => setPanels(defaultPanels())}
+                  >
+                    Reset
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                className="ghost stats-btn lht-csv"
-                disabled={!d}
-                onClick={() => d && downloadCsv(d, view)}
-                title="The window's sums and rates per bucket, as a spreadsheet"
+                className="ghost stats-btn"
+                aria-expanded={chartsOpen}
+                aria-controls="lht-charts-body"
+                onClick={() => setChartsOpen((o) => !o)}
               >
-                <DownloadIcon size={14} />
-                CSV
+                {chartsOpen ? "Hide charts" : "Show charts"}
               </button>
             </div>
-            {d && (
-              <p className="faint small lht-coverage">
-                {d.coverage.oldestHour
-                  ? `History kept since ${new Date(d.coverage.oldestHour).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`
-                  : "No history summed yet"}
-                {d.coverage.summedAt ? ` · last summed ${ago(d.coverage.summedAt)}` : ""}
-                {d.computedAt && (
-                  <>
-                    {" · "}
-                    <AsOf computedAt={d.computedAt} />
-                  </>
-                )}
-                {" · "}
-                <ExitPlanInfo text="exit plan" />: {d.exitPlan}
-                {(d.totals.screened.returnOpen ?? 0) + (d.totals.alerts.returnOpen ?? 0) > 0 &&
-                  `. Average returns include ${(d.totals.screened.returnOpen ?? 0).toLocaleString()} screened tokens and ${(d.totals.alerts.returnOpen ?? 0).toLocaleString()} alerts still riding their trailing share, priced at the latest reading`}
-              </p>
-            )}
-          </>
-        )}
-        {chartsOpen && d && panels.length === 0 && (
-          <p className="muted small">No charts. Add one above, or reset to the defaults.</p>
-        )}
-        {chartsOpen && !d && history.error && (
-          <p className="error">Couldn&apos;t load the Lighthouse history: {history.error.message}</p>
-        )}
-        {chartsOpen && !d && !history.error && <Skeleton lines={6} />}
-        {chartsOpen && d && (
-          <div className="lht-grid" id="lht-charts-body">
-            {panels.map((p, i) => (
-              <ChartPanel
-                key={p.id}
-                panel={p}
-                history={d}
-                api={api}
-                view={view}
-                targets={targets}
-                first={i === 0}
-                last={i === panels.length - 1}
-                onChange={(f) => update(p.id, f)}
-                onRemove={() => remove(p.id)}
-                onMove={(dir) => move(p.id, dir)}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+          </header>
+          {chartsOpen && (
+            <>
+              <div className="lht-controls">
+                <div className="lht-control">
+                  <span className="lht-control-label">Window</span>
+                  <div className="segmented small" role="tablist" aria-label="Window">
+                    {WINDOWS.map((w) => (
+                      <button
+                        key={w.days}
+                        role="tab"
+                        aria-selected={w.days === view.days}
+                        className={w.days === view.days ? "on" : ""}
+                        onClick={() => setDays(w.days)}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="lht-control">
+                  <span className="lht-control-label">Per</span>
+                  <div className="segmented small" role="tablist" aria-label="Bucket">
+                    {BUCKETS.map((b) => {
+                      const ok = bucketAllowed(b.id, view.days);
+                      return (
+                        <button
+                          key={b.id}
+                          role="tab"
+                          aria-selected={b.id === view.bucket}
+                          className={b.id === view.bucket ? "on" : ""}
+                          disabled={!ok}
+                          title={ok ? undefined : "Hourly points cover up to 30 days"}
+                          onClick={() => setView((v) => ({ ...v, bucket: b.id }))}
+                        >
+                          {b.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ghost stats-btn lht-csv"
+                  disabled={!d}
+                  onClick={() => d && downloadCsv(d, view)}
+                  title="The window's sums and rates per bucket, as a spreadsheet"
+                >
+                  <DownloadIcon size={14} />
+                  CSV
+                </button>
+              </div>
+              {d && (
+                <p className="faint small lht-coverage">
+                  {d.coverage.oldestHour
+                    ? `History kept since ${new Date(d.coverage.oldestHour).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}`
+                    : "No history summed yet"}
+                  {d.coverage.summedAt ? ` · last summed ${ago(d.coverage.summedAt)}` : ""}
+                  {d.computedAt && (
+                    <>
+                      {" · "}
+                      <AsOf computedAt={d.computedAt} />
+                    </>
+                  )}
+                  {" · "}
+                  <ExitPlanInfo text="exit plan" />: {d.exitPlan}
+                  {(d.totals.screened.returnOpen ?? 0) + (d.totals.alerts.returnOpen ?? 0) > 0 &&
+                    `. Average returns include ${(d.totals.screened.returnOpen ?? 0).toLocaleString()} screened tokens and ${(d.totals.alerts.returnOpen ?? 0).toLocaleString()} alerts still riding their trailing share, priced at the latest reading`}
+                </p>
+              )}
+            </>
+          )}
+          {chartsOpen && d && panels.length === 0 && (
+            <p className="muted small">No charts. Add one above, or reset to the defaults.</p>
+          )}
+          {chartsOpen && !d && history.error && (
+            <p className="error">Couldn&apos;t load the Lighthouse history: {history.error.message}</p>
+          )}
+          {chartsOpen && !d && !history.error && <Skeleton lines={6} />}
+          {chartsOpen && d && (
+            <div className="lht-grid" id="lht-charts-body">
+              {panels.map((p, i) => (
+                <ChartPanel
+                  key={p.id}
+                  panel={p}
+                  history={d}
+                  api={api}
+                  view={view}
+                  targets={targets}
+                  first={i === 0}
+                  last={i === panels.length - 1}
+                  onChange={(f) => update(p.id, f)}
+                  onRemove={() => remove(p.id)}
+                  onMove={(dir) => move(p.id, dir)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+      </Chapter>
     </div>
   );
 }

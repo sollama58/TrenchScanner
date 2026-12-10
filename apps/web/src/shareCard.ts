@@ -104,22 +104,27 @@ export function frame(
     time?: boolean;
     /** A small disclaimer under the footer, for cards that show inferred labels. */
     disclaimer?: string;
+    /** Paints the background in place of the plain dark one (the Lighthouse's night sea, beaconCard.ts). */
+    backdrop?: (ctx: CanvasRenderingContext2D) => void;
   },
 ) {
   const W = CARD_W;
   const H = CARD_H;
-  ctx.fillStyle = "#0c0d12";
-  ctx.fillRect(0, 0, W, H);
+  if (opts.backdrop) opts.backdrop(ctx);
+  else {
+    ctx.fillStyle = "#0c0d12";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+    ctx.lineWidth = 2;
+    for (let r = 160; r <= 640; r += 120) {
+      ctx.beginPath();
+      ctx.arc(W - 120, H + 40, r, Math.PI, Math.PI * 1.5);
+      ctx.stroke();
+    }
+  }
   // A thin flame bar along the top edge: the brand, without glows.
   ctx.fillStyle = BRAND_A;
   ctx.fillRect(0, 0, W, 6);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
-  ctx.lineWidth = 2;
-  for (let r = 160; r <= 640; r += 120) {
-    ctx.beginPath();
-    ctx.arc(W - 120, H + 40, r, Math.PI, Math.PI * 1.5);
-    ctx.stroke();
-  }
 
   // Brand row: icon, "TrenchScanner", "by ASDFASDFA"; the card's badge on the right.
   const icon_ = 52;
