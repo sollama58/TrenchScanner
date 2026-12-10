@@ -1,5 +1,6 @@
 import {
   blockZeroHeldPct,
+  blockZeroScreenPct,
   countHoldingSupplyCut,
   countStillHolding,
   createLogger,
@@ -479,8 +480,10 @@ export async function resolveLaunchSnipers(
     if (!e || e.buyers.length === 0) continue;
     // A coin the safety screen holds on Block 0 is re-read as often as a contender: once its
     // block-zero snipers sell below the cut it passes, and on the slower TTL it would sit rejected
-    // for minutes after they did - the hold that kept runners out under the old sniper cut.
-    const heldOnBlockZero = e.blockZeroHeld !== null && e.blockZeroHeld >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT;
+    // for minutes after they did - the hold that kept runners out under the old sniper cut. The cut
+    // reads Block 0 with the washed bundle's holdings (core's blockZeroScreenPct), so this does too.
+    const sniperBook = blockZeroScreenPct(e.blockZeroHeld, e.washHeld);
+    const heldOnBlockZero = sniperBook !== null && sniperBook >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT;
     const maxAge = g.contender || heldOnBlockZero ? opts.contenderRefreshMs : opts.refreshMs;
     if (!fresh.has(g.mintAddress) && e.holding !== null && now - e.holdingAt < maxAge) continue;
     // Past the cap this group waits for the next call; a smaller one behind it may still fit.

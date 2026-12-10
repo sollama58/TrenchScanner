@@ -144,6 +144,7 @@ export function runRugScreen(profile: OnChainProfile | null | undefined): RugScr
       profile.emptyTop10WalletPct,
       profile.blockZeroHeldPct,
       profile.top10HolderPct,
+      profile.washHeldPct,
     ),
   );
   if (
@@ -175,7 +176,9 @@ export function runRugScreen(profile: OnChainProfile | null | undefined): RugScr
  * where it can be sold. A holder list that is mostly fresh wallets (new, or woken after a week idle) is a sniper
  * or insider farm, one that is mostly empty wallets (funded only to hold this launch) is a
  * bundled or farmed launch, and block zero's wallets still holding 10% of the supply is the snipers'
- * book - whatever anyone's filter says. A top ten owning 40% of the supply or more can sell it out from
+ * book - whatever anyone's filter says. The washed bundle's buy-back wallets count toward that 10%
+ * (blockZeroScreenPct): a sniper that hands its block-zero buy to fresh wallets in one slot leaves
+ * Block 0 reading 0% while the same book sits one hop away. A top ten owning 40% of the supply or more can sell it out from
  * under anyone. Each applies only once measured: until
  * the wallet lookups land the figure is unknown, and model calls wait for it anyway
  * (CURATED_REQUIRE_WALLET_CHECKS).
@@ -185,6 +188,7 @@ function walletScreenReasons(
   emptyPct: number | null | undefined,
   blockZeroPct?: number | null,
   top10Pct?: number | null,
+  washPct?: number | null,
 ): string[] {
   const reasons: string[] = [];
   const freshCut = freshReason(fresh);
@@ -194,9 +198,12 @@ function walletScreenReasons(
       `${emptyPct.toFixed(0)}% of top-10 holders are empty wallets (${SAFETY_REJECT_EMPTY_WALLET_PCT}% or more)`,
     );
   }
-  if (typeof blockZeroPct === "number" && blockZeroPct >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT) {
+  const sniperBook = blockZeroScreenPct(blockZeroPct, washPct);
+  if (sniperBook !== null && sniperBook >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT) {
     reasons.push(
-      `block-zero snipers hold ${blockZeroPct.toFixed(1)}% of supply (${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more)`,
+      typeof washPct === "number" && washPct > 0
+        ? `block-zero snipers and their washed bundle hold ${sniperBook.toFixed(1)}% of supply (${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more)`
+        : `block-zero snipers hold ${sniperBook.toFixed(1)}% of supply (${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more)`,
     );
   }
   if (typeof top10Pct === "number" && top10Pct >= SAFETY_REJECT_TOP10_HOLDER_PCT) {
@@ -205,6 +212,24 @@ function walletScreenReasons(
     );
   }
   return reasons;
+}
+
+/**
+ * What the screen's Block 0 cut reads: the % of supply block zero's wallets hold now plus the % the
+ * washed bundle's buy-back wallets hold (findWashedBundle, washHeldPct). Block 0 alone counts only
+ * the wallets that bought in the create's slot, not where their tokens went, so a bundle that sells
+ * its block-zero buy and buys it back with fresh wallets in the same slot read 0% and passed (user
+ * report 2026-12-10, 67mas: two block-zero wallets bought 35% of the supply, one washed 15.2% to
+ * three wallets still holding 11.6% at the alert). Over 2026-12-08..10's graded alerts the coins
+ * at 10% or more on the sum hit 2x in 15 minutes 1 time in 11, against 21% for the rest. Unknown
+ * (null) while Block 0 is unread; a washed share still unread counts as none, as before.
+ */
+export function blockZeroScreenPct(
+  blockZeroPct: number | null | undefined,
+  washPct: number | null | undefined,
+): number | null {
+  if (typeof blockZeroPct !== "number") return null;
+  return blockZeroPct + (typeof washPct === "number" ? washPct : 0);
 }
 
 /**
@@ -225,6 +250,8 @@ export function passesWalletSafetyCuts(features: Record<string, number | null | 
       features.emptyTop10WalletPct,
       features.blockZeroHeldPct,
       features.top10HolderPct,
+      // Banked under its rule-2 name (features.ts WASHED_BUNDLE_FEATURES).
+      features.washHeldPct2,
     ).length === 0 &&
     !cexFails &&
     !(
@@ -297,7 +324,11 @@ export function walletSafetyCutsSql(features: Prisma.Sql = Prisma.raw('"features
       ) <= ${SAFETY_MAX_FRESH_WALLET_PCT},
       true
     )
-    AND COALESCE((${features}->>'blockZeroHeldPct')::float8 < ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}, true)
+    AND COALESCE(
+      (${features}->>'blockZeroHeldPct')::float8 + COALESCE((${features}->>'washHeldPct2')::float8, 0)
+        < ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT},
+      true
+    )
     AND COALESCE((${features}->>'top10HolderPct')::float8 < ${SAFETY_REJECT_TOP10_HOLDER_PCT}, true)
     AND COALESCE(
       (${features}->>'cexFundedCount')::float8 < ${countCutSql(SAFETY_REJECT_CEX_FUNDED_COUNT, Prisma.sql`(${features}->>'cexFundedHolders')::float8`)},

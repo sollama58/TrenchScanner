@@ -206,12 +206,14 @@ export function safetyChecks(s: Snapshot): SafetyCheck[] {
       (v) => v >= SAFETY_REJECT_EMPTY_WALLET_PCT,
       `Fails at ${SAFETY_REJECT_EMPTY_WALLET_PCT}% of the top 10 or more`,
     ),
+    // The screen's Block 0 cut counts the washed bundle's holdings with block zero's (core's
+    // blockZeroScreenPct, user report 2026-12-10), so the row reads the same sum.
     measured(
       "Block 0 snipers",
-      s.blockZeroHeldPct,
+      typeof s.blockZeroHeldPct === "number" ? s.blockZeroHeldPct + (s.washHeldPct ?? 0) : null,
       (v) => pct(v, 1),
       (v) => v >= SAFETY_REJECT_BLOCK_ZERO_HELD_PCT,
-      `Fails at ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% of supply or more`,
+      `Fails at ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% of supply or more, with the washed bundle's holdings`,
     ),
     measured(
       "Linked holders",

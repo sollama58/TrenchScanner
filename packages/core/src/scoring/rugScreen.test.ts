@@ -17,6 +17,7 @@ import {
   SAFETY_REJECT_LINKED_COUNT,
   SAFETY_REJECT_TOP10_HOLDER_PCT,
   walletSafetyCutsSql,
+  blockZeroScreenPct,
 } from "./rugScreen.js";
 import type { OnChainProfile } from "../types.js";
 
@@ -383,6 +384,29 @@ describe("passesWalletSafetyCuts", () => {
     expect(runRugScreen({ ...safeProfile, sniperTop10WalletPct: 100 }).passed).toBe(true);
   });
 
+  // User report 2026-12-10 (67mas): block zero's wallets bought 35% and held 0% at the alert, one
+  // having washed its 15.2% to three fresh wallets in one slot that still held 11.6%.
+  it("counts the washed bundle's holdings toward the Block 0 cut", () => {
+    const washed = runRugScreen({ ...safeProfile, blockZeroHeldPct: 0, washHeldPct: 11.56 });
+    expect(washed.passed).toBe(false);
+    expect(washed.reasons).toEqual([
+      "block-zero snipers and their washed bundle hold 11.6% of supply (10% or more)",
+    ]);
+    expect(runRugScreen({ ...safeProfile, blockZeroHeldPct: 6, washHeldPct: 4 }).passed).toBe(false);
+    expect(runRugScreen({ ...safeProfile, blockZeroHeldPct: 6, washHeldPct: 3.9 }).passed).toBe(true);
+    // No wash read yet: Block 0 alone, as before.
+    expect(runRugScreen({ ...safeProfile, blockZeroHeldPct: 9.9, washHeldPct: undefined }).passed).toBe(true);
+    // Block 0 unread: unknown, whatever the wash reads (the decision waits on Block 0 itself).
+    expect(runRugScreen({ ...safeProfile, blockZeroHeldPct: undefined, washHeldPct: 50 }).passed).toBe(true);
+    expect(blockZeroScreenPct(2, 8)).toBe(10);
+    expect(blockZeroScreenPct(2, null)).toBe(2);
+    expect(blockZeroScreenPct(undefined, 8)).toBeNull();
+    // Banked rows carry it under its rule-2 name.
+    expect(passesWalletSafetyCuts({ blockZeroHeldPct: 0, washHeldPct2: 11.6 })).toBe(false);
+    expect(passesWalletSafetyCuts({ blockZeroHeldPct: 5, washHeldPct2: 4.9 })).toBe(true);
+    expect(passesWalletSafetyCuts({ blockZeroHeldPct: null, washHeldPct2: 40 })).toBe(true);
+  });
+
   it("keeps a row whose wallet checks were never measured", () => {
     expect(passesWalletSafetyCuts({})).toBe(true);
     expect(passesWalletSafetyCuts({ emptyTop10WalletPct: null, freshTop10WalletPct: null })).toBe(true);
@@ -407,6 +431,7 @@ function parityRows(): Features[] {
     ["emptyTop10WalletPct", SAFETY_REJECT_EMPTY_WALLET_PCT],
     ["freshTop10WalletPct", SAFETY_MAX_FRESH_WALLET_PCT],
     ["blockZeroHeldPct", SAFETY_REJECT_BLOCK_ZERO_HELD_PCT],
+    ["washHeldPct2", SAFETY_REJECT_BLOCK_ZERO_HELD_PCT],
     ["top10HolderPct", SAFETY_REJECT_TOP10_HOLDER_PCT],
     ["cexFundedPct", SAFETY_REJECT_CEX_FUNDED_PCT],
     ["largestHolderPct", SAFETY_MAX_LARGEST_HOLDER_PCT],
@@ -439,6 +464,12 @@ function parityRows(): Features[] {
     { freshTopHolderCount: 18, freshTopHoldersChecked: 25, freshTop10WalletPct: 0 },
     { freshTopHolderCount: 18, freshTopHoldersChecked: 0, freshTop10WalletPct: 60 },
     { freshTopHolderCount: 18, freshTopHoldersChecked: 0, freshTop10WalletPct: 80 },
+    // Block 0 with the washed bundle's holdings (blockZeroScreenPct): the sum against the cut.
+    { blockZeroHeldPct: 0, washHeldPct2: 11.6 },
+    { blockZeroHeldPct: 6, washHeldPct2: 4 },
+    { blockZeroHeldPct: 6, washHeldPct2: 3.9 },
+    { blockZeroHeldPct: 9.9, washHeldPct2: null },
+    { blockZeroHeldPct: null, washHeldPct2: 40 },
   );
   // Every field at once, seeded so a failure reproduces.
   let seed = 7;

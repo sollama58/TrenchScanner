@@ -1914,7 +1914,7 @@ export function blockZeroTileTitle(
     `Block 0/1, ${atAlert ? "at alert time" : later}: snipers that bought in the launch's own block or the next one, likely bundled.`,
     blockLine("Block 0", "the launch's own block", { pct, buyers, boughtPct }),
     ...(one ? [blockLine("Block 1", "the next block", one)] : []),
-    `They carry the "Block 0/1" mark on the holder list. Held shares count only the wallets that bought, not where they sent it. The safety screen rejects Block 0 at ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more; Block 1 is shown, not screened.`,
+    `They carry the "Block 0/1" mark on the holder list. Held shares count only the wallets that bought, not where they sent it. The safety screen rejects Block 0, with the washed bundle's holdings added, at ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% or more; Block 1 is shown, not screened.`,
   ];
   return lines.join("\n");
 }

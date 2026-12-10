@@ -73,7 +73,7 @@ export function safetyScreenSummary(): string {
     `bonding curve not bought out within ${SAFETY_MIN_PREBOND_SECONDS} seconds of launch`,
     `no more than ${SAFETY_MAX_FRESH_WALLET_PCT}% of the top holders on fresh wallets`,
     `under ${SAFETY_REJECT_EMPTY_WALLET_PCT}% of the top-10 holders on empty wallets`,
-    `block-zero snipers (bought in the launch's own slot) holding under ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% of supply`,
+    `block-zero snipers (bought in the launch's own slot), with any bundle they washed to fresh wallets in the first seconds, holding under ${SAFETY_REJECT_BLOCK_ZERO_HELD_PCT}% of supply`,
     `top-10 holders owning under ${SAFETY_REJECT_TOP10_HOLDER_PCT}% of supply`,
     `no single holder over ${SAFETY_MAX_LARGEST_HOLDER_PCT}% of supply`,
     `fewer than ${SAFETY_REJECT_LINKED_COUNT} of the top ${SAFETY_COUNT_CUT_HOLDERS} holders linked by funding and fewer than ${SAFETY_REJECT_CEX_FUNDED_COUNT} funded from an exchange`,
