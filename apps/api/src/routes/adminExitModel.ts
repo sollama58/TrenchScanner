@@ -28,6 +28,8 @@ interface ExamShape {
   plansTried?: number;
   /** The stack exam (core's fdsa/stackExam.ts), on runs since it was added. */
   stack?: unknown;
+  /** The exit roster (core's fdsa/exitRoster.ts), on runs since 2026-12-10. */
+  roster?: { style?: string; label?: string; plan?: unknown; test?: Summary }[];
   /** The rolling exam (core's fdsa/exitRolling.ts), on runs since it was added. */
   rolling?: unknown;
   /** Each seat's calls on the stack's layers (core's StackSeatExam), on runs since it was added. */
@@ -72,6 +74,13 @@ export function exitRunView(row: {
       ladder: baseline("ladder"),
       fdsaDefault: baseline("fdsa-default"),
     },
+    // Each selling style's pick and its held-out figures (shadow; empty on runs before 2026-12-10).
+    roster: (exam.roster ?? []).map((r) => ({
+      style: r.style ?? null,
+      label: r.label ?? null,
+      plan: r.plan ?? null,
+      test: r.test ?? null,
+    })),
     stack: exam.stack ?? null,
     rolling: exam.rolling ?? null,
     seats: exam.seats?.seats ?? null,

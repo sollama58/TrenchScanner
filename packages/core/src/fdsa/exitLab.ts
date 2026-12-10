@@ -4,6 +4,7 @@ import {
   type LearnedNet,
   type LearnedTraderModel,
 } from "./learnedTrader.js";
+import { runExitRoster, type ExitRosterEntry } from "./exitRoster.js";
 import { dayOf, emptyPlanDayStats, planScore, type ExitPickRule } from "./exitPick.js";
 import { decideAdaptiveExit, type FdsaExitReason, type FdsaPositionState } from "./adaptiveExit.js";
 import {
@@ -462,6 +463,11 @@ export interface ExitLabReport {
     shortlistedTest: LabSummary;
   } | null;
   /**
+   * The exit roster (exitRoster.ts): each selling style tuned on the earlier coins and graded on
+   * the later ones. Shadow only. Empty when it was off; absent on runs before 2026-12-10.
+   */
+  roster?: ExitRosterEntry[];
+  /**
    * The learned trader's trees, kept apart from `learned` so a report can be logged or shown
    * without them; the worker saves them with the run (ExitModel). Absent with no trader.
    */
@@ -478,6 +484,8 @@ export interface ExitLabOptions {
   pause?: () => Promise<void>;
   /** Train and grade the learned trader on the tuned plan (default true). */
   learned?: boolean;
+  /** Tune and grade the exit roster's styles (default true). */
+  roster?: boolean;
   /**
    * How the tuned plan is picked on the train trades (exitPick.ts; default "all", the best mean
    * over every train trade). The job passes the rule its rolling exam chose.
@@ -619,6 +627,9 @@ export async function runExitLab(
     }
   }
 
+  const roster =
+    opts.roster === false ? [] : await runExitRoster(train, test, fr, { rule, pause: opts.pause });
+
   return {
     frictions: fr,
     testFrom: test[0]?.alertAt.toISOString() ?? null,
@@ -635,6 +646,7 @@ export async function runExitLab(
     shortlisted,
     claudePlans,
     learned,
+    roster,
     ...(learnedModel ? { learnedModel } : {}),
   };
 }
