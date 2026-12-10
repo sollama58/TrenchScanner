@@ -298,7 +298,20 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
       },
       0,
     );
-    expect(meta.learned).toEqual({ cut: 0.7, trees: 12, rows: 900, sellShare: 0.3 });
+    // The exit roster's styles, each its held-out figures and its pick as JSON text.
+    expect(report.roster!.length).toBeGreaterThan(0);
+    for (const r of report.roster!) {
+      expect((meta[`roster_${r.style}Test`] as Record<string, number>).trades).toBe(r.test.trades);
+      expect(JSON.parse(meta[`roster_${r.style}Plan`] as string)).toEqual(r.plan);
+    }
+    expect(meta.learned).toEqual({
+      cut: 0.7,
+      fullCut: 0.7,
+      net: "tuned",
+      trees: 12,
+      rows: 900,
+      sellShare: 0.3,
+    });
     expect((meta.learnedTest as Record<string, number>).trades).toBe(summary.trades);
     expect(meta.shortlisted_learnedTest).toBeTruthy();
     for (const v of Object.values(meta)) {

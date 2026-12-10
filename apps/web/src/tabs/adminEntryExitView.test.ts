@@ -76,6 +76,27 @@ describe("exit lab meta", () => {
     expect(labPlanLines(null)).toEqual([]);
   });
 
+  it("lists the exit roster's styles after the learned trader", () => {
+    const lines = labPlanLines({
+      ...report,
+      roster_scalperTest: summary(2),
+      roster_scalperPlan: JSON.stringify({ ...plan, stall: null, lockIns: [] }),
+      roster_runnerTest: summary(4),
+    });
+    expect(lines.map((l) => l.key)).toEqual([
+      "ladder",
+      "fdsaDefault",
+      "tuned",
+      "learned",
+      "roster_scalper",
+      "roster_runner",
+      "runnerUp1",
+    ]);
+    expect(lines[4]!.label).toBe("Style: Scalper (shadow)");
+    expect(lines[4]!.note).toBe("stop 0.7x · trail 25% from 1.5x · sell 50% at 2x · out at 30 min");
+    expect(lines[5]!.note).toBe("");
+  });
+
   it("describes a plan in one line and refuses what isn't one", () => {
     expect(describePlan(readPlan(JSON.stringify(plan)))).toBe(
       "stop 0.7x · floor 1x once 2x · trail 25% from 1.5x · sell 50% at 2x · stall 5 min under 1.2x · out at 30 min",
@@ -95,7 +116,20 @@ describe("exit lab meta", () => {
     expect(labRunInfo({ skipped: "too few recorded paths cover an alert", trades: 4 })?.skipped).toBe(
       "too few recorded paths cover an alert",
     );
-    expect(learnedTraderInfo(report)).toEqual({ cut: 0.62, trees: 80, rows: 50_000, sellShare: 0.04 });
+    // A run from before 2026-12-10: everything sold at the cut, on the tuned rule.
+    expect(learnedTraderInfo(report)).toEqual({
+      cut: 0.62,
+      fullCut: 0.62,
+      net: null,
+      trees: 80,
+      rows: 50_000,
+      sellShare: 0.04,
+    });
+    expect(
+      learnedTraderInfo({
+        learned: { cut: 0.6, fullCut: 0.8, net: "wide", trees: 1, rows: 2, sellShare: 0 },
+      }),
+    ).toMatchObject({ cut: 0.6, fullCut: 0.8, net: "wide" });
     expect(learnedTraderInfo({ learned: { cut: null, trees: 1, rows: 2, sellShare: 0 } })?.cut).toBeNull();
     expect(learnedTraderInfo({})).toBeNull();
   });

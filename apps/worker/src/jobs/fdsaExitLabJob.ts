@@ -370,10 +370,22 @@ export function exitLabMeta(report: ExitLabReport, alerts: number): JobRunMeta {
   }
   if (report.learned) {
     const l = report.learned;
-    meta.learned = { cut: l.cut, trees: l.trees, rows: l.rows, sellShare: l.sellShare };
+    meta.learned = {
+      cut: l.cut,
+      fullCut: l.fullCut !== undefined ? l.fullCut : l.cut,
+      net: l.net ?? "tuned",
+      trees: l.trees,
+      rows: l.rows,
+      sellShare: l.sellShare,
+    };
     meta.learnedTrain = flat(l.train);
     meta.learnedTest = flat(l.test);
     meta.shortlisted_learnedTest = flat(l.shortlistedTest);
+  }
+  // The exit roster (core's fdsa/exitRoster.ts): each style's held-out figures and its pick.
+  for (const r of report.roster ?? []) {
+    meta[`roster_${r.style}Test`] = flat(r.test);
+    meta[`roster_${r.style}Plan`] = JSON.stringify(r.plan);
   }
   if (report.claudePlans) {
     meta.claudePlans = flat(report.claudePlans.claude);
