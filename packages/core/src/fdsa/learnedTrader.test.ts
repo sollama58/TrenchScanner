@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { FDSA_LAB_FRICTIONS, replayExitPlan, runExitLab, type LabPoint, type LabTrade } from "./exitLab.js";
-import { FDSA_DEFAULT_EXIT_PLAN } from "./exitPlan.js";
+import { FDSA_DEFAULT_EXIT_PLAN, fdsaExitPlanSchema } from "./exitPlan.js";
 import {
   LEARNED_TRADER_FEATURES,
+  learnedNetPlan,
+  soldTarget,
   learnedContextFeatures,
   learnedTraderFeatures,
   replayLearned,
@@ -66,22 +68,23 @@ describe("learned trader", () => {
     expect(traced!.ticks.length).toBeGreaterThan(5);
   });
 
-  it("learns to cut faders early, and its fast scoring matches a full replay", async () => {
+  it("learns to cut faders early, and scores by full replays", async () => {
     const train = coins.slice(0, 80);
     const test = coins.slice(80);
     const trader = (await trainLearnedTrader(train, FDSA_DEFAULT_EXIT_PLAN, FR))!;
     expect(trader).not.toBeNull();
     expect(Number.isFinite(trader.cut)).toBe(true);
-    const fast = scoreLearnedTrader(trader, test, FR);
+    expect(trader.fullCut).toBeGreaterThanOrEqual(trader.cut);
+    const scored = scoreLearnedTrader(trader, test, FR);
     const full = test.map((t) => replayLearned(trader, t, FR)!);
-    for (let i = 0; i < full.length; i++) {
-      expect(fast[i]!.returnPct).toBeCloseTo(full[i]!.returnPct, 9);
-      expect(fast[i]!.reason).toBe(full[i]!.reason);
-      expect(fast[i]!.holdSec).toBe(full[i]!.holdSec);
-    }
+    expect(scored).toEqual(full);
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
     const plan = test.map((t) => replayExitPlan(t, FDSA_DEFAULT_EXIT_PLAN, FR)!.returnPct);
-    expect(mean(fast.map((r) => r.returnPct))).toBeGreaterThan(mean(plan));
+    expect(mean(scored.map((r) => r.returnPct))).toBeGreaterThan(mean(plan));
+  });
+
+  it("no longer reads what it has sold, so a tick's odds don't depend on earlier sales", () => {
+    expect(LEARNED_TRADER_FEATURES).not.toContain("soldFraction");
   });
 
   it("is in the lab's report, graded on the later coins", async () => {
@@ -106,6 +109,64 @@ describe("learned trader", () => {
 
   it("does nothing with too little to learn from", async () => {
     expect(await trainLearnedTrader(coins.slice(0, 3), FDSA_DEFAULT_EXIT_PLAN, FR)).toBeNull();
+  });
+});
+
+describe("learned trader's scale-out", () => {
+  it("sells nothing under the cut, then by quarters to everything at the full cut", () => {
+    expect(soldTarget(0.59, 0.6, 0.9)).toBe(0);
+    expect(soldTarget(0.6, 0.6, 0.9)).toBe(0.25);
+    expect(soldTarget(0.7, 0.6, 0.9)).toBe(0.5);
+    expect(soldTarget(0.85, 0.6, 0.9)).toBe(0.75);
+    expect(soldTarget(0.9, 0.6, 0.9)).toBe(1);
+    // A full cut at the cut is the old sell-everything trader.
+    expect(soldTarget(0.6, 0.6, 0.6)).toBe(1);
+    expect(soldTarget(0.99, Infinity, Infinity)).toBe(0);
+  });
+
+  it("sells the gap to the hook's share, never buys back, and ends when all is sold", () => {
+    const shares = [0.25, 0.5, 0.25, 0.5, 1];
+    let n = 0;
+    const sold: number[] = [];
+    const r = replayExitPlan(coin(4, true), learnedNetPlan(FDSA_DEFAULT_EXIT_PLAN), FR, (tick) => {
+      sold.push(tick.soldFraction);
+      return shares[Math.min(n++, shares.length - 1)]!;
+    })!;
+    expect(sold).toEqual([0, 0.25, 0.5, 0.5, 0.5]);
+    expect(r.reason).toBe("learned");
+    expect(r.holdSec).toBe(5 * FR.tickSec + FR.sellDelaySec);
+  });
+
+  it("a partial sale banks its fill: selling half then holding to the end averages the two", () => {
+    const t = coin(5, true);
+    const net = learnedNetPlan(FDSA_DEFAULT_EXIT_PLAN);
+    let first: number | null = null;
+    const half = replayExitPlan(t, net, FR, (tick) => {
+      if (first === null) first = tick.exitValue;
+      return 0.5;
+    })!;
+    const hold = replayExitPlan(t, net, FR)!;
+    const expected = (first! * 0.5 + (hold.returnPct / 100 + 1) * 0.5 - 1) * 100;
+    expect(half.returnPct).toBeCloseTo(expected, 9);
+    expect(half.reason).toBe(hold.reason);
+  });
+
+  it("builds a valid wider net that keeps the stop and caps and leaves the selling to it", () => {
+    const net = learnedNetPlan(FDSA_DEFAULT_EXIT_PLAN);
+    expect(fdsaExitPlanSchema.safeParse(net).success).toBe(true);
+    expect(net.stopMultiple).toBe(FDSA_DEFAULT_EXIT_PLAN.stopMultiple);
+    expect(net.maxHoldMinutes).toBe(FDSA_DEFAULT_EXIT_PLAN.maxHoldMinutes);
+    expect(net.partials).toEqual([]);
+    expect(net.lockIns).toEqual([{ atMultiple: 2, floorMultiple: 1 }]);
+  });
+
+  it("picks its net among those it is given", async () => {
+    const wide = await trainLearnedTrader(coins.slice(0, 80), FDSA_DEFAULT_EXIT_PLAN, FR, { nets: ["wide"] });
+    expect(wide).not.toBeNull();
+    if (Number.isFinite(wide!.cut)) {
+      expect(wide!.net).toBe("wide");
+      expect(wide!.plan).toEqual(learnedNetPlan(FDSA_DEFAULT_EXIT_PLAN));
+    } else expect(wide!.plan).toEqual(FDSA_DEFAULT_EXIT_PLAN);
   });
 });
 

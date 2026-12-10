@@ -140,7 +140,11 @@ function Body({ d, now }: { d: TradingModels; now: number }) {
                   A rule picked from {x.plansTried?.toLocaleString() ?? "every"} tried on{" "}
                   {x.trainTrades.toLocaleString()} recent calls
                   {x.learner?.cut != null
-                    ? ", with a learned trader on top that can sell everything early."
+                    ? x.learner.fullCut != null && x.learner.fullCut > x.learner.cut
+                      ? `, with a learned trader on top that sells a quarter at a time as its read that the top is in grows${
+                          x.learner.net === "wide" ? ", riding pullbacks on a wider safety net" : ""
+                        }.`
+                      : ", with a learned trader on top that can sell everything early."
                     : ". The learned trader didn't beat it this run, so the rule sells alone."}
                 </p>
               </div>

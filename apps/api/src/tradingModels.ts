@@ -60,7 +60,9 @@ export async function buildTradingModels() {
           testTrades: newest.testTrades,
           plansTried: newest.plansTried,
           plan: newest.plan,
-          learner: newest.learner ? { cut: newest.learner.cut } : null,
+          learner: newest.learner
+            ? { cut: newest.learner.cut, fullCut: newest.learner.fullCut, net: newest.learner.net }
+            : null,
           test: newest.test,
           rolling: newest.rolling,
           seats: newest.seats,

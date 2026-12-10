@@ -29,7 +29,8 @@ export interface TradingModels {
     testTrades: number;
     plansTried: number | null;
     plan: unknown;
-    learner: { cut: number | null } | null;
+    /** fullCut and net since 2026-12-10: absent on older API builds. */
+    learner: { cut: number | null; fullCut?: number | null; net?: string } | null;
     test: ExitTest;
     rolling: ExitRollingView | null;
     seats: StackSeatView[] | null;

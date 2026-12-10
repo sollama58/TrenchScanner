@@ -24,7 +24,8 @@ const logger = createLogger("alert-exit-pricing");
 /**
  * Prices every call on the exit model (user picks 2026-12-09: Profit "Exit model only, every
  * alert"): bought at the call's own alert, so each alert model is judged from its own moment, and
- * sold by the exit model that was serving then (core fdsa/exitSeller.ts sellOn), replayed on the call's
+ * sold by the tuned rule of the exit model that was serving then (core fdsa/exitSeller.ts sellOn;
+ * its learned trader left out since 2026-12-10, see pricingSeller), replayed on the call's
  * recorded price path with no delay, 1% paid each way (FDSA_LAB_FRICTIONS). A model trained after
  * the call never prices it, so the figure is out of sample. Writes CuratedAlert.exitReturnPct, the
  * alert model pages' Profit. Display only: scores stay on the ladder (owner decision 2026-12-09).
@@ -63,6 +64,11 @@ export function servedAt<T extends { trainedAt: Date }>(models: readonly T[], at
   return found;
 }
 
+/** What prices Profit: the exit model's tuned rule, without its learned trader (see the job). */
+export function pricingSeller(seller: ExitSeller): ExitSeller {
+  return { plan: seller.plan, learned: null };
+}
+
 /** One call bought at its alert and sold on the exit model; null when the path can't replay it. */
 export function priceOnExit(trade: LabTrade, seller: ExitSeller): number | null {
   const r = sellOn(seller, trade, { ...FDSA_LAB_FRICTIONS, entryDelaySec: 0 });
@@ -78,7 +84,12 @@ export async function runAlertExitPricingJob(opts: { now?: () => number } = {}):
     })
   ).flatMap((m) => {
     const seller = exitSellerOf(m);
-    return seller ? [{ trainedAt: m.trainedAt, seller, windowSec: examWindowSec(m.exam) }] : [];
+    // The tuned rule alone (user pick 2026-12-10, "Keep tuned plan as the pricer"): Profit is a
+    // steady yardstick for the alert models, so the learned trader, which since that day scales
+    // out on a net of its own, is graded beside it in the lab and never moves it.
+    return seller
+      ? [{ trainedAt: m.trainedAt, seller: pricingSeller(seller), windowSec: examWindowSec(m.exam) }]
+      : [];
   });
   const calls = await prisma.$queryRaw<CallRow[]>`
     SELECT a.id, t."mintAddress" AS mint, a."createdAt" AS "alertAt",
