@@ -6,6 +6,8 @@ import {
   loadPassMarkRecords,
   loadPassMarks,
   PASS_MARK_MIN_GRADED,
+  PASS_MARK_MIN_LIVE_LIFT,
+  PASS_MARK_RETURN_LIVE_LIFT,
   passMarkSeats,
   passMarkVerdict,
   rejudgePassMarks,
@@ -67,6 +69,24 @@ describe("passMarkVerdict", () => {
     });
     expect(failing.calling).toBe(false);
     expect(cleared.calling).toBe(true);
+  });
+
+  it("holds a benched seat out until its bound reaches the return line, so it doesn't flap (12-10)", () => {
+    // About 1.13 on 800 calls: between the bench line and the return line.
+    const between = { graded: 800, wins: 170, ...market, ...noExam };
+    const calling = passMarkVerdict({ ...between, wasCalling: true });
+    expect(calling.liveLiftLower).toBeGreaterThan(PASS_MARK_MIN_LIVE_LIFT);
+    expect(calling.liveLiftLower).toBeLessThan(PASS_MARK_RETURN_LIVE_LIFT);
+    expect(calling.calling).toBe(true);
+    // Never judged reads as calling.
+    expect(passMarkVerdict(between).calling).toBe(true);
+    const benched = passMarkVerdict({ ...between, wasCalling: false });
+    expect(benched.calling).toBe(false);
+    expect(benched.reason).toMatch(/under 1\.15 \(the line a benched seat must reach to call again\)/);
+    // Clearly recovered: back at the return line or above, it calls again.
+    const back = passMarkVerdict({ graded: 800, wins: 180, ...market, ...noExam, wasCalling: false });
+    expect(back.liveLiftLower).toBeGreaterThanOrEqual(PASS_MARK_RETURN_LIVE_LIFT);
+    expect(back.calling).toBe(true);
   });
 
   it("calls with no record at all (nothing graded, no market, no exam)", () => {
