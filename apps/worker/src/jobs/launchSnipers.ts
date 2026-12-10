@@ -60,6 +60,8 @@ interface Entry {
   readAt: number;
   /** Re-reads of an incomplete launch so far: each waits twice as long as the last. */
   rereads: number;
+  /** A deep read (wash window, up to three pages) has been paid for: never asked again. */
+  deepRead: boolean;
   holding: number | null;
   /** The first buyers holding 0.1% of the supply or more, from the same balance read. */
   holdingCut: number | null;
@@ -109,6 +111,33 @@ const INCOMPLETE_RETRY_MAX_MS = 60 * 60_000;
  * are first buyers too, and the top-10 snipers share would miss them while the decision waits.
  */
 const CONTENDER_INCOMPLETE_RETRY_MS = 2 * 60_000;
+
+/**
+ * Stage two of the launch read (user decision 2026-12-10): a contender whose washed-bundle figure
+ * came back unknown is read once more, past the wash window (getLaunchBuyersBatch's `deep`: up to
+ * three pages, 10-30 credits). On a 40-launch sample, 28% of coins near a decision read the wash
+ * as unknown, which the screen counts as none: half because the read ran in the launch's first
+ * seconds, before the window's last block, and was never redone once it had 25 buyers; half
+ * because the window held more than one page of transactions (three pages cover 8 of 9). Those
+ * coins washed more (11 of 18 against 6 of 22) and hit 2x less (9% against 14%). Every other
+ * launch keeps the one page.
+ *
+ * Asked only once the window has closed on the chain: WASH_WINDOW_SLOTS at ~400 ms, with margin.
+ */
+export const DEEP_READ_MIN_LAUNCH_AGE_MS = 10_000;
+
+/** Whether a contender's launch read should get its one deep read (DEEP_READ_MIN_LAUNCH_AGE_MS). */
+function wantsDeepRead(e: Entry | undefined, now: number): boolean {
+  return (
+    e !== undefined &&
+    !e.deepRead &&
+    e.createSlot !== null &&
+    e.figures.washRebuyers === null &&
+    e.supply > 0 &&
+    e.launchAt !== null &&
+    now - e.launchAt.getTime() >= DEEP_READ_MIN_LAUNCH_AGE_MS
+  );
+}
 
 function incompleteRetryMs(rereads: number, contender: boolean): number {
   const ms = Math.min(INCOMPLETE_RETRY_MAX_MS, INCOMPLETE_RETRY_MS * 2 ** rereads);
@@ -372,6 +401,7 @@ function entryOf(
     complete,
     readAt,
     rereads: prev ? prev.rereads + 1 : 0,
+    deepRead: prev?.deepRead ?? false,
     holding: same ? prev.holding : null,
     holdingCut: same ? prev.holdingCut : null,
     supply: reading.supply,
@@ -423,7 +453,11 @@ export async function resolveLaunchSnipers(
   const needsRead = groups.filter((g) => {
     if (failedUntil.has(g.mintAddress)) return false;
     const e = entries.get(g.mintAddress);
-    return !e || (!e.complete && now - e.readAt > incompleteRetryMs(e.rereads, g.contender));
+    return (
+      !e ||
+      (!e.complete && now - e.readAt > incompleteRetryMs(e.rereads, g.contender)) ||
+      (g.contender && wantsDeepRead(e, now))
+    );
   });
   const contenderMints = new Set(groups.filter((g) => g.contender).map((g) => g.mintAddress));
   // Within them, a first read goes ahead of a re-read of an incomplete list: a decision waits
@@ -442,15 +476,30 @@ export async function resolveLaunchSnipers(
   const toSave = new Map<string, StoredLaunchRead>();
   if (toRead.length > 0) {
     // A contender's pages are kept for the trade tape, which reads a called coin from its launch.
+    // A contender's read whose wash is still unknown is the deep one, a first read included: a
+    // launch already old enough has its whole window on the chain.
+    const deep = new Set(
+      toRead.filter((m) => contenderMints.has(m) && (!entries.has(m) || wantsDeepRead(entries.get(m), now))),
+    );
     const results = await tallyHeliusCredits(credits, () =>
-      helius.getLaunchBuyersBatch(toRead, FIRST_BUYERS, { tapeSeeds: contenderMints }),
+      helius.getLaunchBuyersBatch(toRead, FIRST_BUYERS, { tapeSeeds: contenderMints, deep }),
     );
     let failed = 0;
     for (const mint of toRead) {
       const r = results.get(mint);
       if (r?.status === "found") {
         const { status: _status, complete, ...reading } = r;
-        remember(mint, entryOf(reading, complete, now, entries.get(mint)));
+        const entry = entryOf(reading, complete, now, entries.get(mint));
+        // Spent only once the window had closed: a launch read in its first seconds (a short page)
+        // is asked again once it has.
+        if (
+          deep.has(mint) &&
+          reading.launchAt !== null &&
+          now - reading.launchAt.getTime() >= DEEP_READ_MIN_LAUNCH_AGE_MS
+        ) {
+          entry.deepRead = true;
+        }
+        remember(mint, entry);
         toSave.set(mint, { reading, complete, readAt: now });
         fresh.add(mint);
       } else if (r?.status !== "unsupported") {

@@ -7,6 +7,7 @@ import {
   launchFigures,
   parseLaunchBuyers,
   sniperShareOfTop10,
+  WASH_RULE,
   WASH_WINDOW_SLOTS,
   washHeldPct,
   type RawLaunchTx,
@@ -609,6 +610,32 @@ describe("HeliusClient.getLaunchBuyersBatch", () => {
     expect(out.get(MINT)).toMatchObject({ status: "found", complete: true });
     const found = out.get(MINT);
     expect(found?.status === "found" && found.buyers.map((b) => b.wallet)).toEqual(["a", "b"]);
+  });
+
+  // User decision 2026-12-10: a contender whose wash window ran past one page is read deeper.
+  it("pages a deep read past the buyer count until the wash window is read, and stops there", async () => {
+    const at = (slot: number) => (t: RawLaunchTx) => ({ ...t, slot });
+    const launch = at(100)(create);
+    // 25 buyers in the first page, all inside the window (slots 101-112): the window is unread.
+    const early = Array.from({ length: 25 }, (_, i) => at(101 + (i % 12))(buy(`w${i}`, 1)));
+    const filler = Array.from({ length: 74 }, () => at(112)(tx([[DEV, "devAta", 200, 200]])));
+    const past = Array.from({ length: 100 }, () => at(120)(tx([[DEV, "devAta", 200, 200]])));
+    const pages = [
+      { data: [launch, ...early, ...filler], paginationToken: "p2" },
+      { data: past, paginationToken: "p3" },
+      { data: past, paginationToken: "p4" },
+    ];
+    const plain = respond(pages);
+    const shallow = (await client().getLaunchBuyersBatch([MINT], 25)).get(MINT)!;
+    expect(plain.bodies).toHaveLength(1);
+    expect(shallow.status === "found" && shallow.washRule).toBeUndefined();
+    vi.restoreAllMocks();
+
+    const deep = respond(pages);
+    const read = (await client().getLaunchBuyersBatch([MINT], 25, { deep: new Set([MINT]) })).get(MINT)!;
+    // Page two sees past slot 112: the wash is read, and no third page is bought.
+    expect(deep.bodies).toHaveLength(2);
+    expect(read).toMatchObject({ status: "found", complete: true, washRule: WASH_RULE, washSold: 0 });
   });
 
   it("calls a history that doesn't start at a launch complete with no buyers, so it isn't re-read", async () => {

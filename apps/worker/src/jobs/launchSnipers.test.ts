@@ -15,6 +15,7 @@ import {
   launchSnipersFromCache,
   resetLaunchSnipersCache,
   resolveLaunchSnipers,
+  DEEP_READ_MIN_LAUNCH_AGE_MS,
   sniperShareUnobtainable,
   sniperWalletsFromCache,
   takeSniperReadStats,
@@ -164,8 +165,9 @@ describe("resolveLaunchSnipers", () => {
       now: 0,
     });
     expect(f.getLaunchBuyersBatch).toHaveBeenLastCalledWith(["C", "A"], 25, {
-      // Only the contender's pages are kept for the trade tape.
+      // Only the contender's pages are kept for the trade tape, and only its first read is deep.
       tapeSeeds: new Set(["C"]),
+      deep: new Set(["C"]),
     });
     expect([...first.keys()].sort()).toEqual(["A", "C"]);
     await resolveLaunchSnipers(groups, f.helius, {
@@ -266,6 +268,81 @@ describe("resolveLaunchSnipers", () => {
     });
     expect(getTokenAccountBalances.mock.calls[0]![0]).toEqual(expect.arrayContaining(["A-p0", "A-q0"]));
     expect(blockZeroWalletsFromCache("A")).toEqual(new Set(["A-w0", "A-a0", "A-p", "A-p0", "A-q", "A-q0"]));
+  });
+
+  // User decision 2026-12-10: stage two of the launch read, for a contender whose wash is unknown.
+  it("reads a contender's unknown wash once more, deep, once its window has closed", async () => {
+    const launchAt = new Date(1_000_000);
+    let washed = false;
+    const reading = (mint: string): LaunchBuyersResult => ({
+      status: "found",
+      complete: true,
+      buyers: buyers(mint, 25),
+      launchAt,
+      ...LAUNCH,
+      ...(washed
+        ? {
+            washRule: WASH_RULE,
+            washSold: 12_000,
+            washRebuyers: [{ wallet: `${mint}-x`, tokenAccount: `${mint}-x0`, bought: 12_000, slot: 105 }],
+          }
+        : {}),
+    });
+    const getLaunchBuyersBatch = vi.fn(async (mints: string[]) => new Map(mints.map((m) => [m, reading(m)])));
+    const getTokenAccountBalances = vi.fn(
+      async (accounts: string[]) => new Map(accounts.map((a) => [a, 1000])),
+    );
+    const helius = { getLaunchBuyersBatch, getTokenAccountBalances } as unknown as HeliusClient;
+    const contender = [{ mintAddress: "A", contender: true }];
+    const at = (ms: number) =>
+      resolveLaunchSnipers(contender, helius, { ...opts, now: launchAt.getTime() + ms });
+
+    // Read 3s after launch: deep, but the window hadn't closed, so it isn't spent.
+    await at(3_000);
+    expect(getLaunchBuyersBatch).toHaveBeenLastCalledWith(
+      ["A"],
+      25,
+      expect.objectContaining({ deep: new Set(["A"]) }),
+    );
+    // Still inside DEEP_READ_MIN_LAUNCH_AGE_MS: no read.
+    await at(DEEP_READ_MIN_LAUNCH_AGE_MS - 1);
+    expect(getLaunchBuyersBatch).toHaveBeenCalledTimes(1);
+    // Past it, the complete list is read once more, deep, and the wash lands.
+    washed = true;
+    const out = (await at(DEEP_READ_MIN_LAUNCH_AGE_MS + 1_000)).get("A")!;
+    expect(getLaunchBuyersBatch).toHaveBeenCalledTimes(2);
+    expect(getLaunchBuyersBatch).toHaveBeenLastCalledWith(
+      ["A"],
+      25,
+      expect.objectContaining({ deep: new Set(["A"]) }),
+    );
+    expect(out).toMatchObject({ washSoldPct: 12, washHeldPct: 1 });
+    // Paid once: never again, even had the wash stayed unknown.
+    await at(DEEP_READ_MIN_LAUNCH_AGE_MS + 60_000);
+    expect(getLaunchBuyersBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives a coin that isn't a contender no deep read", async () => {
+    const reading = (mint: string): LaunchBuyersResult => ({
+      status: "found",
+      complete: true,
+      buyers: buyers(mint, 25),
+      launchAt: new Date(0),
+      ...LAUNCH,
+    });
+    const getLaunchBuyersBatch = vi.fn(async (mints: string[]) => new Map(mints.map((m) => [m, reading(m)])));
+    const getTokenAccountBalances = vi.fn(
+      async (accounts: string[]) => new Map(accounts.map((a) => [a, 1000])),
+    );
+    const helius = { getLaunchBuyersBatch, getTokenAccountBalances } as unknown as HeliusClient;
+    await resolveLaunchSnipers([{ mintAddress: "A", contender: false }], helius, { ...opts, now: 60_000 });
+    expect(getLaunchBuyersBatch).toHaveBeenLastCalledWith(
+      ["A"],
+      25,
+      expect.objectContaining({ deep: new Set() }),
+    );
+    await resolveLaunchSnipers([{ mintAddress: "A", contender: false }], helius, { ...opts, now: 120_000 });
+    expect(getLaunchBuyersBatch).toHaveBeenCalledTimes(1);
   });
 
   it("reads the washed bundle's held share with the first buyers' balances", async () => {
