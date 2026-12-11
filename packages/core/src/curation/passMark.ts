@@ -32,9 +32,9 @@ import type { ContestantSpec } from "./contestants.js";
  * until then. By 12-11 it had benched 28 seats and left 9 calling (alerts at 0.4x): the field's
  * live lift had worn down from about 1.3 to about 1.15 since late November, and at 600-900 calls a
  * week a 1.1 lower bound takes an actual lift near 1.25, so seats hitting 2x 12-25% more often than
- * the market (momentum, forest, rules, the wide seats) sat out. Meanwhile seats under 300 calls
- * weren't judged live at all, and three calling below the market (quad-check 16.3% on 104, gems 1
- * of 12) kept calling; the thin-record line closes that.
+ * the market (momentum, forest, rules, the wide seats) sat out. Meanwhile a seat under 300 calls
+ * wasn't judged live at all, so one with 100-299 calls could call at any rate; the thin-record
+ * line closes that.
  *
  * "Its calls" are the decision moments where the seat's score cleared its own cutoff
  * (CandidateOutcome.seatCalls), not its alerts: a benched seat sends nothing, so an alert record
