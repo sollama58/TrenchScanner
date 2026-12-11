@@ -222,7 +222,7 @@ function SettingsForm({ onSaved }: { onSaved: () => void }) {
           <div className="util-grid">
             {field("minMcap", "Minimum market cap ($)")}
             {field("minLiquidity", "Minimum liquidity ($)")}
-            {field("shortlistSize", "Holder-check shortlist")}
+            {field("shortlistSize", "Extra best-scoring coins to holder-check")}
             {field("dailyCredits", "Helius credits a day")}
           </div>
           <label className="field">

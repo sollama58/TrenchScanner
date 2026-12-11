@@ -1,10 +1,12 @@
 /**
- * New Pairs' holder check run: the shortlisted tokens that are due, best first, until the run's
+ * New Pairs' holder check run: the shortlisted tokens (every coin the list can show, plus the best
+ * scoring) that are due, never-checked first, until the run's
  * limits or the day's budget stop it (holders.ts has the math and the budget's rules).
  */
 
 import { prisma } from "../db.js";
 import { addCredits, creditsSpentToday } from "./credits.js";
+import { NEWPAIR_LIST_MIN_MCAP, NEWPAIR_WINDOWS } from "./read.js";
 import {
   DISCOVERY_RESERVE,
   HOLDERS_CREDIT_SOURCE,
@@ -176,8 +178,19 @@ export function createHolderJob(deps: HolderJobDeps) {
     >`SELECT t."id", t."mint", t."graduatedAt", t."score", t."priceUsd", t."devWallet",
         (SELECT MAX(s."takenAt") FROM "NewPairHolderSample" s WHERE s."tokenId" = t."id") AS "lastSampleAt"
       FROM "NewPairToken" t
-      WHERE t."status" = 'active' AND NOT t."rugged" AND NOT t."hidden" AND t."unlistedReason" IS NULL AND t."score" IS NOT NULL
-      ORDER BY t."score" DESC, t."id" LIMIT ${size}`;
+      WHERE t."status" = 'active' AND NOT t."hidden" AND t."unlistedReason" IS NULL AND t."score" IS NOT NULL
+        AND (
+          -- Every coin the list or the base view can show (owner ask 2026-12-11: "run rug checks on all
+          -- the new pairs we are showing"), rugged ones included since the base view keeps those with
+          -- liquidity. Before, only the best \`size\` were checked, and LIFT (one wallet on 76%) was
+          -- listed unchecked.
+          (t."mcap" >= ${NEWPAIR_LIST_MIN_MCAP} AND t."graduatedAt" >= ${new Date(now() - NEWPAIR_WINDOWS["14d"])})
+          -- and, as before, the best-scoring ones (the admin's shortlist size)
+          OR t."id" IN (SELECT b."id" FROM "NewPairToken" b
+            WHERE b."status" = 'active' AND NOT b."rugged" AND NOT b."hidden" AND b."unlistedReason" IS NULL AND b."score" IS NOT NULL
+            ORDER BY b."score" DESC, b."id" LIMIT ${size})
+        )
+      ORDER BY t."score" DESC, t."id"`;
     return rows.map((r) => ({
       ...r,
       graduatedAt: r.graduatedAt.getTime(),
@@ -230,5 +243,11 @@ export function createHolderJob(deps: HolderJobDeps) {
     return tally;
   }
 
-  return { run, checkToken, creditsLeft };
+  return {
+    run,
+    checkToken,
+    creditsLeft,
+    /** The coins a run would consider, best score first. */
+    shortlist: async () => loadShortlist(await deps.shortlistSize()),
+  };
 }
