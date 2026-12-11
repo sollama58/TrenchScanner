@@ -7,7 +7,9 @@ import {
   sparkPath,
   statDelta,
   statText,
+  trailingMean,
   TRENCH_STATS,
+  type StatKey,
   type StatSpec,
   type TrenchWeekAnswer,
 } from "../marketBar";
@@ -19,11 +21,18 @@ import { ShareButton } from "./ShareImageDialog";
  * two summed hours, each against the same two hours 2h, 6h, 24h, 48h, 72h and a week earlier, with
  * the week's trend behind it as a line of back-to-back two-hour windows. Aggregates only, read from
  * `${base}/market/trench/week` (apps/api/src/marketBar.ts buildTrenchWeek).
+ *
+ * Laid out as one table and one chart (user ask 2026-12-11): six tiles each holding six tiny delta
+ * boxes wrapped "vs 24h" and "▼11pt" into each other, and six 56px sparklines of 84 noisy windows
+ * read as scribble. The table gives every comparison a real cell, and the chart shows the stat the
+ * reader picks at full width, smoothed over 12 hours with the raw windows faint behind it.
  */
 
 const POLL_MS = 5 * 60_000;
-const SPARK_W = 240;
-const SPARK_H = 56;
+const CHART_W = 720;
+const CHART_H = 160;
+/** The smoothed line's trailing window, in two-hour steps: 12 hours. */
+const SMOOTH_STEPS = 6;
 
 /** "13:00": the windows start and end on the hour. */
 const hhmm = (iso: string) =>
@@ -34,6 +43,7 @@ const windowText = (from: string, to: string) =>
 
 export function TrenchWeek({ base }: { base: string }) {
   const q = usePolling<TrenchWeekAnswer>(`${base}/market/trench/week`, POLL_MS);
+  const [pick, setPick] = useState<StatKey>("hit2xPct");
   const d = q.data;
   if (!d) {
     // Informational, like the gauge: a failed read leaves the rest of the weather standing.
@@ -41,6 +51,7 @@ export function TrenchWeek({ base }: { base: string }) {
     return <Skeleton lines={3} height={64} />;
   }
   const cur = d.current;
+  const spec = TRENCH_STATS.find((s) => s.key === pick) ?? TRENCH_STATS[0]!;
   return (
     <div className={`lh-trench${q.stale ? " stale" : ""}`} aria-busy={q.stale}>
       <div className="lh-trench-head">
@@ -58,112 +69,220 @@ export function TrenchWeek({ base }: { base: string }) {
           render={() => import("./lighthouseCards").then((m) => m.renderTrenchWeekCard(d))}
         />
       </div>
-      <div className="lh-trench-grid">
-        {TRENCH_STATS.map((s) => (
-          <StatTile key={s.key} spec={s} data={d} />
-        ))}
-      </div>
+      <CompareTable data={d} pick={spec.key} onPick={setPick} />
+      <WeekChart spec={spec} data={d} onPick={setPick} />
       <p className="faint small lh-trench-foot">
         {cur.samples.graded.toLocaleString()} graded calls · {cur.samples.screened.toLocaleString()} tokens
-        screened in the window. The line is the last week in {d.windowHours}-hour steps; hover it to read any
-        of them. Rates need {d.minSample}+ graded calls, and the newest hours keep grading for an hour. They
-        count each coin's decision moments; the market weather also counts the hourly re-reads of every coin
-        in the band, older ones included, so its 2x rate reads lower.
+        screened in the window. Each change is now minus then: runners in runners, the rest in percentage
+        points; hover a cell for the earlier value. Rates need {d.minSample}+ graded calls, and the newest
+        hours keep grading for an hour. They count each coin's decision moments; the market weather also
+        counts the hourly re-reads of every coin in the band, older ones included, so its 2x rate reads lower.
       </p>
     </div>
   );
 }
 
-function StatTile({ spec, data }: { spec: StatSpec; data: TrenchWeekAnswer }) {
+/** Every stat against every earlier window: one row a stat, one column a window. */
+function CompareTable({
+  data,
+  pick,
+  onPick,
+}: {
+  data: TrenchWeekAnswer;
+  pick: StatKey;
+  onPick: (k: StatKey) => void;
+}) {
+  return (
+    <div className="lh-trench-scroll">
+      <table className="lh-trench-table">
+        <thead>
+          <tr>
+            <th scope="col" className="lh-tt-stat">
+              <span className="sr-only">Stat</span>
+            </th>
+            <th scope="col" className="lh-tt-now">
+              Now
+            </th>
+            {data.compare.map((c) => (
+              <th key={c.hoursAgo} scope="col" title={windowText(c.from, c.to)}>
+                vs {agoLabel(c.hoursAgo)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {TRENCH_STATS.map((spec) => {
+            const now = data.current.stats[spec.key];
+            const on = spec.key === pick;
+            return (
+              <tr key={spec.key} className={on ? "on" : undefined}>
+                <th scope="row" className="lh-tt-stat">
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    title={`${spec.title}. Show its week below.`}
+                    onClick={() => onPick(spec.key)}
+                  >
+                    {spec.label}
+                  </button>
+                </th>
+                <td className="num lh-tt-now">{statText(spec, now)}</td>
+                {data.compare.map((c) => (
+                  <DeltaCell key={c.hoursAgo} spec={spec} now={now} window={c} />
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function DeltaCell({
+  spec,
+  now,
+  window: c,
+}: {
+  spec: StatSpec;
+  now: number | null;
+  window: TrenchWeekAnswer["compare"][number];
+}) {
+  const then = c.stats[spec.key];
+  const dl = statDelta(spec, now, then);
+  const words =
+    dl.value === null
+      ? `no reading ${agoWords(c.hoursAgo)} ago`
+      : dl.dir === "flat"
+        ? `about the same as ${agoWords(c.hoursAgo)} ago`
+        : `${dl.dir === "up" ? "up" : "down"} ${deltaText(dl)} on ${agoWords(c.hoursAgo)} ago`;
+  return (
+    <td
+      className={`num lh-tt-delta ${dl.tone ?? ""}`}
+      title={`${windowText(c.from, c.to)}: ${statText(spec, then)} (${words})`}
+    >
+      {dl.dir === null ? (
+        <span className="faint">–</span>
+      ) : dl.dir === "flat" ? (
+        <span className="faint">≈</span>
+      ) : (
+        <>
+          <span aria-hidden className="lh-tt-arrow">
+            {dl.dir === "up" ? "▲" : "▼"}
+          </span>
+          {deltaText(dl)}
+        </>
+      )}
+      <span className="sr-only">{words}</span>
+    </td>
+  );
+}
+
+/** One stat's week at full width: the 12-hour trend, the raw windows faint behind, and a readout. */
+function WeekChart({
+  spec,
+  data,
+  onPick,
+}: {
+  spec: StatSpec;
+  data: TrenchWeekAnswer;
+  onPick: (k: StatKey) => void;
+}) {
   const [hover, setHover] = useState<number | null>(null);
   const gradId = useId();
-  const now = data.current.stats[spec.key];
   const values = data.series.map((w) => w.stats[spec.key]);
-  const line = sparkPath(values, SPARK_W, SPARK_H, spec.kind === "count");
+  const smooth = trailingMean(values, SMOOTH_STEPS);
+  const zero = spec.kind === "count";
+  // The raw windows set the scale; the smoothed line is drawn on the same one.
+  const raw = sparkPath(values, CHART_W, CHART_H, zero);
+  const line = sparkPath(smooth, CHART_W, CHART_H, zero, [raw.lo, raw.hi]);
   const last = values.length - 1;
   const at = hover ?? last;
-  const atValue = values[at] ?? null;
-  const shown = hover === null ? now : atValue;
+  const w = data.series[at];
+  const atRaw = values[at] ?? null;
+  const atSmooth = smooth[at] ?? null;
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     setHover(Math.round(t * last));
   };
-  const w = data.series[at];
+  // A tick at each local midnight inside the week.
+  const ticks: { i: number; label: string }[] = [];
+  data.series.forEach((s, i) => {
+    if (i === 0) return;
+    const prev = new Date(data.series[i - 1]!.from);
+    const here = new Date(s.from);
+    if (here.getDate() !== prev.getDate()) {
+      ticks.push({ i, label: here.toLocaleDateString([], { weekday: "short" }) });
+    }
+  });
   return (
-    <div className="lh-trench-tile">
-      <div className="lh-trench-top">
-        <div className="lh-trench-read">
-          <span className="lh-trench-label" title={spec.title}>
-            {spec.label}
-          </span>
-          <span className={`num lh-trench-value${hover === null ? "" : " past"}`}>
-            {statText(spec, shown)}
-          </span>
-          <span className="faint lh-trench-when">
-            {hover === null || !w ? "now" : windowText(w.from, w.to)}
-          </span>
+    <div className="lh-week">
+      <div className="lh-week-head">
+        <div className="segmented small wrap lh-week-pick" role="tablist" aria-label="Stat to chart">
+          {TRENCH_STATS.map((s) => (
+            <button
+              key={s.key}
+              type="button"
+              role="tab"
+              aria-selected={s.key === spec.key}
+              className={s.key === spec.key ? "on" : ""}
+              onClick={() => onPick(s.key)}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="lh-week-read" aria-live="polite">
+          <span className="faint">{hover === null || !w ? "Now" : windowText(w.from, w.to)}</span>
+          <span className="num lh-week-value">{statText(spec, atRaw)}</span>
+          <span className="faint num">12h avg {statText(spec, atSmooth)}</span>
+        </div>
+      </div>
+      <div className="lh-week-plot">
+        <div className="lh-week-axis num faint" aria-hidden>
+          <span>{statText(spec, raw.hi)}</span>
+          <span>{statText(spec, raw.lo)}</span>
         </div>
         <svg
-          className="lh-spark"
-          viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
+          className="lh-week-svg"
+          viewBox={`0 0 ${CHART_W} ${CHART_H}`}
           preserveAspectRatio="none"
           role="img"
-          aria-label={`${spec.label} over the last week, in ${data.windowHours}-hour steps`}
+          aria-label={`${spec.label} over the last week, in ${data.windowHours}-hour steps, with a 12-hour average`}
           onPointerMove={move}
           onPointerDown={move}
           onPointerLeave={() => setHover(null)}
         >
           <defs>
             <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0" stopColor="currentColor" stopOpacity="0.28" />
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.22" />
               <stop offset="1" stopColor="currentColor" stopOpacity="0" />
             </linearGradient>
           </defs>
+          {ticks.map((t) => (
+            <line key={t.i} className="lh-week-grid" x1={raw.x(t.i)} x2={raw.x(t.i)} y1={0} y2={CHART_H} />
+          ))}
+          <path className="lh-week-raw" d={raw.d} />
           <path d={line.area} fill={`url(#${gradId})`} stroke="none" />
-          <path className="lh-spark-line" d={line.d} />
+          <path className="lh-week-line" d={line.d} />
           {hover !== null && (
-            <line className="lh-spark-rule" x1={line.x(at)} x2={line.x(at)} y1={0} y2={SPARK_H} />
+            <line className="lh-spark-rule" x1={raw.x(at)} x2={raw.x(at)} y1={0} y2={CHART_H} />
           )}
-          {atValue !== null && (
-            <circle className="lh-spark-dot" cx={line.x(at)} cy={line.y(atValue)} r={3.2} />
+          {/* A round-capped dot-length stroke, not a circle: the box stretches (preserveAspectRatio
+              none), which would squash a circle into an oval; a non-scaling stroke stays round. */}
+          {atRaw !== null && (
+            <path className="lh-week-dot" d={`M${raw.x(at).toFixed(1)} ${raw.y(atRaw).toFixed(1)}l0.01 0`} />
           )}
         </svg>
+        <div className="lh-week-ticks faint" aria-hidden>
+          {ticks.map((t) => (
+            <span key={t.i} style={{ left: `${(raw.x(t.i) / CHART_W) * 100}%` }}>
+              {t.label}
+            </span>
+          ))}
+        </div>
       </div>
-      <ul className="lh-trench-deltas" aria-label={`${spec.label} against earlier windows`}>
-        {data.compare.map((c) => {
-          const then = c.stats[spec.key];
-          const dl = statDelta(spec, now, then);
-          const words =
-            dl.value === null
-              ? `no reading ${agoWords(c.hoursAgo)} ago`
-              : dl.dir === "flat"
-                ? `about the same as ${agoWords(c.hoursAgo)} ago`
-                : `${dl.dir === "up" ? "up" : "down"} ${deltaText(dl)} on ${agoWords(c.hoursAgo)} ago`;
-          return (
-            <li
-              key={c.hoursAgo}
-              className={`lh-trench-delta ${dl.tone ?? ""}`}
-              title={`${windowText(c.from, c.to)}: ${statText(spec, then)} (${words})`}
-            >
-              <span className="lh-trench-ago">vs {agoLabel(c.hoursAgo)}</span>
-              <span className="num lh-trench-chg">
-                {dl.dir === null ? (
-                  <span className="faint">–</span>
-                ) : dl.dir === "flat" ? (
-                  <span className="faint">≈</span>
-                ) : (
-                  <>
-                    <span aria-hidden>{dl.dir === "up" ? "▲" : "▼"}</span>
-                    {deltaText(dl)}
-                  </>
-                )}
-              </span>
-              <span className="sr-only">{words}</span>
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }
