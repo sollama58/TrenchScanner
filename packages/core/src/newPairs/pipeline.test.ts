@@ -118,6 +118,15 @@ describe.skipIf(!dbAvailable)("New Pairs pipeline on the database", () => {
     await prisma.newPairToken.update({ where: { mint: GOOD }, data: { mcap: 100_000 } });
   });
 
+  it("lists a token only while it has 250 holders or more", async () => {
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { holderCount: 249 } });
+    expect(await listed()).toEqual([]);
+    expect(await buildNewPairToken(GOOD)).toBeNull();
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { holderCount: 250 } });
+    expect(await listed()).toEqual([GOOD]);
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { holderCount: 400 } });
+  });
+
   it("cuts a fake holder book once a top-holder sample shows one", async () => {
     const token = await prisma.newPairToken.findUniqueOrThrow({
       where: { mint: GOOD },
