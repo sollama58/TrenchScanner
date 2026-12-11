@@ -687,6 +687,28 @@ export interface TradeShapeFeatures {
   shapeSoldOutShare: number | null;
   /** The five largest bags built on the page, as a share of every bag built on it, 0-1. */
   shapeTop5HoldShare: number | null;
+  /**
+   * The flip readings (drift study 2026-12-11, notes/drift-2026-12-11/README.md): who is trading
+   * both sides of the last 30 seconds to 2 minutes. Read from the same page, over trades of
+   * SHAPE_FLIP_MIN_SOL or more only. Recorded only (curation/features.ts TRADE_FLIP_FEATURES).
+   *
+   * Buys per wallet that bought in the last 2 minutes.
+   */
+  shapeBuysPerBuyer2m: number | null;
+  /** Sold SOL's share of all SOL traded in the last minute / 2 minutes, 0-1. */
+  shapeSellShare1m: number | null;
+  shapeSellShare2m: number | null;
+  /** Distinct wallets that sold in the last 30 s (scaled on a shorter page). */
+  shapeSellers30s: number | null;
+  /** Of the wallets that bought in the last 30 s / 2 minutes, the share that also sold in it, 0-1. */
+  shapeFlipShare30s: number | null;
+  shapeFlipShare2m: number | null;
+  /** The SOL those wallets both bought and sold in the last 30 s, as a share of its buy SOL, 0-1. */
+  shapeFlipSol30s: number | null;
+  /** The share of the last minute's buys at its most common size (to 0.01 SOL); 5 buys or more. */
+  shapeSameSizeShare1m: number | null;
+  /** The median buy over the last 2 minutes, in SOL; null with no buy. */
+  shapeMedBuySol2m: number | null;
 }
 
 export const EMPTY_TRADE_SHAPE: TradeShapeFeatures = {
@@ -707,6 +729,15 @@ export const EMPTY_TRADE_SHAPE: TradeShapeFeatures = {
   shapeBuyAccel30s: null,
   shapeSoldOutShare: null,
   shapeTop5HoldShare: null,
+  shapeBuysPerBuyer2m: null,
+  shapeSellShare1m: null,
+  shapeSellShare2m: null,
+  shapeSellers30s: null,
+  shapeFlipShare30s: null,
+  shapeFlipShare2m: null,
+  shapeFlipSol30s: null,
+  shapeSameSizeShare1m: null,
+  shapeMedBuySol2m: null,
 };
 
 /** A buy this size or larger is a big one (the study's cut). */
@@ -714,6 +745,14 @@ export const SHAPE_BIG_BUY_SOL = 1;
 /** A wallet left with this share of what it bought, or less, has sold out (the study's cut). */
 export const SHAPE_SOLD_OUT_SHARE = 0.05;
 const SHAPE_WINDOW_MS = 60_000;
+/**
+ * The flip readings count trades of this size or more only: the post-call trade tape the study
+ * measured them on leaves out dust (wallets/tradeTape.ts TAPE_MIN_SOL), so a reading over every
+ * trade would not be the one that tested.
+ */
+export const SHAPE_FLIP_MIN_SOL = 0.05;
+/** Buys a same-size share needs. */
+const SAME_SIZE_MIN_BUYS = 5;
 
 const round3 = (v: number) => Math.round(v * 1_000) / 1_000;
 
@@ -830,7 +869,86 @@ export function chainTradeShape(
       out.shapeTop5HoldShare = round3(left.slice(0, 5).reduce((sum, v) => sum + v, 0) / held);
     }
   }
+  Object.assign(out, flipReadings(sorted, now, complete));
   return out;
+}
+
+type FlipFields = Pick<
+  TradeShapeFeatures,
+  | "shapeBuysPerBuyer2m"
+  | "shapeSellShare1m"
+  | "shapeSellShare2m"
+  | "shapeSellers30s"
+  | "shapeFlipShare30s"
+  | "shapeFlipShare2m"
+  | "shapeFlipSol30s"
+  | "shapeSameSizeShare1m"
+  | "shapeMedBuySol2m"
+>;
+
+/**
+ * The flip readings over a page's trades sorted oldest first (see TradeShapeFeatures). As with the
+ * rest of the shape, a page that does not reach back a full window reads over the span it covers:
+ * shares and medians as they are, the sellers count scaled to the window.
+ */
+function flipReadings(sorted: readonly ChainFlowTrade[], now: number, complete: boolean): FlipFields {
+  const trades = sorted.filter((t) => t.sol >= SHAPE_FLIP_MIN_SOL);
+  const oldest = sorted[0]!.atMs;
+  const window = (ms: number) => {
+    const whole = complete || oldest < now - ms;
+    const span = whole ? ms : Math.max(1_000, now - oldest);
+    const inWindow = trades.filter((t) => t.atMs >= now - span);
+    const bought = new Map<string, { sol: number; buys: number }>();
+    const sold = new Map<string, number>();
+    let buySol = 0;
+    let sellSol = 0;
+    for (const t of inWindow) {
+      if (t.side === "buy") {
+        const w = bought.get(t.wallet) ?? { sol: 0, buys: 0 };
+        w.sol += t.sol;
+        w.buys += 1;
+        bought.set(t.wallet, w);
+        buySol += t.sol;
+      } else {
+        sold.set(t.wallet, (sold.get(t.wallet) ?? 0) + t.sol);
+        sellSol += t.sol;
+      }
+    }
+    let flippers = 0;
+    let flipSol = 0;
+    for (const [wallet, w] of bought) {
+      const out = sold.get(wallet);
+      if (out === undefined) continue;
+      flippers += 1;
+      flipSol += Math.min(w.sol, out);
+    }
+    const buys = inWindow.filter((t) => t.side === "buy").map((t) => t.sol);
+    return { span, ms, bought, sold, buySol, sellSol, flippers, flipSol, buys };
+  };
+  const w30 = window(30_000);
+  const w1 = window(60_000);
+  const w2 = window(120_000);
+  const share = (part: number, whole: number) => (whole > 0 ? round3(part / whole) : null);
+  let sameSize: number | null = null;
+  if (w1.buys.length >= SAME_SIZE_MIN_BUYS) {
+    const sizes = new Map<number, number>();
+    for (const sol of w1.buys) {
+      const key = Math.round(sol * 100);
+      sizes.set(key, (sizes.get(key) ?? 0) + 1);
+    }
+    sameSize = round3(Math.max(...sizes.values()) / w1.buys.length);
+  }
+  return {
+    shapeBuysPerBuyer2m: w2.bought.size > 0 ? round3(w2.buys.length / w2.bought.size) : null,
+    shapeSellShare1m: share(w1.sellSol, w1.buySol + w1.sellSol),
+    shapeSellShare2m: share(w2.sellSol, w2.buySol + w2.sellSol),
+    shapeSellers30s: round3((w30.sold.size * w30.ms) / w30.span),
+    shapeFlipShare30s: share(w30.flippers, w30.bought.size),
+    shapeFlipShare2m: share(w2.flippers, w2.bought.size),
+    shapeFlipSol30s: share(w30.flipSol, w30.buySol),
+    shapeSameSizeShare1m: sameSize,
+    shapeMedBuySol2m: median(w2.buys),
+  };
 }
 
 /**

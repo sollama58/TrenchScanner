@@ -509,6 +509,32 @@ export const TRADE_SHAPE_FEATURES = [
 ] as const satisfies readonly (keyof TradeShapeFeatures)[];
 
 /**
+ * Added 2026-12-11 (drift study, notes/drift-2026-12-11/README.md, after the owner's pick "Build
+ * and backtest first-minute features"): who trades both sides of the last 30 seconds to 2 minutes, read from the
+ * same page as the trade shape (curation/tradeFlow.ts chainTradeShape; no new read). Since late
+ * November the models' inputs have nearly stopped separating winners among the coins they call
+ * (AUC 0.53-0.54 on hit2xIn15m); on the post-call trade tape, readings like these took that to
+ * 0.58-0.59 (+0.053 out of time, 95% 0.025-0.085), carried by buys per wallet, the sell share,
+ * same-size buys and wallets flipping in and out. The gain faded on the newest days the tape
+ * reached, so it is not proved. Null without a page read in the last five minutes, and on every
+ * row banked before. Never backfilled.
+ *
+ * Recorded only (RETIRED_LEARNER_INPUTS) until a week of decision rows shows the live readings
+ * hold what the tape measured.
+ */
+export const TRADE_FLIP_FEATURES = [
+  "shapeBuysPerBuyer2m",
+  "shapeSellShare1m",
+  "shapeSellShare2m",
+  "shapeSellers30s",
+  "shapeFlipShare30s",
+  "shapeFlipShare2m",
+  "shapeFlipSol30s",
+  "shapeSameSizeShare1m",
+  "shapeMedBuySol2m",
+] as const satisfies readonly (keyof TradeShapeFeatures)[];
+
+/**
  * Added 2026-12-04 (coin simulator study 2026-12-03, notes/coin-simulator-2026-12/README.md
  * section 4 item 2; owner pick "Store stream and record buyer mix"): the buyer mix on the page of
  * newest trades the live tape already holds (wallets/webs.ts buyerMixReading; no new read), read
@@ -855,6 +881,7 @@ export const CANDIDATE_FEATURE_NAMES = [
   ...GROUP_HOLD_FEATURES,
   ...COHORT_FEATURES,
   ...TRADE_SHAPE_FEATURES,
+  ...TRADE_FLIP_FEATURES,
   ...BUYER_MIX_FEATURES,
   ...WASHED_BUNDLE_FEATURES,
   ...BLOCK_ONE_FEATURES,
@@ -1037,6 +1064,9 @@ export const RETIRED_LEARNER_INPUTS: ReadonlySet<CandidateFeatureName> = new Set
   // The buyer mix (BUYER_MIX_FEATURES, added 2026-12-04, coin simulator study): recorded only,
   // the owner's terms. Offline it added +0.017 AUC and nothing at the top of the ranking.
   ...BUYER_MIX_FEATURES,
+  // The flip readings (TRADE_FLIP_FEATURES, added 2026-12-11, drift study): recorded only until a
+  // week of decision rows shows they hold live.
+  ...TRADE_FLIP_FEATURES,
   // Block one (BLOCK_ONE_FEATURES, added 2026-12-08, user ask): recorded only, on the same terms.
   ...BLOCK_ONE_FEATURES,
   // The hidden Wallet Score of the newest buyers (added 2026-10-16, user ask): recorded first, on
@@ -2159,6 +2189,15 @@ export const FRIENDLY_FEATURE_LABELS: Partial<Record<CandidateFeatureName, strin
   shapeBuyAccel30s: "buys, newest 30s against the 30s before",
   shapeSoldOutShare: "recent buyers already sold out",
   shapeTop5HoldShare: "top five bags' share of recent buyers' holdings",
+  shapeBuysPerBuyer2m: "buys per buying wallet (2m)",
+  shapeSellShare1m: "sold SOL's share of SOL traded (1m)",
+  shapeSellShare2m: "sold SOL's share of SOL traded (2m)",
+  shapeSellers30s: "selling wallets (30s)",
+  shapeFlipShare30s: "buyers that also sold (30s)",
+  shapeFlipShare2m: "buyers that also sold (2m)",
+  shapeFlipSol30s: "SOL flipped in and out, share of buy SOL (30s)",
+  shapeSameSizeShare1m: "buys at the most common size (1m)",
+  shapeMedBuySol2m: "median buy, SOL (2m)",
   cohortRecentBuyersPct: "recent buyers in a recurring cohort",
   cohortRecentMaxSize: "largest recurring cohort among recent buyers",
   cohortCreatorLinked: "a recent buyers' cohort includes a creator",
@@ -2323,7 +2362,7 @@ export function scoredFromFeatures(
       CURVE_PATH_FEATURES.map((k) => [k, num(k) ?? null]),
     ) as unknown as CurvePathFeatures,
     tradeShape: Object.fromEntries(
-      TRADE_SHAPE_FEATURES.map((k) => [k, num(k) ?? null]),
+      [...TRADE_SHAPE_FEATURES, ...TRADE_FLIP_FEATURES].map((k) => [k, num(k) ?? null]),
     ) as unknown as TradeShapeFeatures,
     buyerMix: Object.fromEntries(
       BUYER_MIX_FEATURES.map((k) => [k, num(k) ?? null]),
@@ -2642,6 +2681,9 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     ...(Object.fromEntries(
       TRADE_SHAPE_FEATURES.map((k) => [k, (scored.tradeShape ?? EMPTY_TRADE_SHAPE)[k]]),
     ) as Record<(typeof TRADE_SHAPE_FEATURES)[number], number | null>),
+    ...(Object.fromEntries(
+      TRADE_FLIP_FEATURES.map((k) => [k, (scored.tradeShape ?? EMPTY_TRADE_SHAPE)[k]]),
+    ) as Record<(typeof TRADE_FLIP_FEATURES)[number], number | null>),
     ...(Object.fromEntries(
       BUYER_MIX_FEATURES.map((k) => [k, (scored.buyerMix ?? EMPTY_BUYER_MIX)[k]]),
     ) as Record<(typeof BUYER_MIX_FEATURES)[number], number | null>),
