@@ -37,10 +37,17 @@ const HISTORY_ROWS = 30;
  */
 export const NEWPAIR_LIST_MIN_MCAP = 10_000;
 
+/**
+ * The holders a token must have now to be listed (owner decision 2026-12-11). TFEX (7hFaGT...)
+ * passed every holder cut with a top ten of 24%, yet had 163 holders at a $135k market cap, no
+ * organic volume and Jupiter-tagged insiders on 35%: a coin that few wallets is held by its own.
+ */
+export const NEWPAIR_LIST_MIN_HOLDERS = 250;
+
 // What a listed token is: found, above the floors at some point, scored, passing the safety cuts,
-// worth NEWPAIR_LIST_MIN_MCAP now
+// worth NEWPAIR_LIST_MIN_MCAP and held by NEWPAIR_LIST_MIN_HOLDERS now
 const LISTED = Prisma.sql`t."status" = 'active' AND t."unlistedReason" IS NULL AND NOT t."hidden" AND t."score" IS NOT NULL
-  AND t."mcap" >= ${NEWPAIR_LIST_MIN_MCAP}`;
+  AND t."mcap" >= ${NEWPAIR_LIST_MIN_MCAP} AND t."holderCount" >= ${NEWPAIR_LIST_MIN_HOLDERS}`;
 
 interface Row {
   id: bigint;
@@ -300,6 +307,7 @@ export async function buildNewPairToken(mint: string, { now = Date.now() } = {})
   const r = rows[0];
   if (!r || r.status !== "active" || r.unlistedReason || r.hidden || r.score == null) return null;
   if (r.mcap == null || r.mcap < NEWPAIR_LIST_MIN_MCAP) return null;
+  if (r.holderCount == null || r.holderCount < NEWPAIR_LIST_MIN_HOLDERS) return null;
   const [history, entries, prevEntries, series, rank] = await Promise.all([
     prisma.newPairHolderSample.findMany({
       where: { tokenId: r.id },
