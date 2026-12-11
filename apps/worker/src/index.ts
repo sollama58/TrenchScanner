@@ -1504,6 +1504,7 @@ async function main() {
       {
         helius: env.HELIUS_API_KEY ? new HeliusClient({ apiKey: env.HELIUS_API_KEY }) : null,
         jupiter: jupiter ?? null,
+        geckoTerminal,
       },
       {
         creditCeiling: env.NEWPAIRS_HELIUS_DAILY_CREDITS,

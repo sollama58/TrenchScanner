@@ -241,6 +241,39 @@ export class GeckoTerminalClient {
   }
 
   /**
+   * `pool`'s hourly OHLCV, the newest 1,000 hours (about 41 days), `token` priced in USD, for New
+   * Pairs' history backfill (newPairs/backfill.ts, owner's go-ahead 2026-12-11). Always the free
+   * API: with a key on the free gate the chart backfill also uses, so it spends no paid credits;
+   * without one on the background gate, so it never takes the scan's share of the per-IP limit.
+   * Throws RateGateDeadlineError when no slot opens within `waitMs`; null when the pool is unknown.
+   */
+  async poolHourCandles(pool: string, token: string, waitMs = 10_000): Promise<unknown> {
+    const deadline = Date.now() + waitMs;
+    const gate = this.keyed
+      ? {
+          acquire: () => this.freeGate.acquire(deadline),
+          throttled: (ms: number) => this.freeGate.throttled(ms),
+        }
+      : {
+          acquire: () => this.backgroundGate.acquire(deadline),
+          throttled: (ms: number) => {
+            this.priorityGate.throttled(ms);
+            this.backgroundGate.throttled(ms);
+          },
+        };
+    try {
+      return await fetchJson<unknown>(
+        `${FREE_BASE_URL}/networks/${SOLANA}/pools/${encodeURIComponent(pool)}/ohlcv/hour?aggregate=1` +
+          `&limit=1000&currency=usd&token=${encodeURIComponent(token)}`,
+        { timeoutMs: 10_000, retries: 0, gate, headers: { accept: "application/json" } },
+      );
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) return null;
+      throw err;
+    }
+  }
+
+  /**
    * One page of `pool`'s minute OHLCV before `beforeMs`, `token` priced (core's candles/
    * parseGeckoOhlcv reads it), for the chart's candle backfill. On the background budget, so it
    * shares the per-IP limit with every other lookup of this client; throws RateGateDeadlineError

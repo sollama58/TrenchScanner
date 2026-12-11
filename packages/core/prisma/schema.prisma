@@ -5196,6 +5196,8 @@ model NewPairBaseSnapshot {
   /// The highest and lowest price since, ÷ the base's midpoint
   maxMove      Float?
   minMove      Float?
+  /// live (the scoring pass) | backfill (replayed on past hourly candles, backfill.ts: no holders)
+  source       String    @default("live")
 
   @@index([outcome, mint])
   @@index([mint, at(sort: Desc)])
