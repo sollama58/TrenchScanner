@@ -5,6 +5,7 @@ export type Tab =
   | "live"
   | "model"
   | "lighthouse"
+  | "newpairs"
   | "filters"
   | "utilities"
   | "portfolio"
@@ -52,6 +53,8 @@ export function tabFromHash(): Tab {
   // The Stream was its own tab; it is Scope's Stream switch on the Live tab now (user ask 2026-10-18).
   return h === "model" ||
     h === "lighthouse" ||
+    // New Pairs, its own tab since 2026-12-11 (user ask: the consolidation finder, mock-up A "Desk")
+    h === "newpairs" ||
     h === "filters" ||
     h === "utilities" ||
     h === "portfolio" ||
@@ -84,6 +87,7 @@ export function resolveTab(wanted: Tab, who: { isAdmin: boolean; portfolioOn: bo
 
 type ModelTabModule = typeof import("./tabs/TeamTab");
 type LighthouseTabModule = typeof import("./tabs/LighthouseTab");
+type NewPairsTabModule = typeof import("./tabs/NewPairs");
 type FiltersTabModule = typeof import("./tabs/FiltersTab");
 type SettingsTabModule = typeof import("./tabs/SettingsTab");
 type AdminTabModule = typeof import("./tabs/AdminTab");
@@ -103,6 +107,7 @@ type SignInModule = typeof import("./components/Landing");
 export const loaded: {
   model?: ModelTabModule;
   lighthouse?: LighthouseTabModule;
+  newpairs?: NewPairsTabModule;
   filters?: FiltersTabModule;
   settings?: SettingsTabModule;
   admin?: AdminTabModule;
@@ -122,6 +127,7 @@ export const loaded: {
 
 export const loadModelTab = () => import("./tabs/TeamTab").then((m) => (loaded.model = m));
 export const loadLighthouseTab = () => import("./tabs/LighthouseTab").then((m) => (loaded.lighthouse = m));
+export const loadNewPairsTab = () => import("./tabs/NewPairs").then((m) => (loaded.newpairs = m));
 export const loadFiltersTab = () => import("./tabs/FiltersTab").then((m) => (loaded.filters = m));
 export const loadSettingsTab = () => import("./tabs/SettingsTab").then((m) => (loaded.settings = m));
 export const loadAdminTab = () => import("./tabs/AdminTab").then((m) => (loaded.admin = m));
@@ -200,6 +206,7 @@ export const TAB_DATA: Record<Tab, string[]> = {
     "/curated/models?days=30",
     "/telegram",
   ],
+  newpairs: ["/new-pairs?window=7d&view=base"],
   utilities: ["/utilities"],
   // Nothing warmed: its holdings are a chain read, made only when the tab opens.
   portfolio: [],

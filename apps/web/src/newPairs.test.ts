@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageText, flagText, launchpadName, scoreNote } from "./newPairs";
+import { ageText, baseChart, baseLength, flagText, launchpadName, scoreNote } from "./newPairs";
 
 describe("New Pairs display helpers", () => {
   const now = Date.parse("2026-12-07T12:00:00Z");
@@ -30,5 +30,48 @@ describe("Admin New Pairs blocklist", () => {
   it("reads one name a line, dropping blanks and edge spaces", async () => {
     const { namesFromText } = await import("./tabs/AdminNewPairs");
     expect(namesFromText(" UOX \n\nAmerican Crypto Reserve\n  ")).toEqual(["UOX", "American Crypto Reserve"]);
+  });
+});
+
+describe("the Base score's display", () => {
+  const H = 3_600_000;
+  const t0 = Date.UTC(2026, 11, 1);
+  const points = [
+    { t: t0, price: 1, holders: 100 },
+    { t: t0 + H, price: 10, holders: 150 },
+    ...Array.from({ length: 48 }, (_, i) => ({
+      t: t0 + (2 + i) * H,
+      price: 2 + (i % 2) * 0.4,
+      holders: 200 + i,
+    })),
+  ];
+  const base = {
+    startedAt: new Date(t0 + 2 * H).toISOString(),
+    hours: 47,
+    low: 2,
+    high: 2.4,
+    stage: "basing" as const,
+  };
+
+  it("draws the base as a box inside the chart and the last price as its dot", () => {
+    const g = baseChart(points, base, { w: 400, h: 100, pad: 0 });
+    expect(g.price.startsWith("M0.0 ")).toBe(true);
+    expect(g.holders).not.toBeNull();
+    expect(g.box!.x).toBeCloseTo((2 / 49) * 400, 0);
+    expect(g.box!.x + g.box!.w).toBeCloseTo(400, 0);
+    expect(g.box!.y).toBeGreaterThan(0);
+    expect(g.box!.y + g.box!.h).toBeLessThanOrEqual(100);
+    expect(g.last!.x).toBe(400);
+  });
+
+  it("can start at the launch peak, and draws nothing without two prices", () => {
+    const g = baseChart(points, base, { w: 400, h: 100, pad: 0, fromPeak: true });
+    expect(g.box!.x).toBeGreaterThan(0);
+    expect(baseChart(points.slice(0, 1), base, { w: 400, h: 100 }).price).toBe("");
+  });
+
+  it("says a base's length in hours under a day and days after", () => {
+    expect(baseLength(18)).toBe("18h");
+    expect(baseLength(103)).toBe("4.3d");
   });
 });

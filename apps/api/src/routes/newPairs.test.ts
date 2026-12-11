@@ -48,7 +48,26 @@ describe.skipIf(!dbAvailable)("New Pairs routes", () => {
   it("lists for any signed-in user, free, and checks the window and the mint", async () => {
     const list = await apps.on!.inject({ method: "GET", url: "/new-pairs?window=3d", cookies: as("reader") });
     expect(list.statusCode).toBe(200);
-    expect(list.json()).toMatchObject({ window: "3d", tokens: expect.any(Array) });
+    expect(list.json()).toMatchObject({ window: "3d", view: "score", tokens: expect.any(Array) });
+    const base = await apps.on!.inject({
+      method: "GET",
+      url: "/new-pairs?window=7d&view=base",
+      cookies: as("reader"),
+    });
+    expect(base.statusCode).toBe(200);
+    expect(base.json()).toMatchObject({
+      view: "base",
+      stages: {
+        basing: expect.any(Number),
+        coiled: expect.any(Number),
+        breaking: expect.any(Number),
+        ran: expect.any(Number),
+      },
+    });
+    expect(
+      (await apps.on!.inject({ method: "GET", url: "/new-pairs?view=hot", cookies: as("reader") }))
+        .statusCode,
+    ).toBe(400);
     expect(
       (await apps.on!.inject({ method: "GET", url: "/new-pairs?window=1y", cookies: as("reader") }))
         .statusCode,

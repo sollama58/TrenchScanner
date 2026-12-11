@@ -156,4 +156,38 @@ describe.skipIf(!dbAvailable)("New Pairs pipeline on the database", () => {
     expect(await setNewPairHidden(GOOD, false)).toBe(true);
     expect(await setNewPairHidden(mint("Nobody"), true)).toBe(false);
   });
+
+  it("scores a base, and lists a coin in one after a deep retrace in the base view only", async () => {
+    const token = await prisma.newPairToken.findUniqueOrThrow({
+      where: { mint: GOOD },
+      select: { id: true },
+    });
+    // Four days in a ±15% range around the live price, holders doubling, after a launch peak 10x higher
+    await prisma.newPairPoint.createMany({
+      data: Array.from({ length: 96 }, (_, i) => ({
+        tokenId: token.id,
+        at: new Date(now - (96 - i) * HOUR),
+        priceUsd: 0.0001 * (1 + 0.15 * Math.sin(i / 3)),
+        holderCount: 200 + Math.round((200 * i) / 95),
+      })),
+    });
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { peakMcap: 1_000_000 } });
+    await rescore();
+    await market.scoreActive();
+    const row = await prisma.newPairToken.findUniqueOrThrow({ where: { mint: GOOD } });
+    expect(row.rugged).toBe(true);
+    expect(await listed()).not.toContain(GOOD);
+
+    const floors = { minMcap: 25_000, minLiquidity: 5_000 };
+    const base = await buildNewPairList("7d", { floors, view: "base" });
+    const t = base.tokens.find((x) => x.mint === GOOD);
+    expect(t?.base).toMatchObject({ stage: expect.stringMatching(/^(basing|coiled)$/) });
+    expect(t?.base?.hours).toBeGreaterThan(80);
+    expect(t?.base?.holderGrowth).toBeGreaterThan(0.5);
+    expect(base.stages).toBeDefined();
+
+    // Under the liquidity floor it is a rug in the base view too
+    const thin = await buildNewPairList("7d", { floors: { ...floors, minLiquidity: 50_000 }, view: "base" });
+    expect(thin.tokens.find((x) => x.mint === GOOD)).toBeUndefined();
+  });
 });

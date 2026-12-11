@@ -30,6 +30,7 @@ import {
   FlameIcon,
   GearIcon,
   LighthouseIcon,
+  RocketIcon,
   ToolsIcon,
   LogoMark,
   LockIcon,
@@ -53,6 +54,7 @@ import {
   resolveTab,
   loadFiltersTab,
   loadLighthouseTab,
+  loadNewPairsTab,
   loadModelTab,
   loadSettingsTab,
   loadSignIn,
@@ -105,6 +107,7 @@ import { loadedPrivyControls, privyConfig, usePrivyWanted, wantPrivy } from "./p
 // returning, signed-in visitor never needs), load on demand; main.tsx warms them once idle.
 const LazyModelTab = lazy(() => loadModelTab().then((m) => ({ default: m.ModelTab })));
 const LazyLighthouseTab = lazy(() => loadLighthouseTab().then((m) => ({ default: m.LighthouseTab })));
+const LazyNewPairsTab = lazy(() => loadNewPairsTab().then((m) => ({ default: m.NewPairsTab })));
 const LazyFiltersTab = lazy(() => loadFiltersTab().then((m) => ({ default: m.FiltersTab })));
 const LazySettingsTab = lazy(() => loadSettingsTab().then((m) => ({ default: m.SettingsTab })));
 const LazyAdminTab = lazy(() => loadAdminTab().then((m) => ({ default: m.AdminTab })));
@@ -150,6 +153,9 @@ const TABS: { id: Tab; label: string; Icon: typeof PulseIcon }[] = [
   { id: "filters", label: "Filters", Icon: SlidersIcon },
   // The Lighthouse back in the tab bar, under Filters (user ask 2026-12-10, with the Beacon redesign).
   { id: "lighthouse", label: "Lighthouse", Icon: LighthouseIcon },
+  // New Pairs, out of the Utilities modal into a tab of its own (user ask 2026-12-11): coins building
+  // a base before a run. Signed-in users, free; a guest gets the locked screen.
+  { id: "newpairs", label: "New Pairs", Icon: RocketIcon },
   // Lookups paid for with Burn Credits, on top of a subscription.
   { id: "utilities", label: "Utilities", Icon: ToolsIcon },
   { id: "settings", label: "Settings", Icon: GearIcon },
@@ -492,6 +498,7 @@ export function App() {
   const guest = session.state === "guest";
   const ModelTab = loaded.model?.ModelTab ?? LazyModelTab;
   const LighthouseTab = loaded.lighthouse?.LighthouseTab ?? LazyLighthouseTab;
+  const NewPairsTab = loaded.newpairs?.NewPairsTab ?? LazyNewPairsTab;
   const FiltersTab = loaded.filters?.FiltersTab ?? LazyFiltersTab;
   const SettingsTab = loaded.settings?.SettingsTab ?? LazySettingsTab;
   const AdminTab = loaded.admin?.AdminTab ?? LazyAdminTab;
@@ -832,6 +839,7 @@ export function App() {
                   )}
                   {tab === "model" && <ModelTab />}
                   {tab === "lighthouse" && <LighthouseTab />}
+                  {tab === "newpairs" && <NewPairsTab />}
                   {tab === "filters" && <FiltersTab />}
                   {tab === "utilities" && <UtilitiesTab walletAddress={session.user.walletAddress} />}
                   {tab === "portfolio" && <PortfolioTab />}

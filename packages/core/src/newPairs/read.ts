@@ -11,10 +11,19 @@
 import { Prisma, prisma } from "../db.js";
 import { normalizeName } from "./safety.js";
 import { PARAMS, HOUR, DAY, type StoredMarket } from "./score.js";
+import { BASE_PARAMS, type BaseResult, type BaseStage } from "./base.js";
 
 export const NEWPAIR_WINDOWS = { "3d": 3 * DAY, "7d": 7 * DAY, "14d": 14 * DAY } as const;
 export type NewPairWindow = keyof typeof NEWPAIR_WINDOWS;
 export const DEFAULT_NEWPAIR_WINDOW: NewPairWindow = "7d";
+/**
+ * The list's two orders: `score` (the New Pairs score, rugs left out) and `base` (the Base score,
+ * base.ts, for the New Pairs tab's consolidation view). The base view lists a token the peak
+ * drawdown alone marked rugged when it is still over the liquidity floor: a base after a deep
+ * retrace is what it is for, and a base 30% under its low has no Base score at all.
+ */
+export const NEWPAIR_VIEWS = ["score", "base"] as const;
+export type NewPairView = (typeof NEWPAIR_VIEWS)[number];
 export const NEWPAIR_LIST_CAP = 300;
 const PREVIEW_CAP = 500;
 // A top-50 sample older than this is shown as stale (it stops counting at 36h)
@@ -43,6 +52,7 @@ interface Row {
     terms?: Record<string, number>;
     riskParts?: Record<string, number>;
     growth24?: number | null;
+    base?: BaseResult | null;
   } | null;
   holdersPending: boolean;
   priceUsd: number | null;
@@ -107,7 +117,44 @@ export interface NewPairRow {
   retention12h: number | null;
   flags: string[];
   rugged: boolean;
+  /** The Base score and its parts; null when the token has no base (base.ts). */
+  base: NewPairBase | null;
   at: { market: string | null; holders: string | null; top50: string | null; scored: string | null };
+}
+
+export interface NewPairBase {
+  score: number;
+  stage: Exclude<BaseStage, "broken">;
+  startedAt: string;
+  hours: number;
+  low: number;
+  high: number;
+  width: number;
+  contraction: number | null;
+  holderGrowth: number | null;
+  position: number;
+  move: number;
+  health: number;
+  terms: Record<string, number>;
+}
+
+function shapeBase(b: BaseResult | null | undefined): NewPairBase | null {
+  if (!b || b.stage === "broken") return null;
+  return {
+    score: b.score,
+    stage: b.stage,
+    startedAt: new Date(b.startAt).toISOString(),
+    hours: b.hours,
+    low: b.lo,
+    high: b.hi,
+    width: b.width,
+    contraction: b.contraction,
+    holderGrowth: b.holderGrowth,
+    position: b.position,
+    move: b.move,
+    health: b.health,
+    terms: b.terms,
+  };
 }
 
 /** One stored row → the shape the page reads. */
@@ -157,6 +204,7 @@ export function shapeRow(r: Row, now: number): NewPairRow {
     retention12h: sampleAt != null ? r.retention12 : null,
     flags,
     rugged: r.rugged,
+    base: shapeBase(parts.base),
     at: {
       market: iso(r.marketAt),
       holders: iso(r.holdersAt),
@@ -166,24 +214,45 @@ export function shapeRow(r: Row, now: number): NewPairRow {
   };
 }
 
-/** The ranked list for a window: best score first, at most NEWPAIR_LIST_CAP. */
+const BASE_SCORE = Prisma.sql`(t."scoreParts"->'base'->>'score')::float8`;
+const BASE_STAGE = Prisma.sql`t."scoreParts"->'base'->>'stage'`;
+
+/**
+ * The ranked list for a window, at most NEWPAIR_LIST_CAP: best New Pairs score first, or with
+ * view "base" best Base score first (with the count of each stage over the whole window).
+ */
 export async function buildNewPairList(
   windowKey: NewPairWindow,
-  { now = Date.now(), floors }: { now?: number; floors: { minMcap: number; minLiquidity: number } },
+  {
+    now = Date.now(),
+    floors,
+    view = "score",
+  }: { now?: number; floors: { minMcap: number; minLiquidity: number }; view?: NewPairView },
 ) {
   const since = new Date(now - NEWPAIR_WINDOWS[windowKey]);
-  const [rows, counts] = await Promise.all([
-    // Rugged tokens are counted but never listed (HolDEX hid them in the browser: 2,420 of 3,198 on 2026-12-07)
-    prisma.$queryRaw<
-      Row[]
-    >`${SELECT} WHERE ${LISTED} AND NOT t."rugged" AND t."graduatedAt" >= ${since} ORDER BY t."score" DESC, t."id" LIMIT ${NEWPAIR_LIST_CAP}`,
+  const inBase = Prisma.sql`${LISTED} AND t."graduatedAt" >= ${since} AND ${BASE_STAGE} IN ('basing', 'coiled', 'breaking', 'ran')
+    AND (NOT t."rugged" OR t."liquidity" >= ${floors.minLiquidity})`;
+  const [rows, counts, stages] = await Promise.all([
+    view === "base"
+      ? prisma.$queryRaw<
+          Row[]
+        >`${SELECT} WHERE ${inBase} ORDER BY ${BASE_SCORE} DESC, t."id" LIMIT ${NEWPAIR_LIST_CAP}`
+      : // Rugged tokens are counted but never listed (HolDEX hid them in the browser: 2,420 of 3,198 on 2026-12-07)
+        prisma.$queryRaw<
+          Row[]
+        >`${SELECT} WHERE ${LISTED} AND NOT t."rugged" AND t."graduatedAt" >= ${since} ORDER BY t."score" DESC, t."id" LIMIT ${NEWPAIR_LIST_CAP}`,
     prisma.$queryRaw<{ total: number; rugged: number; scoredAt: Date | null }[]>`
       SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE t."rugged")::int AS rugged, MAX(t."scoredAt") AS "scoredAt"
       FROM "NewPairToken" t WHERE ${LISTED} AND t."graduatedAt" >= ${since}`,
+    view === "base"
+      ? prisma.$queryRaw<{ stage: string; n: number }[]>`SELECT ${BASE_STAGE} AS "stage", COUNT(*)::int AS "n"
+          FROM "NewPairToken" t WHERE ${inBase} GROUP BY 1`
+      : Promise.resolve([]),
   ]);
   const c = counts[0] ?? { total: 0, rugged: 0, scoredAt: null };
   return {
     window: windowKey,
+    view,
     scoredAt: iso(c.scoredAt),
     generatedAt: new Date(now).toISOString(),
     total: c.total,
@@ -191,6 +260,17 @@ export async function buildNewPairList(
     shown: rows.length,
     floors: { marketCap: floors.minMcap, liquidity: floors.minLiquidity },
     weights: PARAMS.weights,
+    ...(view === "base"
+      ? {
+          baseWeights: BASE_PARAMS.weights,
+          stages: Object.fromEntries(
+            ["basing", "coiled", "breaking", "ran"].map((k) => [
+              k,
+              stages.find((s) => s.stage === k)?.n ?? 0,
+            ]),
+          ),
+        }
+      : {}),
     tokens: rows.map((r, i) => ({ rank: i + 1, ...shapeRow(r, now) })),
   };
 }
