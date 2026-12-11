@@ -177,7 +177,6 @@ export function NewPairsTab() {
                           M<span className="np-wide">arket </span>cap
                         </th>
                         <th className="r np-wide">Base</th>
-                        <th className="r np-wide">Range</th>
                         <th className="r np-wide">Holders in base</th>
                         <th className="r">
                           Base<span className="np-wide"> score</span>
@@ -308,7 +307,6 @@ function Line({
           <td>{b && <StagePill stage={b.stage} />}</td>
           <td className="r mono">{usd(t.marketCap)}</td>
           <td className="r np-wide mono">{b ? baseLength(b.hours) : "–"}</td>
-          <td className="r np-wide mono">{b ? pct(b.width * 100) : "–"}</td>
           <td className="r np-wide mono">
             <span className={b?.holderGrowth != null && b.holderGrowth > 0 ? "up" : ""}>
               {b?.holderGrowth != null ? signedPct(b.holderGrowth * 100) : "–"}
