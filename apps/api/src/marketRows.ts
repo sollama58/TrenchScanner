@@ -28,6 +28,17 @@ export const MARKET_ROWS_SPAN_DAYS = 30;
 const MARKET_ROWS_TTL_MS = 3 * 60_000;
 const MARKET_ROWS_STALE_MS = 60 * 60_000;
 const DAY_MS = 86_400_000;
+/**
+ * How often the whole span is read again. Every refill used to read it: 30 days of "event" rows
+ * with the safety cuts taken from each row's features jsonb, 12 s a read and the database's
+ * heaviest statement (518 reads and 6,229 s of the statements kept on 2026-12-10, program review).
+ * A row's verdicts only move while it is being graded, so between whole reads a refill reads just
+ * the tail still being graded (MARKET_ROWS_TAIL_MS) and keeps the older rows it holds. A regrade
+ * of an older row shows at the next whole read.
+ */
+export const MARKET_ROWS_WHOLE_EVERY_MS = 30 * 60_000;
+/** The tail read between whole reads: grading ends 24 hours after the anchor, and two to spare. */
+export const MARKET_ROWS_TAIL_MS = 26 * 3_600_000;
 
 /** Reads the market's rows anchored at or after `since`. */
 export async function readMarketRows(since: Date): Promise<MarketRow[]> {
@@ -71,16 +82,30 @@ export type MarketRowSource = (since: Date) => Promise<MarketRow[] | null>;
  * when the date falls inside it, and null when it doesn't (the caller then reads its own window,
  * as before). The rows are up to the TTL old, like every report built from them.
  */
-export function createMarketRows(): MarketRowSource {
+export function createMarketRows(
+  /** The read, for tests. */
+  read: (since: Date) => Promise<MarketRow[]> = readMarketRows,
+): MarketRowSource {
   const cache = new SharedCache<{ since: Date; rows: MarketRow[] }>(MARKET_ROWS_TTL_MS, {
     staleWhileRevalidateMs: MARKET_ROWS_STALE_MS,
     name: "market rows (30d)",
   });
-  // Read an hour wider than the span, so a full-span window asked for while the held rows are
-  // up to their stale limit old still falls inside them.
+  // The last whole-span read, and the rows since kept current by the tail reads between.
+  let whole: { since: Date; rows: MarketRow[]; readAt: number } | null = null;
   const fill = async () => {
-    const since = new Date(Date.now() - MARKET_ROWS_SPAN_DAYS * DAY_MS - MARKET_ROWS_STALE_MS);
-    return { since, rows: await readMarketRows(since) };
+    const now = Date.now();
+    if (!whole || now - whole.readAt >= MARKET_ROWS_WHOLE_EVERY_MS) {
+      // Read an hour wider than the span, so a full-span window asked for while the held rows are
+      // up to their stale limit old still falls inside them.
+      const since = new Date(now - MARKET_ROWS_SPAN_DAYS * DAY_MS - MARKET_ROWS_STALE_MS);
+      whole = { since, rows: await read(since), readAt: now };
+    } else {
+      const tailFrom = new Date(now - MARKET_ROWS_TAIL_MS);
+      const tail = await read(tailFrom);
+      whole = { ...whole, rows: [...whole.rows.filter((r) => r.at < tailFrom), ...tail] };
+    }
+    // An older `since` than a fresh read's only holds a little more than the span: never less.
+    return { since: whole.since, rows: whole.rows };
   };
   return async (since: Date) => {
     // A minute's slack: a 30-day window's start was taken a moment before this check.
