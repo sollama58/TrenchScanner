@@ -408,6 +408,12 @@
   .np-table .np-wide {
     display: none;
   }
+  /* Four columns on a phone with the market cap in the base view (owner ask 2026-12-11) */
+  .np-table th,
+  .np-table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
   .np-search {
     width: 100%;
     margin: 0;
