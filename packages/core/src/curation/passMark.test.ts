@@ -6,9 +6,12 @@ import {
   loadPassMarkRecords,
   loadPassMarks,
   PASS_MARK_MIN_GRADED,
+  PASS_MARK_RULE_SINCE,
+  PASS_MARK_THIN_MIN_GRADED,
   PASS_MARK_MIN_LIVE_LIFT,
   PASS_MARK_RETURN_LIVE_LIFT,
   passMarkSeats,
+  passMarkPriorCalling,
   passMarkVerdict,
   rejudgePassMarks,
   withPassMark,
@@ -19,11 +22,18 @@ const noExam = { examWinRate: null, examReferenceWinRate: null };
 const market = { marketGraded: 9511, marketWins: 1560 };
 
 describe("passMarkVerdict", () => {
-  it("benches a seat whose live lift lower bound is under 1.1 on enough calls (Order Flow, 10-27)", () => {
-    const v = passMarkVerdict({ graded: 2879, wins: 533, ...market, ...noExam });
+  it("benches a seat whose live lift lower bound is under the market on enough calls", () => {
+    expect(PASS_MARK_MIN_LIVE_LIFT).toBe(1);
+    const v = passMarkVerdict({ graded: 2879, wins: 480, ...market, ...noExam });
     expect(v.calling).toBe(false);
+    expect(v.liveLiftLower).toBeCloseTo(0.94, 2);
+    expect(v.reason).toMatch(/live lift lower bound is 0\.94 on 2879 graded calls, under 1/);
+  });
+
+  it("keeps a seat that beats the market at 95% though under the old 1.1 bar (Order Flow, 10-27)", () => {
+    const v = passMarkVerdict({ graded: 2879, wins: 533, ...market, ...noExam });
     expect(v.liveLiftLower).toBeCloseTo(1.05, 1);
-    expect(v.reason).toMatch(/live lift lower bound is 1\.0\d on 2879 graded calls/);
+    expect(v.calling).toBe(true);
   });
 
   it("keeps a seat that clears it (Agreement, 10-27)", () => {
@@ -35,8 +45,25 @@ describe("passMarkVerdict", () => {
   it("doesn't judge a live record under the call floor (Narrative, 11-10: 2 of 41)", () => {
     const v = passMarkVerdict({ graded: 41, wins: 2, ...market, ...noExam });
     expect(PASS_MARK_MIN_GRADED).toBe(300);
+    expect(PASS_MARK_THIN_MIN_GRADED).toBe(100);
     expect(v.calling).toBe(true);
-    expect(v.reason).toMatch(/41 graded live calls, under the 300/);
+    expect(v.reason).toMatch(/41 graded live calls, under the 100/);
+  });
+
+  it("benches a thin record whose 2x rate is under the market's, and holds it to the return line (12-11)", () => {
+    // 150 calls: judged on the rate itself, not the bound. 20 wins = 0.81x the market.
+    const under = passMarkVerdict({ graded: 150, wins: 20, ...market, ...noExam });
+    expect(under.calling).toBe(false);
+    expect(under.reason).toMatch(/its 2x rate is 0\.81x the market's on 150 graded calls, under 1/);
+    // 25 wins = 1.02x: calls if it was calling, stays benched if it was benched.
+    expect(passMarkVerdict({ graded: 150, wins: 25, ...market, ...noExam }).calling).toBe(true);
+    expect(passMarkVerdict({ graded: 150, wins: 25, ...market, ...noExam, wasCalling: false }).calling).toBe(
+      false,
+    );
+    // 26 wins = 1.06x: back over the return line.
+    expect(
+      passMarkVerdict({ graded: 150, wins: 26, ...market, ...noExam, wasCalling: false }).reason,
+    ).toMatch(/^Calling: 2x rate 1\.06x the market's on 150 graded calls/);
   });
 
   it("benches on the exam alone, under the combiners' 1.2 line", () => {
@@ -72,8 +99,8 @@ describe("passMarkVerdict", () => {
   });
 
   it("holds a benched seat out until its bound reaches the return line, so it doesn't flap (12-10)", () => {
-    // About 1.13 on 800 calls: between the bench line and the return line.
-    const between = { graded: 800, wins: 170, ...market, ...noExam };
+    // About 1.02 on 800 calls: between the bench line and the return line.
+    const between = { graded: 800, wins: 155, ...market, ...noExam };
     const calling = passMarkVerdict({ ...between, wasCalling: true });
     expect(calling.liveLiftLower).toBeGreaterThan(PASS_MARK_MIN_LIVE_LIFT);
     expect(calling.liveLiftLower).toBeLessThan(PASS_MARK_RETURN_LIVE_LIFT);
@@ -82,11 +109,20 @@ describe("passMarkVerdict", () => {
     expect(passMarkVerdict(between).calling).toBe(true);
     const benched = passMarkVerdict({ ...between, wasCalling: false });
     expect(benched.calling).toBe(false);
-    expect(benched.reason).toMatch(/under 1\.15 \(the line a benched seat must reach to call again\)/);
+    expect(benched.reason).toMatch(/under 1\.05 \(the line a benched seat must reach to call again\)/);
     // Clearly recovered: back at the return line or above, it calls again.
-    const back = passMarkVerdict({ graded: 800, wins: 180, ...market, ...noExam, wasCalling: false });
+    const back = passMarkVerdict({ graded: 800, wins: 165, ...market, ...noExam, wasCalling: false });
     expect(back.liveLiftLower).toBeGreaterThanOrEqual(PASS_MARK_RETURN_LIVE_LIFT);
     expect(back.calling).toBe(true);
+  });
+
+  it("reads a bench from before the 12-11 lines as no bench, so the old 1.1 bar doesn't hold a seat", () => {
+    const before = new Date(PASS_MARK_RULE_SINCE.getTime() - 60_000);
+    const after = new Date(PASS_MARK_RULE_SINCE.getTime() + 60_000);
+    expect(passMarkPriorCalling(undefined)).toBeUndefined();
+    expect(passMarkPriorCalling({ calling: false, changedAt: before })).toBeUndefined();
+    expect(passMarkPriorCalling({ calling: false, changedAt: after })).toBe(false);
+    expect(passMarkPriorCalling({ calling: true, changedAt: before })).toBe(true);
   });
 
   it("calls with no record at all (nothing graded, no market, no exam)", () => {
