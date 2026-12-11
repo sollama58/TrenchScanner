@@ -1,0 +1,435 @@
+/* The New Pairs tab (user pick 2026-12-11, mock-up A "Desk"): a dense list beside a sticky detail
+   panel, the base drawn as a box on the chart. Theme colours come from styles.css, so light mode
+   follows. */
+.np-tab {
+  --np-ember: #ff7a3d;
+  --np-ember-wash: rgba(255, 122, 61, 0.12);
+  --np-holders: #7cc4ff;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.np-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+.np-top .eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--np-ember);
+}
+.np-top h1 {
+  margin: 6px 0 4px;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+}
+.np-top h1 span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.np-sub {
+  margin: 0;
+  max-width: 660px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.np-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.np-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.np-kpi {
+  background: var(--surface-solid);
+  padding: 13px 16px;
+}
+.np-kpi-v {
+  font: 700 22px var(--mono);
+  letter-spacing: -0.02em;
+}
+.np-kpi-v.ember {
+  color: var(--np-ember);
+}
+.np-kpi-v.good {
+  color: var(--good-ink);
+}
+.np-kpi-v.violet {
+  color: var(--fomo-ink);
+}
+.np-kpi-l {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.np-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 16px;
+  align-items: start;
+}
+.np-panel {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.np-list {
+  overflow: hidden;
+}
+.np-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.np-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.np-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: none;
+  color: var(--muted);
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+.np-chip em {
+  font: normal 600 11px var(--mono);
+  opacity: 0.7;
+}
+.np-chip.on {
+  background: var(--np-ember);
+  border-color: transparent;
+  color: #1a0c05;
+}
+.np-search {
+  margin-left: auto;
+  width: 220px;
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--border);
+  background: var(--page);
+  color: var(--ink);
+  font: 12px var(--mono);
+}
+.np-empty {
+  padding: 18px 14px;
+}
+
+.np-table {
+  width: 100%;
+}
+.np-table th,
+.np-table td {
+  padding: 9px 10px;
+  white-space: nowrap;
+}
+.np-row {
+  cursor: pointer;
+}
+.np-row:hover td {
+  background: var(--highlight);
+}
+.np-row.on td {
+  background: var(--np-ember-wash);
+}
+.np-row.on td:first-child {
+  box-shadow: inset 2px 0 var(--np-ember);
+}
+.np-token {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.np-token img,
+.np-dh img {
+  border-radius: 50%;
+}
+.np-token b {
+  display: block;
+}
+.np-token small {
+  display: block;
+  font-size: 11px;
+}
+.np-stage {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.np-st-basing {
+  background: var(--highlight);
+  color: var(--ink-2);
+}
+.np-st-coiled {
+  background: var(--np-ember-wash);
+  color: var(--np-ember);
+}
+.np-st-breaking {
+  background: var(--good-wash);
+  color: var(--good-ink);
+}
+.np-st-ran {
+  background: rgba(139, 92, 246, 0.15);
+  color: var(--fomo-ink);
+}
+.np-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+}
+.np-score i {
+  position: relative;
+  width: 46px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--highlight);
+  overflow: hidden;
+}
+.np-score i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--w);
+  background: linear-gradient(90deg, #d95926, #ffb35c);
+}
+
+.np-detail {
+  position: sticky;
+  top: 16px;
+  padding: 16px;
+}
+.np-dh {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.np-dh h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.np-dh p {
+  margin: 2px 0 0;
+}
+.np-chart {
+  display: block;
+  width: 100%;
+  height: 170px;
+  margin: 14px 0 6px;
+  overflow: visible;
+}
+.np-chart-empty {
+  display: grid;
+  place-items: center;
+}
+.np-chart-box {
+  fill: var(--np-ember-wash);
+  stroke: var(--np-ember);
+  stroke-opacity: 0.6;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.np-chart-price {
+  fill: none;
+  stroke: var(--np-ember);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.np-chart-holders {
+  fill: none;
+  stroke: var(--np-holders);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+.np-chart-dot {
+  fill: var(--np-ember);
+}
+.np-legend {
+  display: flex;
+  gap: 14px;
+}
+.np-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.np-lg-price {
+  background: var(--np-ember);
+}
+.np-lg-holders {
+  background: var(--np-holders);
+}
+.np-legend .np-lg-base {
+  height: 8px;
+  background: var(--np-ember-wash);
+  border: 1px dashed var(--np-ember);
+}
+.np-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 14px 0;
+}
+.np-fact {
+  padding: 9px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--border);
+  background: var(--page);
+}
+.np-fact div {
+  font-weight: 700;
+  font-size: 15px;
+}
+.np-fact span {
+  color: var(--muted);
+  font-size: 11px;
+}
+.np-h3 {
+  margin: 16px 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.np-term {
+  display: grid;
+  grid-template-columns: 1fr 90px 30px;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 0;
+  font-size: 12px;
+}
+.np-term i {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--highlight);
+  overflow: hidden;
+}
+.np-term i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--w);
+  border-radius: 3px;
+  background: var(--np-ember);
+}
+.np-term span {
+  text-align: right;
+  color: var(--muted);
+}
+.np-model {
+  margin: 14px 0;
+  padding: 11px 12px;
+  border-radius: var(--radius-s);
+  border: 1px dashed var(--border-strong);
+  line-height: 1.5;
+}
+.np-model b {
+  color: var(--ink);
+}
+
+.np-how {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+  padding: 16px 18px;
+}
+.np-how div {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.np-how b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-size: 12px;
+}
+.np-how em {
+  font: normal 700 12px var(--mono);
+  color: var(--np-ember);
+}
+
+@media (max-width: 1600px) {
+  .np-table .np-xwide {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  .np-grid {
+    grid-template-columns: 1fr;
+  }
+  .np-detail {
+    position: static;
+  }
+  .np-how {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .np-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .np-kpi:first-child {
+    grid-column: span 2;
+  }
+  .np-table .np-wide {
+    display: none;
+  }
+  .np-search {
+    width: 100%;
+    margin: 0;
+  }
+  .np-top h1 {
+    font-size: 22px;
+  }
+  .np-score i {
+    display: none;
+  }
+  .np-table th,
+  .np-table td {
+    padding: 8px 6px;
+  }
+  .np-how {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* The contract address, figures and top holders (NewPairDetailView) were styled to sit in an open
+   table row; in the detail panel they take the panel's width. */
+.np-detail .new-pair-more {
+  position: static;
+  width: auto;
+}

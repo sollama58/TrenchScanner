@@ -8,6 +8,7 @@ import {
   loadFiltersTab,
   loadLighthouseTab,
   loadModelTab,
+  loadNewPairsTab,
   loadSettingsTab,
   loadSignIn,
   loadSimulatorTab,
@@ -43,6 +44,7 @@ captureInstallPrompt();
 const tab = tabFromHash();
 if (tab === "model") void loadModelTab();
 else if (tab === "lighthouse") void loadLighthouseTab();
+else if (tab === "newpairs") void loadNewPairsTab();
 else if (tab === "filters") void loadFiltersTab();
 else if (tab === "settings") void loadSettingsTab();
 else if (tab === "admin") void loadAdminTab();
@@ -78,6 +80,7 @@ createRoot(document.getElementById("root")!).render(
 const warm = () => {
   void loadModelTab();
   void loadLighthouseTab();
+  void loadNewPairsTab();
   void loadFiltersTab();
   void loadSettingsTab();
   void loadSignIn();

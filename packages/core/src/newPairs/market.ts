@@ -37,6 +37,7 @@ import {
 import { unlistedReason } from "./safety.js";
 import { buildMark, dueMarks, type Mark } from "./replay.js";
 import { toScoreSample } from "./holders.js";
+import { scoreBase, type BasePoint } from "./base.js";
 
 const MIN = 60_000;
 /** After graduation: when a below-floor token gets another look. */
@@ -49,6 +50,11 @@ const POINT_EARLY_MS = 3 * DAY;
 const POINT_EARLY_EVERY_MS = 55 * MIN; // hourly, with slack for job timing
 const POINT_LATE_EVERY_MS = 175 * MIN; // every 3 hours
 const BATCH = 100;
+// The Base score (base.ts) needs a day in a range, so younger tokens skip it; it reads at most the
+// last 8 days of the series (a longer base scores the same as one of 5 days)
+const BASE_MIN_AGE_MS = 30 * HOUR;
+const BASE_LOOKBACK_MS = 8 * DAY;
+const BASE_SERIES_CHUNK = 1000;
 const STAT_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 const STAT_FIELDS = [
   "priceChange",
@@ -424,6 +430,29 @@ export function createMarket(deps: MarketDeps) {
   }
 
   /**
+   * Each token's price and holder series over the Base score's look-back, as one row per token
+   * (arrays, not a row per point: a pass can cover thousands of tokens).
+   */
+  async function loadBaseSeries(ids: bigint[], at: number): Promise<Map<bigint, BasePoint[]>> {
+    const out = new Map<bigint, BasePoint[]>();
+    for (let i = 0; i < ids.length; i += BASE_SERIES_CHUNK) {
+      const chunk = ids.slice(i, i + BASE_SERIES_CHUNK);
+      const rows = await prisma.$queryRaw<
+        { tokenId: bigint; at: number[]; price: (number | null)[]; holders: (number | null)[] }[]
+      >`SELECT "tokenId", array_agg((extract(epoch FROM "at") * 1000)::float8 ORDER BY "at") AS "at",
+          array_agg("priceUsd" ORDER BY "at") AS "price", array_agg("holderCount" ORDER BY "at") AS "holders"
+        FROM "NewPairPoint" WHERE "tokenId" = ANY(${chunk}) AND "at" >= ${new Date(at - BASE_LOOKBACK_MS)}
+        GROUP BY "tokenId"`;
+      for (const r of rows)
+        out.set(
+          r.tokenId,
+          r.at.map((t, k) => ({ at: t, price: r.price[k] ?? null, holders: r.holders[k] ?? null })),
+        );
+    }
+    return out;
+  }
+
+  /**
    * Score every active token whose data changed since it was last scored. Pure math over stored
    * rows: no upstream call.
    */
@@ -439,10 +468,11 @@ export function createMarket(deps: MarketDeps) {
         mcap: number | null;
         liquidity: number | null;
         peakMcap: number | null;
+        priceUsd: number | null;
         market: StoredMarket | null;
         marks: Record<string, Mark> | null;
       }[]
-    >`SELECT "id", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "market", "marks" FROM "NewPairToken"
+    >`SELECT "id", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "priceUsd", "market", "marks" FROM "NewPairToken"
       WHERE "status" = 'active' AND "marketAt" IS NOT NULL AND ("scoredAt" IS NULL OR "scoredAt" < "marketAt")
       ORDER BY "scoredAt" ASC NULLS FIRST LIMIT ${limit}`;
     const tally = { scored: 0, rugged: 0, pending: 0, unlisted: 0, marks: 0 };
@@ -461,6 +491,10 @@ export function createMarket(deps: MarketDeps) {
       series.set(p.tokenId, list);
     }
     const samples = await loadSamples(ids);
+    const baseSeries = await loadBaseSeries(
+      tokens.filter((t) => at - t.graduatedAt.getTime() >= BASE_MIN_AGE_MS).map((t) => t.id),
+      at,
+    );
     const out = [];
     for (const t of tokens) {
       const token = {
@@ -477,6 +511,24 @@ export function createMarket(deps: MarketDeps) {
         minLiquidity: floors.minLiquidity,
       });
       const r = scoreToken(features);
+      // The Base score (base.ts) reads health without the drawdown: a base after a deep retrace is
+      // what it looks for, so neither the trend term nor the peak-drawdown rug rule counts there
+      const h = scoreToken({ ...features, drawdown: undefined, chg24: undefined });
+      const s6 = t.market?.stats?.["6h"];
+      const vol = (w: { buyVolume?: number; sellVolume?: number } | undefined) =>
+        w && (w.buyVolume != null || w.sellVolume != null) ? (w.buyVolume ?? 0) + (w.sellVolume ?? 0) : null;
+      const points = baseSeries.get(t.id);
+      const base = points
+        ? scoreBase({
+            points,
+            price: t.priceUsd,
+            holders: t.holderCount,
+            volume6h: vol(s6),
+            volume24h: features.vol24 ?? null,
+            health: (h.quality ?? 0) * h.risk,
+            now: at,
+          })
+        : null;
       // The safety cuts read the latest sample whatever its age; the score drops one past 36 hours
       const unlisted = unlistedReason({ name: t.name, market: t.market, sample }, blocked);
       const ageMs = at - token.graduatedAt;
@@ -509,6 +561,7 @@ export function createMarket(deps: MarketDeps) {
           terms: r.terms,
           riskParts: r.riskParts,
           growth24: features.growth24 == null ? null : Math.round(features.growth24 * 10) / 10,
+          base,
         },
       });
       tally.scored++;

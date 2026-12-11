@@ -20,6 +20,7 @@ const windowSchema = z.enum(
  * (user ask 2026-12-07).
  *
  *   GET /new-pairs?window=3d|7d|14d    the listed tokens, best score first
+ *       &view=base                     coins in a base, best Base score first (the New Pairs tab)
  *   GET /new-pairs/:mint               one listed token's page
  */
 export async function registerNewPairRoutes(app: FastifyInstance, { env }: { env: Env }) {
@@ -27,16 +28,22 @@ export async function registerNewPairRoutes(app: FastifyInstance, { env }: { env
   const cache = new Map<string, { at: number; body: unknown }>();
 
   app.get("/", { config: { rateLimit: LIST_RATE_LIMIT } }, async (request, reply) => {
-    const q = z.object({ window: windowSchema.optional() }).safeParse(request.query);
-    if (!q.success) return reply.code(400).send({ error: "window must be 3d, 7d or 14d" });
+    const q = z
+      .object({ window: windowSchema.optional(), view: z.enum(newPairs.NEWPAIR_VIEWS).optional() })
+      .safeParse(request.query);
+    if (!q.success)
+      return reply.code(400).send({ error: "window must be 3d, 7d or 14d, view score or base" });
     const windowKey = q.data.window ?? newPairs.DEFAULT_NEWPAIR_WINDOW;
-    const hit = cache.get(windowKey);
+    const view = q.data.view ?? "score";
+    const key = `${windowKey}:${view}`;
+    const hit = cache.get(key);
     if (hit && Date.now() - hit.at < LIST_CACHE_MS) return hit.body;
     const s = await newPairs.getNewPairSettings(env.NEWPAIRS_HELIUS_DAILY_CREDITS);
     const body = await newPairs.buildNewPairList(windowKey, {
       floors: { minMcap: s.minMcap, minLiquidity: s.minLiquidity },
+      view,
     });
-    cache.set(windowKey, { at: Date.now(), body });
+    cache.set(key, { at: Date.now(), body });
     return body;
   });
 

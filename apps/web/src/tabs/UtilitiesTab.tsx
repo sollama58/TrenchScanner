@@ -46,7 +46,6 @@ import { TrackedWalletsPanel } from "../components/TrackedWallets";
 import { GetAsdfCard } from "../components/GetAsdf";
 import { BuyAsdfDialog } from "../components/BuyAsdfDialog";
 import { SideWalletChecker } from "./SideWalletChecker";
-import { NewPairs } from "./NewPairs";
 import { onUtilityTool, takeUtilityTool } from "../utilityTool";
 import { CoinScene, NewPairsScene, SidesScene, SmallScene, WalletScene } from "../components/UtilityScenes";
 
@@ -191,6 +190,12 @@ function lookupError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** New Pairs is a tab of its own since 2026-12-11 (user ask); its Utilities tile opens it there. */
+function goToNewPairs() {
+  window.location.hash = "newpairs";
+  window.scrollTo({ top: 0 });
+}
+
 /**
  * The Utilities tab: lookups paid for with Burn Credits, which a wallet earns by burning
  * $ASDFASDFA (100 per credit unless an admin changes it). A credit is taken only once a lookup
@@ -204,12 +209,16 @@ function lookupError(e: unknown): string {
 export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
   const { data, error, reload } = usePolling<UtilitiesOverview>("/utilities", 60_000);
   const [openMint, setOpenMint] = useState<string | null>(null);
-  const [tool, setTool] = useState<ToolId | null>(null);
+  const [tool, setToolState] = useState<ToolId | null>(null);
+  // New Pairs moved out of its modal into a tab of its own (user ask 2026-12-11): its tile, and an
+  // ask for it from elsewhere, go there instead.
+  const setTool = (t: ToolId | null) => (t === "newpairs" ? goToNewPairs() : setToolState(t));
   // A tool asked for from the Utility pullout ("Manage labels"), before or after this tab mounted.
   useEffect(() => {
     const take = () => {
       const asked = takeUtilityTool();
-      if (asked && TOOL_IDS.includes(asked as ToolId)) setTool(asked as ToolId);
+      if (asked === "newpairs") goToNewPairs();
+      else if (asked && TOOL_IDS.includes(asked as ToolId)) setToolState(asked as ToolId);
     };
     take();
     return onUtilityTool(take);
@@ -298,7 +307,6 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
             <LookupCard utility="wallet" data={data} onOpened={(wallet) => (openWallet(wallet), reload())} />
           )}
           {tool === "sides" && <SideWalletChecker />}
-          {tool === "newpairs" && <NewPairs />}
           {tool === "watchlist" && (
             <section className="panel util-watchlist">
               <p className="faint small">
