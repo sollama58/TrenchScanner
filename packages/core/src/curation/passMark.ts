@@ -19,13 +19,22 @@ import type { ContestantSpec } from "./contestants.js";
  *  - its live lift lower bound (the Wilson 95% lower bound of its 2x rate over the market's 2x
  *    rate) is under PASS_MARK_MIN_LIVE_LIFT on at least PASS_MARK_MIN_GRADED graded calls in the
  *    last PASS_MARK_WINDOW_HOURS, or
+ *  - on a thinner record (PASS_MARK_THIN_MIN_GRADED up to PASS_MARK_MIN_GRADED calls), its 2x rate
+ *    itself is under the market's, or
  *  - its exam 2x rate is under MEMBER_MIN_EXAM_LIFT times the exam's reference rows' 2x rate (the
  *    same line that keeps a weak seat out of the voting combiners).
- * It calls again when neither holds - for its live record, only once the lower bound is back at
- * PASS_MARK_RETURN_LIVE_LIFT or more (owner decision 2026-12-10). With one line for both ways, the
- * established learners whose bounds sat at 1.05-1.10 flipped in and out at the hourly re-judge
- * (momentum benched at 1.095 on 12-10), so healthy seats went quiet after each training run and
- * read as broken; the gap holds a benched seat out until its record clearly recovers.
+ * It calls again when none holds - for its live record, only once it is back at the return line
+ * (PASS_MARK_RETURN_LIVE_LIFT), so a seat on the line doesn't flip in and out at the hourly
+ * re-judge (owner decision 2026-12-10: momentum benched at 1.095 that day, and healthy seats went
+ * quiet after each training run and read as broken).
+ *
+ * The lines (owner decision 2026-12-11): bench under 1.0, return at 1.05. The bar was 1.1 / 1.15
+ * until then. By 12-11 it had benched 28 seats and left 9 calling (alerts at 0.4x): the field's
+ * live lift had worn down from about 1.3 to about 1.15 since late November, and at 600-900 calls a
+ * week a 1.1 lower bound takes an actual lift near 1.25, so seats hitting 2x 12-25% more often than
+ * the market (momentum, forest, rules, the wide seats) sat out. Meanwhile a seat under 300 calls
+ * wasn't judged live at all, so one with 100-299 calls could call at any rate; the thin-record
+ * line closes that.
  *
  * "Its calls" are the decision moments where the seat's score cleared its own cutoff
  * (CandidateOutcome.seatCalls), not its alerts: a benched seat sends nothing, so an alert record
@@ -38,10 +47,20 @@ import type { ContestantSpec } from "./contestants.js";
 export const PASS_MARK_WINDOW_HOURS = 168;
 /** A seat is judged on its live record only from this many graded calls in the window. */
 export const PASS_MARK_MIN_GRADED = 300;
-/** The live lift lower bound a seat must hold to keep calling. */
-export const PASS_MARK_MIN_LIVE_LIFT = 1.1;
+/** The live lift lower bound a seat must hold to keep calling: beating the market at 95%. */
+export const PASS_MARK_MIN_LIVE_LIFT = 1.0;
 /** The live lift lower bound a benched seat must reach to call again (above the bench line, so it doesn't flap). */
-export const PASS_MARK_RETURN_LIVE_LIFT = 1.15;
+export const PASS_MARK_RETURN_LIVE_LIFT = 1.05;
+/**
+ * A seat with this many graded calls, but fewer than PASS_MARK_MIN_GRADED, is judged on its 2x
+ * rate itself: benched under the market's (lift 1.0), back at PASS_MARK_RETURN_LIVE_LIFT.
+ */
+export const PASS_MARK_THIN_MIN_GRADED = 100;
+/**
+ * When the lines above took effect. A seat benched before it was benched under the old 1.1 bar,
+ * so its bench doesn't hold it to the new return line: it is judged afresh.
+ */
+export const PASS_MARK_RULE_SINCE = new Date("2026-12-11T17:30:00Z");
 /** The z of the Wilson bound on a seat's live 2x rate (95%, as the audit's tables). */
 export const PASS_MARK_Z = 1.96;
 
@@ -87,10 +106,20 @@ export function passMarkVerdict(input: PassMarkInput): PassMarkVerdict {
       : null;
   const benched = input.wasCalling === false;
   const liveLine = benched ? PASS_MARK_RETURN_LIVE_LIFT : PASS_MARK_MIN_LIVE_LIFT;
+  const held = benched ? " (the line a benched seat must reach to call again)" : "";
   const failures: string[] = [];
   if (liveLiftLower !== null && input.graded >= PASS_MARK_MIN_GRADED && liveLiftLower < liveLine) {
     failures.push(
-      `its live lift lower bound is ${fixed(liveLiftLower)} on ${input.graded} graded calls, under ${liveLine}${benched ? " (the line a benched seat must reach to call again)" : ""}`,
+      `its live lift lower bound is ${fixed(liveLiftLower)} on ${input.graded} graded calls, under ${liveLine}${held}`,
+    );
+  }
+  const thinLift =
+    marketRate > 0 && input.graded >= PASS_MARK_THIN_MIN_GRADED && input.graded < PASS_MARK_MIN_GRADED
+      ? input.wins / input.graded / marketRate
+      : null;
+  if (thinLift !== null && thinLift < liveLine) {
+    failures.push(
+      `its 2x rate is ${fixed(thinLift)}x the market's on ${input.graded} graded calls, under ${liveLine}${held}`,
     );
   }
   if (examLift !== null && examLift < MEMBER_MIN_EXAM_LIFT) {
@@ -102,11 +131,25 @@ export function passMarkVerdict(input: PassMarkInput): PassMarkVerdict {
   const live =
     liveLiftLower === null
       ? "no graded live calls yet"
-      : input.graded < PASS_MARK_MIN_GRADED
-        ? `${input.graded} graded live calls, under the ${PASS_MARK_MIN_GRADED} it is judged on`
-        : `live lift lower bound ${fixed(liveLiftLower)} on ${input.graded} graded calls`;
+      : thinLift !== null
+        ? `2x rate ${fixed(thinLift)}x the market's on ${input.graded} graded calls`
+        : input.graded < PASS_MARK_MIN_GRADED
+          ? `${input.graded} graded live calls, under the ${PASS_MARK_THIN_MIN_GRADED} it is judged on`
+          : `live lift lower bound ${fixed(liveLiftLower)} on ${input.graded} graded calls`;
   const exam = examLift === null ? "no exam lift" : `exam lift ${fixed(examLift)}`;
   return { calling: true, liveLiftLower, examLift, reason: `Calling: ${live}; ${exam}.` };
+}
+
+/**
+ * The seat's last verdict as the rule reads it: a bench from before PASS_MARK_RULE_SINCE was made
+ * on the old bar, so it doesn't count as benched (the seat is judged as if calling).
+ */
+export function passMarkPriorCalling(
+  prior: { calling: boolean; changedAt: Date } | undefined,
+): boolean | undefined {
+  if (prior === undefined) return undefined;
+  if (!prior.calling && prior.changedAt < PASS_MARK_RULE_SINCE) return undefined;
+  return prior.calling;
 }
 
 /** The seats the pass mark judges: every calling seat except the hand-set tracking-only and retired ones. */
@@ -219,7 +262,7 @@ export async function rejudgePassMarks(
       marketGraded: records.market.graded,
       marketWins: records.market.wins,
       ...exam,
-      wasCalling: before.get(id)?.calling,
+      wasCalling: passMarkPriorCalling(before.get(id)),
     });
     const prior = before.get(id);
     const flipped = prior !== undefined && prior.calling !== verdict.calling;
