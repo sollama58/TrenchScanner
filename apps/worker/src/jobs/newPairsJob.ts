@@ -1,4 +1,10 @@
-import { createLogger, newPairs, type HeliusClient, type JupiterClient } from "@trenchscanner/core";
+import {
+  createLogger,
+  newPairs,
+  type GeckoTerminalClient,
+  type HeliusClient,
+  type JupiterClient,
+} from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
 
 const logger = createLogger("newpairs");
@@ -12,6 +18,10 @@ const logger = createLogger("newpairs");
  *    due-again and active tokens, then the score and the safety cuts. Prunes hourly.
  *  - newpairs-holders (every 10 minutes): top-holder samples for the shortlist, within the day's
  *    Helius credits.
+ *
+ * The main run also walks the history backfill (core newPairs/backfill.ts, owner's go-ahead
+ * 2026-12-11): a few past graduations' hourly candles a run, on GeckoTerminal's free API, until
+ * it reaches 60 days back.
  */
 export interface NewPairsConfig {
   creditCeiling: number;
@@ -21,6 +31,8 @@ export interface NewPairsConfig {
 }
 
 const PRUNE_EVERY_MS = 60 * 60_000;
+// Past graduations' candles a run (every 5 minutes): about 860 a day, gentle on the free API
+const BACKFILL_PER_RUN = 3;
 
 /** Flattens a tally into heartbeat meta: numbers, strings, booleans and nulls only. */
 function flat(prefix: string, tally: object): JobRunMeta {
@@ -34,7 +46,11 @@ function flat(prefix: string, tally: object): JobRunMeta {
 }
 
 export function createNewPairsJobs(
-  clients: { helius: HeliusClient | null; jupiter: JupiterClient | null },
+  clients: {
+    helius: HeliusClient | null;
+    jupiter: JupiterClient | null;
+    geckoTerminal?: GeckoTerminalClient | null;
+  },
   config: NewPairsConfig,
 ) {
   const settings = () => newPairs.getNewPairSettings(config.creditCeiling);
@@ -71,6 +87,12 @@ export function createNewPairsJobs(
       })
     : null;
 
+  const gecko = clients.geckoTerminal ?? null;
+  const backfill = gecko
+    ? newPairs.createBackfill({ hourCandles: (pool, mint) => gecko.poolHourCandles(pool, mint) })
+    : null;
+  let backfillDone = false;
+
   let lastPruneAt = 0;
 
   /** Never throws past a step: each step's failure is reported on the heartbeat and the next runs. */
@@ -105,6 +127,12 @@ export function createNewPairsJobs(
       await step("prune", () => newPairs.pruneNewPairs());
       lastPruneAt = Date.now();
     }
+    if (backfill && !backfillDone)
+      await step("backfill", async () => {
+        const r = await backfill.run({ maxTokens: BACKFILL_PER_RUN, deadline: Date.now() + 60_000 });
+        backfillDone = r.done;
+        return r;
+      });
     return meta;
   }
 
