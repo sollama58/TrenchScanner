@@ -64,6 +64,8 @@ export interface NewPairList {
   /** view=base: how many coins are at each stage over the whole window. */
   stages?: Record<BaseStage, number>;
   baseWeights?: Record<BaseTerm, number>;
+  /** view=base: base snapshots by outcome, the runner model's training data (core outcomes.ts). */
+  outcomes?: Record<"open" | "win" | "loss" | "expired" | "gone", number>;
   scoredAt: string | null;
   total: number;
   rugged: number;
@@ -229,4 +231,13 @@ export function baseChart(
     box,
     last: { x: x(end.t), y: y(end.price) },
   };
+}
+
+/** The runner model's line: how many bases have played out, and how many of those ran. */
+export function outcomeNote(o: NewPairList["outcomes"]): string {
+  if (!o) return "Each base that plays out becomes a training example.";
+  const done = o.win + o.loss + o.expired + o.gone;
+  if (done === 0)
+    return `${o.open.toLocaleString()} base${o.open === 1 ? "" : "s"} being followed, none played out yet.`;
+  return `${done.toLocaleString()} base${done === 1 ? " has" : "s have"} played out, ${o.win.toLocaleString()} ran 2x (${Math.round((o.win / done) * 100)}%). ${o.open.toLocaleString()} still being followed.`;
 }

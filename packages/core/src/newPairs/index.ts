@@ -5,6 +5,7 @@ export * from "./launchpads.js";
 export * from "./detectors.js";
 export * from "./score.js";
 export * from "./base.js";
+export * from "./outcomes.js";
 export * from "./safety.js";
 export * from "./replay.js";
 export * from "./holders.js";
