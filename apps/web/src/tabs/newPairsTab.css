@@ -433,3 +433,32 @@
   position: static;
   width: auto;
 }
+
+/* In the 380px panel (user report 2026-12-11): the figures three to a row instead of six, and the
+   top holders in one column, so labels and wallets no longer cut or wrap. */
+.np-detail .new-pair-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.np-detail .new-pair-stat dt {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.np-detail .new-pair-holders {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  grid-auto-flow: row;
+}
+.np-detail .new-pair-holders li {
+  grid-template-columns: 22px minmax(0, auto) minmax(30px, 1fr) 56px 40px;
+}
+.np-detail .new-pair-holders li > button {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .np-detail .new-pair-stats {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+}
