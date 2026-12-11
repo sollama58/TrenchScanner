@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageText, baseChart, baseLength, flagText, launchpadName, scoreNote } from "./newPairs";
+import { ageText, baseChart, baseLength, flagText, launchpadName, outcomeNote, scoreNote } from "./newPairs";
 
 describe("New Pairs display helpers", () => {
   const now = Date.parse("2026-12-07T12:00:00Z");
@@ -73,5 +73,17 @@ describe("the Base score's display", () => {
   it("says a base's length in hours under a day and days after", () => {
     expect(baseLength(18)).toBe("18h");
     expect(baseLength(103)).toBe("4.3d");
+  });
+});
+
+describe("the runner model's line", () => {
+  it("says how many bases have played out and how many ran", () => {
+    expect(outcomeNote(undefined)).toMatch(/training example/);
+    expect(outcomeNote({ open: 1, win: 0, loss: 0, expired: 0, gone: 0 })).toBe(
+      "1 base being followed, none played out yet.",
+    );
+    expect(outcomeNote({ open: 40, win: 3, loss: 5, expired: 11, gone: 1 })).toBe(
+      "20 bases have played out, 3 ran 2x (15%). 40 still being followed.",
+    );
   });
 });

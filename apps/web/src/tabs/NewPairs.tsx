@@ -14,6 +14,7 @@ import {
   flagText,
   launchpadName,
   NEW_PAIR_WINDOWS,
+  outcomeNote,
   scoreNote,
   STAGE_TEXT,
   type BaseStage,
@@ -216,7 +217,7 @@ export function NewPairsTab() {
         </section>
         <aside className="np-panel np-detail" aria-live="polite">
           {selected ? (
-            <Detail key={selected.mint} row={selected} />
+            <Detail key={selected.mint} row={selected} outcomes={data?.outcomes} />
           ) : (
             <p className="muted small">Pick a coin.</p>
           )}
@@ -364,7 +365,7 @@ function BaseChartView({ detail, row }: { detail: NewPairDetail | null; row: New
   );
 }
 
-function Detail({ row }: { row: NewPairRow }) {
+function Detail({ row, outcomes }: { row: NewPairRow; outcomes: NewPairList["outcomes"] }) {
   const [detail, setDetail] = useState<NewPairDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
@@ -465,8 +466,9 @@ function Detail({ row }: { row: NewPairRow }) {
         </ul>
       )}
       <p className="np-model faint small">
-        <b>Runner model: collecting history.</b> Each base that plays out, a 2x off its middle or a break of
-        its floor, becomes a training example. Odds show here once a model beats the Base score.
+        <b>Runner model: collecting history.</b> A base plays out when price reaches 2x its middle, falls
+        under half its low, or a week passes. {outcomeNote(outcomes)} Odds show here once a model beats the
+        Base score.
       </p>
       {failed ? <p className="muted small">{failed}</p> : <NewPairDetailView row={row} detail={detail} />}
     </>

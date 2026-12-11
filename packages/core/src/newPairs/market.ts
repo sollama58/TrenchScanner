@@ -38,6 +38,7 @@ import { unlistedReason } from "./safety.js";
 import { buildMark, dueMarks, type Mark } from "./replay.js";
 import { toScoreSample } from "./holders.js";
 import { scoreBase, type BasePoint } from "./base.js";
+import { recordBaseOutcomes, type SnapshotInput } from "./outcomes.js";
 
 const MIN = 60_000;
 /** After graduation: when a below-floor token gets another look. */
@@ -55,6 +56,8 @@ const BATCH = 100;
 const BASE_MIN_AGE_MS = 30 * HOUR;
 const BASE_LOOKBACK_MS = 8 * DAY;
 const BASE_SERIES_CHUNK = 1000;
+// The list's longest window (read.ts NEWPAIR_WINDOWS 14d, prune.ts WINDOW_MS)
+const LIST_WINDOW_MS = 14 * DAY;
 const STAT_WINDOWS = ["5m", "1h", "6h", "24h"] as const;
 const STAT_FIELDS = [
   "priceChange",
@@ -360,9 +363,13 @@ export function createMarket(deps: MarketDeps) {
       where: { status: "active", OR: [{ nextMarketAt: null }, { nextMarketAt: { lte: new Date(now()) } }] },
       orderBy: { nextMarketAt: { sort: "asc", nulls: "first" } },
       take: maxBatches * BATCH,
-      select: { mint: true },
+      select: { mint: true, graduatedAt: true },
     });
     tally.due = due.length;
+    // Past the 14-day list a token is kept only to see how its base ends (outcomes.ts): hourly
+    const late = new Set(
+      due.filter((r) => now() - r.graduatedAt.getTime() > LIST_WINDOW_MS).map((r) => r.mint),
+    );
     const mints = due.map((r) => r.mint);
     for (let i = 0; i < mints.length; i += BATCH) {
       if (now() > deadline) {
@@ -384,8 +391,11 @@ export function createMarket(deps: MarketDeps) {
       // leaving it at the front of every run
       const got = new Set(rows.map((r) => r.mint));
       const missing = batch.filter((m) => !got.has(m));
-      const live = rows.filter((r) => aboveFloors(r, floors)).map((r) => r.mint);
-      const under = [...rows.filter((r) => !aboveFloors(r, floors)).map((r) => r.mint), ...missing];
+      const live = rows.filter((r) => aboveFloors(r, floors) && !late.has(r.mint)).map((r) => r.mint);
+      const under = [
+        ...rows.filter((r) => !aboveFloors(r, floors) || late.has(r.mint)).map((r) => r.mint),
+        ...missing,
+      ];
       if (live.length)
         await prisma.newPairToken.updateMany({
           where: { mint: { in: live } },
@@ -398,7 +408,7 @@ export function createMarket(deps: MarketDeps) {
         });
       tally.missing += missing.length;
       tally.live += live.length;
-      tally.underFloor += under.length - missing.length;
+      tally.underFloor += rows.filter((r) => !aboveFloors(r, floors)).length;
       tally.refreshed += rows.length;
       tally.points += await appendPoints(
         rows.map((r) => r.mint),
@@ -462,6 +472,7 @@ export function createMarket(deps: MarketDeps) {
     const tokens = await prisma.$queryRaw<
       {
         id: bigint;
+        mint: string;
         name: string | null;
         graduatedAt: Date;
         holderCount: number | null;
@@ -472,10 +483,19 @@ export function createMarket(deps: MarketDeps) {
         market: StoredMarket | null;
         marks: Record<string, Mark> | null;
       }[]
-    >`SELECT "id", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "priceUsd", "market", "marks" FROM "NewPairToken"
+    >`SELECT "id", "mint", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "priceUsd", "market", "marks" FROM "NewPairToken"
       WHERE "status" = 'active' AND "marketAt" IS NOT NULL AND ("scoredAt" IS NULL OR "scoredAt" < "marketAt")
       ORDER BY "scoredAt" ASC NULLS FIRST LIMIT ${limit}`;
-    const tally = { scored: 0, rugged: 0, pending: 0, unlisted: 0, marks: 0 };
+    const tally = {
+      scored: 0,
+      rugged: 0,
+      pending: 0,
+      unlisted: 0,
+      marks: 0,
+      snapshots: 0,
+      resolved: 0,
+      wins: 0,
+    };
     if (tokens.length === 0) return tally;
     const ids = tokens.map((t) => t.id);
     // 8 six-hour windows plus the 24h look-back, with slack for point timing
@@ -496,6 +516,7 @@ export function createMarket(deps: MarketDeps) {
       at,
     );
     const out = [];
+    const seen: SnapshotInput[] = [];
     for (const t of tokens) {
       const token = {
         graduatedAt: t.graduatedAt.getTime(),
@@ -546,6 +567,17 @@ export function createMarket(deps: MarketDeps) {
         });
         tally.marks++;
       }
+      seen.push({
+        mint: t.mint,
+        ageMs: at - token.graduatedAt,
+        base,
+        score: r.score,
+        features,
+        price: t.priceUsd,
+        mcap: t.mcap,
+        liquidity: t.liquidity,
+        holders: t.holderCount,
+      });
       out.push({
         id: t.id.toString(),
         score: r.score,
@@ -575,6 +607,8 @@ export function createMarket(deps: MarketDeps) {
       FROM jsonb_to_recordset(${JSON.stringify(out)}::jsonb) AS r("id" bigint, "score" double precision, "rugged" boolean, "pending" boolean,
         "unlisted" text, "parts" jsonb, "marks" jsonb)
       WHERE t."id" = r."id"`;
+    // Base snapshots and their outcomes, the runner model's training rows (outcomes.ts)
+    Object.assign(tally, await recordBaseOutcomes(seen, at));
     return tally;
   }
 

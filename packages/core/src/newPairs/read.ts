@@ -232,7 +232,7 @@ export async function buildNewPairList(
   const since = new Date(now - NEWPAIR_WINDOWS[windowKey]);
   const inBase = Prisma.sql`${LISTED} AND t."graduatedAt" >= ${since} AND ${BASE_STAGE} IN ('basing', 'coiled', 'breaking', 'ran')
     AND (NOT t."rugged" OR t."liquidity" >= ${floors.minLiquidity})`;
-  const [rows, counts, stages] = await Promise.all([
+  const [rows, counts, stages, outcomes] = await Promise.all([
     view === "base"
       ? prisma.$queryRaw<
           Row[]
@@ -248,6 +248,7 @@ export async function buildNewPairList(
       ? prisma.$queryRaw<{ stage: string; n: number }[]>`SELECT ${BASE_STAGE} AS "stage", COUNT(*)::int AS "n"
           FROM "NewPairToken" t WHERE ${inBase} GROUP BY 1`
       : Promise.resolve([]),
+    view === "base" ? countOutcomes() : Promise.resolve(null),
   ]);
   const c = counts[0] ?? { total: 0, rugged: 0, scoredAt: null };
   return {
@@ -263,6 +264,7 @@ export async function buildNewPairList(
     ...(view === "base"
       ? {
           baseWeights: BASE_PARAMS.weights,
+          outcomes,
           stages: Object.fromEntries(
             ["basing", "coiled", "breaking", "ran"].map((k) => [
               k,
@@ -273,6 +275,14 @@ export async function buildNewPairList(
       : {}),
     tokens: rows.map((r, i) => ({ rank: i + 1, ...shapeRow(r, now) })),
   };
+}
+
+/** Base snapshots by outcome (outcomes.ts): how far the runner model's training data has come. */
+export async function countOutcomes(): Promise<Record<"open" | "win" | "loss" | "expired" | "gone", number>> {
+  const rows = await prisma.$queryRaw<{ outcome: string; n: number }[]>`
+    SELECT "outcome", COUNT(*)::int AS "n" FROM "NewPairBaseSnapshot" GROUP BY 1`;
+  const n = (k: string) => rows.find((r) => r.outcome === k)?.n ?? 0;
+  return { open: n("open"), win: n("win"), loss: n("loss"), expired: n("expired"), gone: n("gone") };
 }
 
 /** One token's page, or null when New Pairs does not list it. */
@@ -396,6 +406,7 @@ export async function buildNewPairPreview({ now = Date.now(), creditDays = 7 } =
   return {
     generatedAt: new Date(now).toISOString(),
     counts: counts[0] ?? {},
+    outcomes: await countOutcomes(),
     creditDays: [...days.values()],
     detectors: detectors.map((d) => {
       const found = Number(d.foundTotal);

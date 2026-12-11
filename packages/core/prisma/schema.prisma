@@ -5161,8 +5161,45 @@ model NewPairArchive {
   rugged         Boolean  @default(false)
   hidden         Boolean  @default(false)
   unlistedReason String?
+  /// The price and holder series, every 3 hours, for a token that had a base snapshot (outcomes.ts):
+  /// { t: hours since graduation[], p: price[], h: holders[] }.
+  series         Json?
 
   @@index([archivedAt])
+}
+
+/// A New Pairs token in a base (base.ts), at most every 6 hours, and what became of it: the runner
+/// model's training rows (outcomes.ts). Keyed by mint, not the token row, so it outlives the 14-day
+/// list. Kept 180 days.
+model NewPairBaseSnapshot {
+  id           BigInt    @id @default(autoincrement())
+  mint         String
+  at           DateTime
+  ageHours     Float
+  /// basing | coiled
+  stage        String
+  baseScore    Float
+  newPairScore Float?
+  price        Float
+  mcap         Float?
+  liquidity    Float?
+  holders      Int?
+  baseLow      Float
+  baseHigh     Float
+  /// { base: BaseResult, f: compact New Pairs features }
+  features     Json
+  /// open | win | loss | expired | gone
+  outcome      String    @default("open")
+  outcomeAt    DateTime?
+  maxPrice     Float?
+  minPrice     Float?
+  /// The highest and lowest price since, ÷ the base's midpoint
+  maxMove      Float?
+  minMove      Float?
+
+  @@index([outcome, mint])
+  @@index([mint, at(sort: Desc)])
+  @@index([at])
 }
 
 /// New Pairs settings the admin panel changes. One row, id "newpairs". The daily credits can only
