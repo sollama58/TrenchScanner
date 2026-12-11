@@ -173,10 +173,12 @@ export function NewPairsTab() {
                     {view === "base" ? (
                       <>
                         <th>Stage</th>
+                        <th className="r">
+                          M<span className="np-wide">arket </span>cap
+                        </th>
                         <th className="r np-wide">Base</th>
                         <th className="r np-wide">Range</th>
                         <th className="r np-wide">Holders in base</th>
-                        <th className="r np-xwide">Market cap</th>
                         <th className="r">
                           Base<span className="np-wide"> score</span>
                         </th>
@@ -304,6 +306,7 @@ function Line({
       {view === "base" ? (
         <>
           <td>{b && <StagePill stage={b.stage} />}</td>
+          <td className="r mono">{usd(t.marketCap)}</td>
           <td className="r np-wide mono">{b ? baseLength(b.hours) : "–"}</td>
           <td className="r np-wide mono">{b ? pct(b.width * 100) : "–"}</td>
           <td className="r np-wide mono">
@@ -311,7 +314,6 @@ function Line({
               {b?.holderGrowth != null ? signedPct(b.holderGrowth * 100) : "–"}
             </span>
           </td>
-          <td className="r np-xwide mono">{usd(t.marketCap)}</td>
           <td className="r">
             <ScoreBar value={b?.score ?? null} />
           </td>
