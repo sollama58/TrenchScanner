@@ -30,8 +30,17 @@ const PREVIEW_CAP = 500;
 const TOP50_STALE_MS = 14 * HOUR;
 const HISTORY_ROWS = 30;
 
-// What a listed token is: found, above the floors at some point, scored, passing the safety cuts
-const LISTED = Prisma.sql`t."status" = 'active' AND t."unlistedReason" IS NULL AND NOT t."hidden" AND t."score" IS NOT NULL`;
+/**
+ * The market cap a token must hold now to be listed (owner ask 2026-12-11). The admin floors are
+ * cleared once, on the way in; this one is read on every list, so a coin that bled out under $10k
+ * drops off until it climbs back.
+ */
+export const NEWPAIR_LIST_MIN_MCAP = 10_000;
+
+// What a listed token is: found, above the floors at some point, scored, passing the safety cuts,
+// worth NEWPAIR_LIST_MIN_MCAP now
+const LISTED = Prisma.sql`t."status" = 'active' AND t."unlistedReason" IS NULL AND NOT t."hidden" AND t."score" IS NOT NULL
+  AND t."mcap" >= ${NEWPAIR_LIST_MIN_MCAP}`;
 
 interface Row {
   id: bigint;
@@ -290,6 +299,7 @@ export async function buildNewPairToken(mint: string, { now = Date.now() } = {})
   const rows = await prisma.$queryRaw<Row[]>`${SELECT} WHERE t."mint" = ${mint}`;
   const r = rows[0];
   if (!r || r.status !== "active" || r.unlistedReason || r.hidden || r.score == null) return null;
+  if (r.mcap == null || r.mcap < NEWPAIR_LIST_MIN_MCAP) return null;
   const [history, entries, prevEntries, series, rank] = await Promise.all([
     prisma.newPairHolderSample.findMany({
       where: { tokenId: r.id },

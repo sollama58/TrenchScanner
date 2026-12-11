@@ -166,8 +166,22 @@ export function mapJupiter(raw: unknown): MappedToken {
       organicScore: num(token.organicScore),
       circSupply: nonNeg(token.circSupply),
       totalSupply: nonNeg(token.totalSupply),
+      launchedAt: curveStart(token),
     },
   };
+}
+
+/**
+ * When the token's bonding curve opened, for the bundled-launch cut (safety.ts), or null. Only
+ * pump.fun's is trusted: Jupiter's createdAt there is the mint's creation, which opens the curve.
+ * On Raydium LaunchLab it reads as the graduation itself (TFEX, 2026-12-11: createdAt and
+ * graduatedAt both 20:07:50 with insiders funded half an hour earlier), which would cut every
+ * LaunchLab coin.
+ */
+function curveStart(token: Record<string, unknown>): number | null {
+  if (token.launchpad !== "pump.fun" || typeof token.createdAt !== "string") return null;
+  const at = Date.parse(token.createdAt);
+  return Number.isFinite(at) ? at : null;
 }
 
 /** When a below-floor token is next looked at, or null when its last look has passed. */
@@ -551,7 +565,10 @@ export function createMarket(deps: MarketDeps) {
           })
         : null;
       // The safety cuts read the latest sample whatever its age; the score drops one past 36 hours
-      const unlisted = unlistedReason({ name: t.name, market: t.market, sample }, blocked);
+      const unlisted = unlistedReason(
+        { name: t.name, market: t.market, sample, graduatedAt: token.graduatedAt },
+        blocked,
+      );
       const ageMs = at - token.graduatedAt;
       const marks: Record<string, Mark> = {};
       for (const day of dueMarks(ageMs, t.marks)) {

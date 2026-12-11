@@ -2,6 +2,7 @@
  * New Pairs safety cuts: each reason, its order, and the complete-name rule.
  */
 import { describe, expect, it } from "vitest";
+import { mapJupiter } from "./market.js";
 import { DEFAULT_BLOCKED_NAMES, normalizeName, unlistedReason, type SafetyInput } from "./safety.js";
 
 const blocked = new Set(DEFAULT_BLOCKED_NAMES.map(normalizeName));
@@ -49,5 +50,48 @@ describe("unlistedReason", () => {
     expect(reason(sample(3.8))).toBeNull();
     expect(reason(sample(5, true))).toBeNull();
     expect(reason(sample(null))).toBeNull();
+  });
+
+  it("cuts one wallet over 10% of the supply", () => {
+    const top = (top1: number) => ({ sample: { top1, top10: 30, equalBags: false } });
+    expect(reason(top(10))).toBeNull();
+    expect(reason(top(10.1))).toBe("whale");
+    // LIFT (2026-12-11): one dev-funded wallet on 76%
+    expect(reason(top(76))).toBe("whale");
+  });
+
+  it("falls back to Jupiter's top-holder share when no sample was taken", () => {
+    const audit = (topHoldersPercentage: number) => ({
+      market: { audit: { ...clean, topHoldersPercentage } },
+    });
+    expect(reason(audit(86.6))).toBe("concentrated");
+    expect(reason(audit(39.9))).toBeNull();
+    // A sample, when there is one, decides instead
+    expect(reason({ ...audit(86.6), ...sample(22) })).toBeNull();
+  });
+
+  it("cuts a pump.fun curve that filled in under five seconds", () => {
+    const at = Date.parse("2026-12-07T00:40:18Z");
+    const launch = (seconds: number) => ({
+      market: { audit: clean, launchedAt: at },
+      graduatedAt: at + seconds * 1000,
+    });
+    expect(reason(launch(2))).toBe("bundled_launch");
+    expect(reason(launch(4.9))).toBe("bundled_launch");
+    expect(reason(launch(5))).toBeNull();
+    expect(reason({ market: { audit: clean }, graduatedAt: at })).toBeNull();
+  });
+});
+
+describe("mapJupiter curve start", () => {
+  const raw = (launchpad: string) => ({
+    id: "64tHAhLRANfe2YPiq4nRcsgpdP5zG9M7oigxhQ3Hpump",
+    launchpad,
+    createdAt: "2026-12-07T00:40:18Z",
+  });
+  it("reads pump.fun's createdAt as the curve start and ignores other launchpads'", () => {
+    expect(mapJupiter(raw("pump.fun")).market.launchedAt).toBe(Date.parse("2026-12-07T00:40:18Z"));
+    expect(mapJupiter(raw("raydium-launchlab")).market.launchedAt).toBeNull();
+    expect(mapJupiter({ ...raw("pump.fun"), createdAt: "soon" }).market.launchedAt).toBeNull();
   });
 });
