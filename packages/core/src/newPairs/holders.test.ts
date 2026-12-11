@@ -237,6 +237,22 @@ test("toScoreSample: dust share from the counts, nulls kept as nulls", () => {
     dustShare: 0.25,
     retention12: null,
     equalBags: true,
+    // Wallet checks not read yet
+    wallets: null,
   });
   expect(toScoreSample({ ...row, holderCount: 0, dustCount: 0 }).dustShare).toBe(null);
+  const read = {
+    walletsReadAt: new Date(T),
+    walletsChecked: 25,
+    linkedCount: 3,
+    cexFundedCount: 9,
+    cexFundedHolders: 24,
+  };
+  expect(toScoreSample({ ...row, ...read, freshCount: null }).wallets).toEqual({
+    checked: 25,
+    linked: 3,
+    cexFunded: 9,
+    cexHolders: 24,
+    fresh: null,
+  });
 });

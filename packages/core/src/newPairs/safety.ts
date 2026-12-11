@@ -10,6 +10,10 @@
  *   concentrated       the top 10 wallets hold SAFETY_REJECT_TOP10_HOLDER_PCT or more
  *   whale              one wallet holds over SAFETY_MAX_LARGEST_HOLDER_PCT
  *   fake_holders       the top 10 wallets hold almost nothing (FAKE_BOOK)
+ *   risky_extensions   Token-2022 extensions that let the issuer take or freeze coins
+ *   linked_wallets     SAFETY_REJECT_LINKED_COUNT of the top 25 paid for by one funder or each other
+ *   cex_funded         SAFETY_REJECT_CEX_FUNDED_COUNT of the top 25 paid for by an exchange
+ *   fresh_wallets      over SAFETY_MAX_FRESH_WALLET_PCT of the top 25 new or woken in the last day
  *
  * The concentration, whale and bundled-launch cuts are the alert screen's own (screenCuts.ts). The
  * holder cuts read
@@ -25,7 +29,9 @@
  * supply, paid for by the dev 40 minutes after a curve that filled in 2 seconds. Only the
  * shortlist (50 coins) is ever sampled, so it was never judged on holders at all, while Jupiter's
  * audit read 86.6% for its top ten the whole time. The whale and bundled-launch cuts came over from
- * the alert screen the same day.
+ * the alert screen the same day, and the wallet and extension cuts after it (owner's yes, same day).
+ * The wallet cuts read the top 25 of the sample (newPairsWalletChecks.ts) and apply once read,
+ * scaled to fewer holders as the screen does (countCutFor).
  *
  * fake_holders, 2026-12-07 (on HolDEX): a farm deploys the same names over and over
  * ("GOTF", "American Crypto Reserve", "United States Oil Fund", ...), each with ~2,000-3,000
@@ -35,11 +41,17 @@
  */
 
 import {
+  countCutFor,
+  SAFETY_COUNT_CUT_MIN_HOLDERS,
+  SAFETY_MAX_FRESH_WALLET_PCT,
   SAFETY_MAX_LARGEST_HOLDER_PCT,
   SAFETY_MIN_PREBOND_SECONDS,
+  SAFETY_REJECT_CEX_FUNDED_COUNT,
+  SAFETY_REJECT_LINKED_COUNT,
+  SAFETY_REJECT_MINT_EXTENSIONS,
   SAFETY_REJECT_TOP10_HOLDER_PCT,
 } from "../screenCuts.js";
-import type { StoredMarket } from "./score.js";
+import type { SampleWallets, StoredMarket } from "./score.js";
 
 export type UnlistedReason =
   | "authority_enabled"
@@ -48,7 +60,11 @@ export type UnlistedReason =
   | "bundled_launch"
   | "concentrated"
   | "whale"
-  | "fake_holders";
+  | "fake_holders"
+  | "risky_extensions"
+  | "linked_wallets"
+  | "cex_funded"
+  | "fresh_wallets";
 
 /** Under `pct` always; under `bundledPct` when the top ten hold equal bags. */
 export const FAKE_BOOK = { pct: 2, bundledPct: 5 } as const;
@@ -81,15 +97,22 @@ export function normalizeName(name: unknown): string {
 export interface SafetyInput {
   name: string | null;
   market: StoredMarket | null;
-  sample: { top1?: number | null; top10: number | null; equalBags: boolean } | null;
+  sample: {
+    top1?: number | null;
+    top10: number | null;
+    equalBags: boolean;
+    wallets?: SampleWallets | null;
+  } | null;
   /** The graduation (ms), for the bundled-launch cut. */
   graduatedAt?: number | null;
+  /** Token-2022 extensions, null until read. */
+  mintExtensions?: readonly string[] | null;
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 export function unlistedReason(
-  { name, market, sample, graduatedAt }: SafetyInput,
+  { name, market, sample, graduatedAt, mintExtensions }: SafetyInput,
   blocked: ReadonlySet<string> = new Set(),
 ): UnlistedReason | null {
   const audit = market?.audit ?? {};
@@ -98,6 +121,7 @@ export function unlistedReason(
   const key = normalizeName(name);
   if (key && blocked.has(key)) return "blocked_name";
   if (audit.isSus === true) return "jupiter_suspicious";
+  if (mintExtensions?.some((e) => SAFETY_REJECT_MINT_EXTENSIONS.includes(e))) return "risky_extensions";
   const launchedAt = market?.launchedAt;
   if (isNum(launchedAt) && isNum(graduatedAt) && graduatedAt >= launchedAt)
     if ((graduatedAt - launchedAt) / 1000 < SAFETY_MIN_PREBOND_SECONDS) return "bundled_launch";
@@ -111,5 +135,22 @@ export function unlistedReason(
     audit.topHoldersPercentage >= SAFETY_REJECT_TOP10_HOLDER_PCT
   )
     return "concentrated";
+  return walletReason(sample?.wallets);
+}
+
+/** The alert screen's wallet cuts over the sample's top 25, once read (rugScreen.ts). */
+export function walletReason(w: SampleWallets | null | undefined): UnlistedReason | null {
+  if (!w || !(w.checked > 0)) return null;
+  if (isNum(w.linked) && w.linked >= countCutFor(SAFETY_REJECT_LINKED_COUNT, w.checked))
+    return "linked_wallets";
+  const cexOf = w.cexHolders ?? w.checked;
+  if (isNum(w.cexFunded) && w.cexFunded >= countCutFor(SAFETY_REJECT_CEX_FUNDED_COUNT, cexOf))
+    return "cex_funded";
+  if (
+    isNum(w.fresh) &&
+    w.checked >= SAFETY_COUNT_CUT_MIN_HOLDERS &&
+    (w.fresh / w.checked) * 100 > SAFETY_MAX_FRESH_WALLET_PCT
+  )
+    return "fresh_wallets";
   return null;
 }

@@ -3,7 +3,13 @@
  */
 import { describe, expect, it } from "vitest";
 import { mapJupiter } from "./market.js";
-import { DEFAULT_BLOCKED_NAMES, normalizeName, unlistedReason, type SafetyInput } from "./safety.js";
+import {
+  DEFAULT_BLOCKED_NAMES,
+  normalizeName,
+  unlistedReason,
+  walletReason,
+  type SafetyInput,
+} from "./safety.js";
 
 const blocked = new Set(DEFAULT_BLOCKED_NAMES.map(normalizeName));
 const clean = { mintAuthorityDisabled: true, freezeAuthorityDisabled: true };
@@ -93,5 +99,46 @@ describe("mapJupiter curve start", () => {
     expect(mapJupiter(raw("pump.fun")).market.launchedAt).toBe(Date.parse("2026-12-07T00:40:18Z"));
     expect(mapJupiter(raw("raydium-launchlab")).market.launchedAt).toBeNull();
     expect(mapJupiter({ ...raw("pump.fun"), createdAt: "soon" }).market.launchedAt).toBeNull();
+  });
+});
+
+describe("wallet and extension cuts", () => {
+  const w = (o: Partial<Parameters<typeof walletReason>[0] & object> = {}) => ({
+    checked: 25,
+    linked: 0,
+    cexFunded: 0,
+    cexHolders: 25,
+    fresh: 0,
+    ...o,
+  });
+
+  it("cuts a Token-2022 trap extension and lists a plain one", () => {
+    expect(reason({ mintExtensions: ["transferHook"] })).toBe("risky_extensions");
+    expect(reason({ mintExtensions: ["permanentDelegate", "metadataPointer"] })).toBe("risky_extensions");
+    expect(reason({ mintExtensions: ["transferFeeConfig", "metadataPointer"] })).toBeNull();
+    expect(reason({ mintExtensions: null })).toBeNull();
+  });
+
+  it("cuts 20 of 25 linked, 21 of 25 exchange-funded and over 70% fresh, as the alert screen does", () => {
+    expect(walletReason(w({ linked: 19 }))).toBeNull();
+    expect(walletReason(w({ linked: 20 }))).toBe("linked_wallets");
+    expect(walletReason(w({ cexFunded: 20 }))).toBeNull();
+    expect(walletReason(w({ cexFunded: 21 }))).toBe("cex_funded");
+    expect(walletReason(w({ fresh: 17 }))).toBeNull(); // 68%
+    expect(walletReason(w({ fresh: 18 }))).toBe("fresh_wallets"); // 72%
+  });
+
+  it("scales the counts to fewer holders and waits for five", () => {
+    // 20/25 on 10 read is 8/10
+    expect(walletReason(w({ checked: 10, cexHolders: 10, linked: 8 }))).toBe("linked_wallets");
+    expect(walletReason(w({ checked: 10, cexHolders: 10, linked: 7 }))).toBeNull();
+    expect(walletReason(w({ checked: 4, cexHolders: 4, linked: 4, cexFunded: 4, fresh: 4 }))).toBeNull();
+    expect(walletReason(null)).toBeNull();
+  });
+
+  it("reaches the cuts through a sample's readings", () => {
+    expect(reason({ sample: { top1: 3, top10: 20, equalBags: false, wallets: w({ linked: 22 }) } })).toBe(
+      "linked_wallets",
+    );
   });
 });

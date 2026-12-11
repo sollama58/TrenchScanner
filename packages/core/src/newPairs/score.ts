@@ -410,6 +410,18 @@ export interface HolderSample {
   dustShare: number | null;
   retention12: number | null;
   equalBags: boolean;
+  /** The wallet checks over the top 25 (newPairsWalletChecks.ts), absent or null until read. */
+  wallets?: SampleWallets | null;
+}
+
+export interface SampleWallets {
+  /** Holders read (the top 25, pools aside, or fewer). */
+  checked: number;
+  linked: number | null;
+  cexFunded: number | null;
+  /** Holders the exchange count covers (the creator aside). */
+  cexHolders: number | null;
+  fresh: number | null;
 }
 
 /** Everything scoreToken needs, from what is stored. */
