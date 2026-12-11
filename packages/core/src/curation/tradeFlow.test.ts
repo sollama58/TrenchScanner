@@ -5,6 +5,7 @@ import {
   LEARNER_FEATURE_NAMES,
   scoredFromFeatures,
   TRADE_FLOW_FEATURES,
+  TRADE_FLIP_FEATURES,
   TRADE_SHAPE_FEATURES,
 } from "./features.js";
 import {
@@ -562,5 +563,91 @@ describe("chainTradeShape", () => {
     // A row without the reading carries nulls, not zeros.
     const none = buildCandidateFeatures(base);
     for (const name of TRADE_SHAPE_FEATURES) expect(none[name]).toBeNull();
+  });
+
+  // Drift study 2026-12-11: who trades both sides of the last 30 s to 2 minutes.
+  it("reads the flips: buys per wallet, the sell share, wallets in and out, same-size buys", () => {
+    const shape = chainTradeShape(
+      [
+        ct("old", "buy", 5, 200),
+        ct("a", "buy", 1, 100),
+        ct("a", "buy", 1, 90),
+        ct("a", "sell", 2, 80),
+        ct("b", "buy", 0.5, 50),
+        ct("c", "buy", 0.5, 40),
+        ct("d", "buy", 0.5, 25),
+        ct("d", "sell", 0.3, 20),
+        ct("e", "buy", 0.5, 15),
+        ct("f", "buy", 0.8, 10),
+        ct("g", "sell", 1, 5),
+        // Dust is left out, as on the trade tape the study read.
+        ct("dust", "buy", 0.01, 3),
+        ct("dust", "sell", 0.01, 2),
+      ],
+      now,
+      false,
+    );
+    expect(shape).toMatchObject({
+      // a bought twice, b to f once each: 7 buys by 6 wallets in two minutes.
+      shapeBuysPerBuyer2m: 1.167,
+      // Last minute: 2.8 SOL bought, 1.3 sold.
+      shapeSellShare1m: 0.317,
+      // Two minutes: 4.8 bought, 3.3 sold.
+      shapeSellShare2m: 0.407,
+      // d and g sold in the last 30 s.
+      shapeSellers30s: 2,
+      // Of d, e and f (the last 30 s's buyers), d also sold: 0.3 of the 1.8 SOL bought.
+      shapeFlipShare30s: 0.333,
+      shapeFlipSol30s: 0.167,
+      // a and d of six buyers over two minutes.
+      shapeFlipShare2m: 0.333,
+      // Four of the minute's five buys were 0.5 SOL.
+      shapeSameSizeShare1m: 0.8,
+      shapeMedBuySol2m: 0.5,
+    });
+  });
+
+  it("reads the flips over a short page's span and leaves the same-size share to five buys", () => {
+    // Four buys and a seller in the last ten seconds, with older trades behind the page.
+    const shape = chainTradeShape(
+      [
+        ct("a", "buy", 1, 10),
+        ct("b", "buy", 1, 8),
+        ct("b", "sell", 1, 6),
+        ct("c", "buy", 1, 4),
+        ct("d", "buy", 2, 2),
+      ],
+      now,
+      false,
+    );
+    // One seller over ten seconds is three over thirty.
+    expect(shape.shapeSellers30s).toBe(3);
+    expect(shape.shapeFlipShare30s).toBe(0.25);
+    expect(shape.shapeSameSizeShare1m).toBeNull();
+  });
+
+  it("records the flips on the decision row and keeps them from the learners", () => {
+    const shape = {
+      ...chainTradeShape([ct("a", "buy", 1, 5), ct("a", "sell", 1, 2)], now, true),
+      shapeAgeSec: 3,
+    };
+    const base = {
+      mintAddress: MINT,
+      priceUsd: 1,
+      marketCapUsd: 100_000,
+      narrativeTags: [],
+      rugScreen: { passed: true, reasons: [] },
+      score: { momentum: 0, holderHealth: 0, age: 0, narrative: 0, total: 0 },
+    } as unknown as ScoredToken;
+    const features = buildCandidateFeatures({ ...base, tradeShape: shape });
+    for (const name of TRADE_FLIP_FEATURES) {
+      expect(CANDIDATE_FEATURE_NAMES).toContain(name);
+      expect(LEARNER_FEATURE_NAMES).not.toContain(name);
+      expect(features[name]).toBe(shape[name]);
+    }
+    expect(features.shapeFlipShare2m).toBe(1);
+    expect(scoredFromFeatures(features, 1, 100_000).tradeShape).toEqual(shape);
+    const none = buildCandidateFeatures(base);
+    for (const name of TRADE_FLIP_FEATURES) expect(none[name]).toBeNull();
   });
 });
