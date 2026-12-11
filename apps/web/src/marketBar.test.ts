@@ -7,6 +7,7 @@ import {
   sparkPath,
   statDelta,
   statText,
+  trailingMean,
   TRENCH_STATS,
   type StatKey,
 } from "./marketBar";
@@ -79,6 +80,19 @@ describe("sparkPath", () => {
 
   it("puts counts on a zero floor", () => {
     expect(sparkPath([4, 8], 100, 50, true).lo).toBe(0);
+  });
+
+  it("widens its scale to a given range, so two lines can share one", () => {
+    const p = sparkPath([20, 30], 100, 50, false, [10, 40]);
+    expect([p.lo, p.hi]).toEqual([10, 40]);
+    expect(p.y(10)).toBe(45);
+    expect(p.y(40)).toBe(5);
+  });
+});
+
+describe("trailingMean", () => {
+  it("averages the known values in each trailing window and keeps empty windows unknown", () => {
+    expect(trailingMean([2, 4, null, 6, null, null, null], 3)).toEqual([2, 3, 3, 5, 6, 6, null]);
   });
 });
 

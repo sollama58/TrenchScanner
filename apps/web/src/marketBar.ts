@@ -183,13 +183,15 @@ export function priceText(v: number | null): string {
  * the line as one SVG path ("M..L..M.."), the area under each unbroken run closed to the box's
  * floor, and the scale. Counts sit on a zero floor; rates and returns are scaled to their own
  * range, padded so the line never touches the edges. A lone point between gaps draws as a
- * dot-length segment, so it still shows.
+ * dot-length segment, so it still shows. `range`, when given, widens the scale to cover it, so two
+ * lines over one box (a raw series and its average) can share a scale.
  */
 export function sparkPath(
   values: readonly (number | null)[],
   w: number,
   h: number,
   zeroFloor = false,
+  range?: readonly [number, number],
 ): {
   d: string;
   area: string;
@@ -199,6 +201,7 @@ export function sparkPath(
   x: (i: number) => number;
 } {
   const known = values.filter((v): v is number => v !== null && Number.isFinite(v));
+  if (range) known.push(...range.filter((v) => Number.isFinite(v)));
   let lo = known.length ? Math.min(...known) : 0;
   let hi = known.length ? Math.max(...known) : 1;
   if (zeroFloor) lo = Math.min(0, lo);
@@ -234,4 +237,23 @@ export function sparkPath(
     )
     .join("");
   return { d, area, lo, hi, x, y };
+}
+
+/**
+ * The trailing mean of the known values over the last `n` points, each point's own included. A
+ * point with nothing known in its window stays unknown, so gaps in the data stay gaps.
+ */
+export function trailingMean(values: readonly (number | null)[], n: number): (number | null)[] {
+  return values.map((_, i) => {
+    let sum = 0;
+    let k = 0;
+    for (let j = Math.max(0, i - n + 1); j <= i; j++) {
+      const v = values[j];
+      if (v !== null && v !== undefined && Number.isFinite(v)) {
+        sum += v;
+        k++;
+      }
+    }
+    return k ? sum / k : null;
+  });
 }
