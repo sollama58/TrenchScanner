@@ -5023,6 +5023,8 @@ model NewPairToken {
   jupLaunchpad    String?
   devWallet       String?
   tokenProgram    String?
+  /// Token-2022 extensions, read once (final for the mint's life); null until read.
+  mintExtensions  String[]
   graduatedPool   String?
   priceUsd        Float?
   mcap            Float?
@@ -5081,25 +5083,34 @@ model NewPairPoint {
 /// One top-50 holder check of a shortlisted New Pairs token (pools, curves, lockers and burn
 /// wallets left out). The wallet rows are kept for each token's newest two samples only.
 model NewPairHolderSample {
-  id          BigInt               @id @default(autoincrement())
-  tokenId     BigInt
-  takenAt     DateTime
-  holderCount Int?
-  dustCount   Int?
-  accounts    Int?
-  pages       Int?
-  complete    Boolean              @default(true)
-  top1Pct     Float?
-  top10Pct    Float?
-  top50Pct    Float?
-  devPct      Float?
-  retention12 Float?
-  newIn       Int?
-  exits       Int?
-  equalBags   Boolean              @default(false)
-  credits     Int?
-  token       NewPairToken         @relation(fields: [tokenId], references: [id], onDelete: Cascade)
-  entries     NewPairHolderEntry[]
+  id               BigInt               @id @default(autoincrement())
+  tokenId          BigInt
+  takenAt          DateTime
+  holderCount      Int?
+  dustCount        Int?
+  accounts         Int?
+  pages            Int?
+  complete         Boolean              @default(true)
+  top1Pct          Float?
+  top10Pct         Float?
+  top50Pct         Float?
+  devPct           Float?
+  retention12      Float?
+  newIn            Int?
+  exits            Int?
+  equalBags        Boolean              @default(false)
+  credits          Int?
+  /// The wallet checks over the top 25 (pools aside; newPairsWalletChecks.ts): when read, how many
+  /// holders they covered, how many are linked, exchange-funded (of cexFundedHolders, the creator
+  /// aside) and fresh. Null until read.
+  walletsReadAt    DateTime?
+  walletsChecked   Int?
+  linkedCount      Int?
+  cexFundedCount   Int?
+  cexFundedHolders Int?
+  freshCount       Int?
+  token            NewPairToken         @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  entries          NewPairHolderEntry[]
 
   @@index([tokenId, takenAt(sort: Desc)])
 }

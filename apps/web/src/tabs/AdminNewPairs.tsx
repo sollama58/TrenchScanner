@@ -43,6 +43,10 @@ const REASONS: Readonly<Record<string, string>> = {
   bundled_launch: "curve filled in under 5s",
   concentrated: "top 10 hold 40%+",
   whale: "one wallet holds over 10%",
+  risky_extensions: "Token-2022 trap extension",
+  linked_wallets: "linked top holders",
+  cex_funded: "exchange-funded top holders",
+  fresh_wallets: "fresh-wallet top holders",
   fake_holders: "fake holder book",
 };
 

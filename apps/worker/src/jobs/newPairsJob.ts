@@ -6,6 +6,7 @@ import {
   type JupiterClient,
 } from "@trenchscanner/core";
 import type { JobRunMeta } from "../scheduler.js";
+import { createNewPairsWalletChecks } from "./newPairsWalletChecks.js";
 
 const logger = createLogger("newpairs");
 
@@ -17,7 +18,8 @@ const logger = createLogger("newpairs");
  *    first, Helius getTransactionsForAddress when it lags), then Jupiter's market read for new,
  *    due-again and active tokens, then the score and the safety cuts. Prunes hourly.
  *  - newpairs-holders (every 10 minutes): top-holder samples for the shortlist, within the day's
- *    Helius credits.
+ *    Helius credits, then the alert screen's wallet and extension checks over them
+ *    (newPairsWalletChecks.ts).
  *
  * The main run also walks the history backfill (core newPairs/backfill.ts, owner's go-ahead
  * 2026-12-11): a few past graduations' hourly candles a run, on GeckoTerminal's free API, until
@@ -87,6 +89,8 @@ export function createNewPairsJobs(
       })
     : null;
 
+  const walletChecks = helius ? createNewPairsWalletChecks({ helius, dailyCap }) : null;
+
   const gecko = clients.geckoTerminal ?? null;
   const backfill = gecko
     ? newPairs.createBackfill({ hourCandles: (pool, mint) => gecko.poolHourCandles(pool, mint) })
@@ -138,7 +142,10 @@ export function createNewPairsJobs(
 
   async function runHolders(): Promise<JobRunMeta> {
     if (!holders) return { skipped: "no HELIUS_API_KEY" };
-    return flat("", await holders.run({ deadline: Date.now() + 5 * 60_000 }));
+    const meta = flat("", await holders.run({ deadline: Date.now() + 5 * 60_000 }));
+    // The alert screen's wallet and extension checks over the samples just taken (owner's yes 2026-12-11)
+    if (walletChecks) Object.assign(meta, flat("wallets", await walletChecks.run()));
+    return meta;
   }
 
   return { runMain, runHolders };

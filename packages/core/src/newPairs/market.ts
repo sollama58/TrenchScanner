@@ -447,8 +447,15 @@ export function createMarket(deps: MarketDeps) {
         dustCount: number | null;
         retention12: number | null;
         equalBags: boolean;
+        walletsReadAt: Date | null;
+        walletsChecked: number | null;
+        linkedCount: number | null;
+        cexFundedCount: number | null;
+        cexFundedHolders: number | null;
+        freshCount: number | null;
       }[]
-    >`SELECT DISTINCT ON ("tokenId") "tokenId", "takenAt", "top1Pct", "top10Pct", "top50Pct", "devPct", "holderCount", "dustCount", "retention12", "equalBags"
+    >`SELECT DISTINCT ON ("tokenId") "tokenId", "takenAt", "top1Pct", "top10Pct", "top50Pct", "devPct", "holderCount", "dustCount", "retention12", "equalBags",
+        "walletsReadAt", "walletsChecked", "linkedCount", "cexFundedCount", "cexFundedHolders", "freshCount"
       FROM "NewPairHolderSample" WHERE "tokenId" = ANY(${ids}) AND "complete" ORDER BY "tokenId", "takenAt" DESC`;
     return new Map(rows.map((r) => [r.tokenId, toScoreSample(r)]));
   }
@@ -496,8 +503,9 @@ export function createMarket(deps: MarketDeps) {
         priceUsd: number | null;
         market: StoredMarket | null;
         marks: Record<string, Mark> | null;
+        mintExtensions: string[] | null;
       }[]
-    >`SELECT "id", "mint", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "priceUsd", "market", "marks" FROM "NewPairToken"
+    >`SELECT "id", "mint", "name", "graduatedAt", "holderCount", "mcap", "liquidity", "peakMcap", "priceUsd", "market", "marks", "mintExtensions" FROM "NewPairToken"
       WHERE "status" = 'active' AND "marketAt" IS NOT NULL AND ("scoredAt" IS NULL OR "scoredAt" < "marketAt")
       ORDER BY "scoredAt" ASC NULLS FIRST LIMIT ${limit}`;
     const tally = {
@@ -566,7 +574,13 @@ export function createMarket(deps: MarketDeps) {
         : null;
       // The safety cuts read the latest sample whatever its age; the score drops one past 36 hours
       const unlisted = unlistedReason(
-        { name: t.name, market: t.market, sample, graduatedAt: token.graduatedAt },
+        {
+          name: t.name,
+          market: t.market,
+          sample,
+          graduatedAt: token.graduatedAt,
+          mintExtensions: t.mintExtensions,
+        },
         blocked,
       );
       const ageMs = at - token.graduatedAt;

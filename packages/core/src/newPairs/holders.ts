@@ -251,6 +251,12 @@ export function toScoreSample(row: {
   dustCount: number | null;
   retention12: number | null;
   equalBags: boolean;
+  walletsReadAt?: Date | null;
+  walletsChecked?: number | null;
+  linkedCount?: number | null;
+  cexFundedCount?: number | null;
+  cexFundedHolders?: number | null;
+  freshCount?: number | null;
 }): HolderSample {
   return {
     takenAt: row.takenAt.getTime(),
@@ -264,6 +270,16 @@ export function toScoreSample(row: {
         : null,
     retention12: row.retention12,
     equalBags: row.equalBags,
+    wallets:
+      row.walletsReadAt && row.walletsChecked
+        ? {
+            checked: row.walletsChecked,
+            linked: row.linkedCount ?? null,
+            cexFunded: row.cexFundedCount ?? null,
+            cexHolders: row.cexFundedHolders ?? null,
+            fresh: row.freshCount ?? null,
+          }
+        : null,
   };
 }
 
