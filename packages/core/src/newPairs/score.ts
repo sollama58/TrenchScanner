@@ -385,6 +385,8 @@ export interface StoredMarket {
   organicScore?: number | null;
   circSupply?: number | null;
   totalSupply?: number | null;
+  /** When the bonding curve opened (ms), pump.fun only (market.ts curveStart). */
+  launchedAt?: number | null;
   /** DexScreener's stats, when it stood in for Jupiter. */
   dexStats?: Record<string, unknown>;
 }

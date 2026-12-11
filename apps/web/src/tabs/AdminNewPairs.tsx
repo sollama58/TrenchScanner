@@ -40,7 +40,9 @@ const REASONS: Readonly<Record<string, string>> = {
   authority_enabled: "mint or freeze authority",
   blocked_name: "blocked name",
   jupiter_suspicious: "Jupiter: suspicious",
+  bundled_launch: "curve filled in under 5s",
   concentrated: "top 10 hold 40%+",
+  whale: "one wallet holds over 10%",
   fake_holders: "fake holder book",
 };
 

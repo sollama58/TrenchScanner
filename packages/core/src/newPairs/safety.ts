@@ -6,16 +6,26 @@
  *   authority_enabled  mint or freeze authority still on (Jupiter's audit)
  *   blocked_name       the name is on the admin's blocklist (NewPairSettings.blockedNames)
  *   jupiter_suspicious Jupiter's audit flags the token (audit.isSus)
+ *   bundled_launch     a pump.fun curve filled in under SAFETY_MIN_PREBOND_SECONDS
  *   concentrated       the top 10 wallets hold SAFETY_REJECT_TOP10_HOLDER_PCT or more
+ *   whale              one wallet holds over SAFETY_MAX_LARGEST_HOLDER_PCT
  *   fake_holders       the top 10 wallets hold almost nothing (FAKE_BOOK)
  *
- * The concentration cut is the alert screen's own (screenCuts.ts). Both holder cuts read
+ * The concentration, whale and bundled-launch cuts are the alert screen's own (screenCuts.ts). The
+ * holder cuts read
  * the finder's top-50 sample, which leaves out pools, curves, lockers and burn wallets,
  * so a pool's share is never read as a holder's. A token with no sample yet is not
  * judged on them. They read the latest complete sample whatever its age: an unlisted
  * token leaves the holder shortlist and is not sampled again, so an age limit would
  * relist it once its sample aged out, re-check it (credits) and unlist it again, every
- * 36 hours.
+ * 36 hours. A token with no sample is held to Jupiter's own top-holder share
+ * (audit.topHoldersPercentage, the top 10 less pools, free with every market read) instead.
+ *
+ * 2026-12-11 (owner report): LIFT (64tHAh...pump) was listed with one wallet holding 76% of the
+ * supply, paid for by the dev 40 minutes after a curve that filled in 2 seconds. Only the
+ * shortlist (50 coins) is ever sampled, so it was never judged on holders at all, while Jupiter's
+ * audit read 86.6% for its top ten the whole time. The whale and bundled-launch cuts came over from
+ * the alert screen the same day.
  *
  * fake_holders, 2026-12-07 (on HolDEX): a farm deploys the same names over and over
  * ("GOTF", "American Crypto Reserve", "United States Oil Fund", ...), each with ~2,000-3,000
@@ -24,11 +34,21 @@
  * 10 under 3.3%, every one from that farm; the lowest real token was at 3.8%.
  */
 
-import { SAFETY_REJECT_TOP10_HOLDER_PCT } from "../screenCuts.js";
+import {
+  SAFETY_MAX_LARGEST_HOLDER_PCT,
+  SAFETY_MIN_PREBOND_SECONDS,
+  SAFETY_REJECT_TOP10_HOLDER_PCT,
+} from "../screenCuts.js";
 import type { StoredMarket } from "./score.js";
 
 export type UnlistedReason =
-  "authority_enabled" | "blocked_name" | "jupiter_suspicious" | "concentrated" | "fake_holders";
+  | "authority_enabled"
+  | "blocked_name"
+  | "jupiter_suspicious"
+  | "bundled_launch"
+  | "concentrated"
+  | "whale"
+  | "fake_holders";
 
 /** Under `pct` always; under `bundledPct` when the top ten hold equal bags. */
 export const FAKE_BOOK = { pct: 2, bundledPct: 5 } as const;
@@ -61,11 +81,15 @@ export function normalizeName(name: unknown): string {
 export interface SafetyInput {
   name: string | null;
   market: StoredMarket | null;
-  sample: { top10: number | null; equalBags: boolean } | null;
+  sample: { top1?: number | null; top10: number | null; equalBags: boolean } | null;
+  /** The graduation (ms), for the bundled-launch cut. */
+  graduatedAt?: number | null;
 }
 
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
 export function unlistedReason(
-  { name, market, sample }: SafetyInput,
+  { name, market, sample, graduatedAt }: SafetyInput,
   blocked: ReadonlySet<string> = new Set(),
 ): UnlistedReason | null {
   const audit = market?.audit ?? {};
@@ -74,10 +98,18 @@ export function unlistedReason(
   const key = normalizeName(name);
   if (key && blocked.has(key)) return "blocked_name";
   if (audit.isSus === true) return "jupiter_suspicious";
+  const launchedAt = market?.launchedAt;
+  if (isNum(launchedAt) && isNum(graduatedAt) && graduatedAt >= launchedAt)
+    if ((graduatedAt - launchedAt) / 1000 < SAFETY_MIN_PREBOND_SECONDS) return "bundled_launch";
   const top10 = sample?.top10;
-  if (typeof top10 === "number" && Number.isFinite(top10)) {
+  if (isNum(top10)) {
     if (top10 >= SAFETY_REJECT_TOP10_HOLDER_PCT) return "concentrated";
+    if (isNum(sample?.top1) && sample.top1 > SAFETY_MAX_LARGEST_HOLDER_PCT) return "whale";
     if (top10 < FAKE_BOOK.pct || (sample?.equalBags && top10 < FAKE_BOOK.bundledPct)) return "fake_holders";
-  }
+  } else if (
+    isNum(audit.topHoldersPercentage) &&
+    audit.topHoldersPercentage >= SAFETY_REJECT_TOP10_HOLDER_PCT
+  )
+    return "concentrated";
   return null;
 }

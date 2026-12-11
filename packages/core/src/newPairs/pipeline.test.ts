@@ -109,6 +109,15 @@ describe.skipIf(!dbAvailable)("New Pairs pipeline on the database", () => {
     expect(page?.topHolders.holders).toEqual([]);
   });
 
+  it("lists a token only while its market cap is $10k or more", async () => {
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { mcap: 9_999 } });
+    expect(await listed()).toEqual([]);
+    expect(await buildNewPairToken(GOOD)).toBeNull();
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { mcap: 10_000 } });
+    expect(await listed()).toEqual([GOOD]);
+    await prisma.newPairToken.update({ where: { mint: GOOD }, data: { mcap: 100_000 } });
+  });
+
   it("cuts a fake holder book once a top-holder sample shows one", async () => {
     const token = await prisma.newPairToken.findUniqueOrThrow({
       where: { mint: GOOD },
