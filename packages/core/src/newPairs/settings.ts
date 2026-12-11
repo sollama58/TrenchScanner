@@ -5,7 +5,8 @@ import { DEFAULT_BLOCKED_NAMES, normalizeName } from "./safety.js";
  * New Pairs settings the admin panel changes (NewPairSettings, one row):
  *
  *   minMcap, minLiquidity   floors a token must clear to be listed
- *   shortlistSize           how many of the best-scoring tokens get top-50 holder checks
+ *   shortlistSize           how many of the best-scoring tokens get top-50 holder checks on top of
+ *                           every listable coin, which always does (holderJob.ts)
  *   dailyCredits            Helius credits a day for the whole feature
  *   blockedNames            names never listed (complete matches, case ignored; safety.ts)
  *
