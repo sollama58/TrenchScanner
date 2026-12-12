@@ -1,6 +1,7 @@
 import "./bootstrap-env.js"; // must run before any @trenchscanner/core import - see file comment
 import {
   installApiUsageMeter,
+  withOwnApiFeature,
   heliusShedsFeature,
   startEventLoopWatch,
   eventLoopReport,
@@ -386,10 +387,6 @@ async function main() {
       ? new PumpPortalStream(env.PUMPPORTAL_WS_URL, undefined, { tradeFlow: env.PUMPPORTAL_TRADE_FLOW })
       : undefined;
   stream?.start();
-  // PumpPortal's relayed Mayhem flag beside the chain's (MAYHEM_FROM_PUMPPORTAL, mayhemMode.ts).
-  if (stream && env.MAYHEM_FROM_PUMPPORTAL !== "off") {
-    setMayhemRelay({ mode: env.MAYHEM_FROM_PUMPPORTAL, flagOf: (mint) => stream.relayedMayhem(mint) });
-  }
   // One Helius websocket, only in the process that scans and reconciles burns: it keeps contenders'
   // holder accounts fresh instead of re-reading them (holderTransfers.ts, HELIUS_HOLDER_STREAM), and
   // wakes the burn reconciler when the subscription mint moves (BurnStreamWake, HELIUS_BURN_STREAM).
@@ -456,6 +453,18 @@ async function main() {
     launchFeed = new HeliusLaunchFeed(heliusStream);
     launchFeed.start();
   }
+  // The relayed Mayhem flag beside the chain's PDA read (MAYHEM_FROM_PUMPPORTAL, mayhemMode.ts):
+  // the Helius launch feed's, read off each launch's own CreateEvent, then PumpPortal's. PumpPortal's
+  // free feed relayed 5 of 43 launches in a cycle on 2026-12-12, so the launch screen paid a
+  // getMultipleAccounts a second for the rest (~25 a minute); the launch feed sees every launch.
+  const relayFeed = launchFeed;
+  if ((stream || relayFeed) && env.MAYHEM_FROM_PUMPPORTAL !== "off") {
+    setMayhemRelay({
+      mode: env.MAYHEM_FROM_PUMPPORTAL,
+      flagOf: (mint) => relayFeed?.relayedMayhem(mint) ?? stream?.relayedMayhem(mint),
+    });
+  }
+
   if (heliusStream && burnStreamOn) heliusStream.watch(BURN_STREAM_KEY, [SUBSCRIPTION_MINT]);
   setHolderTransferStream(holderStreamOn ? heliusStream : null);
   // TokenSage requests queued by the scan are re-sent between cycles too - see
@@ -591,7 +600,11 @@ async function main() {
     ? new LaunchScreen({
         newLaunches,
         settled: (mint) => settledMayhem.take([mint]).has(mint),
-        screen: (mints) => screenLaunchVerdicts(mints, deps.helius, deps.screenBackup),
+        // Its own timer, outside any job: named, or its reads land in ApiUsage unattributed.
+        screen: (mints) =>
+          withOwnApiFeature("launch-screen", () =>
+            screenLaunchVerdicts(mints, deps.helius, deps.screenBackup),
+          ),
         onCleared: curveTapeOn ? (mints, now) => followClearedLaunches(mints, now) : undefined,
       })
     : undefined;

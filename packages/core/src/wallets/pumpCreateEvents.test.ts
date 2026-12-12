@@ -136,6 +136,7 @@ describe("launchesFromLogs", () => {
         user: "5uFVi69o8Er6eeu9YqZyZc3Zt1MmiTLJYrsqpeRwo5tv",
         creator: "GMjwJL9zD2aNTShDor9993XL5jxVevvuHBvAs36Zutj9",
         atMs: 1796492669000,
+        isMayhemMode: false,
       },
     ]);
     const [jesus] = launchesFromLogs(JESUS);
@@ -145,7 +146,24 @@ describe("launchesFromLogs", () => {
       symbol: "Soo jesus",
       user: "39WgDrVwJ8irBQuvhJ296ZSUs6Wsw1H9rtxb88ZbuC59",
       creator: "39WgDrVwJ8irBQuvhJ296ZSUs6Wsw1H9rtxb88ZbuC59",
+      // Checked on chain 2026-12-12: its ["mayhem-state", mint] PDA exists, Kweebo's does not.
+      isMayhemMode: true,
     });
+  });
+
+  it("leaves the Mayhem flag out when the event stops short of it or carries a byte it doesn't know", () => {
+    const line = JESUS.find((l) => l.startsWith("Program data: "))!;
+    const bytes = Buffer.from(line.slice("Program data: ".length), "base64");
+    // The Mayhem byte's offset: past the strings, four keys, the clock, four u64s and a key.
+    let at = 8;
+    for (let i = 0; i < 3; i++) at += 4 + bytes.readUInt32LE(at);
+    at += 4 * 32 + 8 + 4 * 8 + 32;
+    expect(bytes[at]).toBe(1);
+    const asLogs = (b: Buffer) => [`Program ${PUMP} invoke [1]`, `Program data: ${b.toString("base64")}`];
+    expect(launchesFromLogs(asLogs(bytes.subarray(0, at)))[0]).not.toHaveProperty("isMayhemMode");
+    const odd = Buffer.from(bytes);
+    odd[at] = 7;
+    expect(launchesFromLogs(asLogs(odd))[0]).not.toHaveProperty("isMayhemMode");
   });
 
   it("skips the dev's buy, other programs' frames, and lines that don't decode", () => {

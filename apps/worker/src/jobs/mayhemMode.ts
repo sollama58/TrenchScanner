@@ -26,8 +26,9 @@ export function resetMayhemFailureBackoff(): void {
 }
 
 /**
- * Pump.fun's Mayhem flag as PumpPortal relays it on each launch (MAYHEM_FROM_PUMPPORTAL, Helius
- * efficiency audit 2026-11-21). Shadow: every chain answer is compared with it and counted. On: a
+ * Pump.fun's Mayhem flag as relayed on each launch (MAYHEM_FROM_PUMPPORTAL, Helius efficiency
+ * audit 2026-11-21): PumpPortal's, and since 2026-12-12 first the Helius launch feed's, decoded
+ * from the launch's own CreateEvent. Shadow: every chain answer is compared with it and counted. On: a
  * launch PumpPortal flagged takes that answer instead of the 1-credit PDA read, except one in
  * RELAY_CHECK_EVERY, which is still read and compared; the chain wins a disagreement. Pump.fun's
  * own API flag was used the same way at discovery until 2026-10-14 and matched the chain on all
@@ -140,7 +141,8 @@ export async function resolveMayhemMode(
     return result;
   }
 
-  // With the relay on, PumpPortal's flag answers its launches, but one in RELAY_CHECK_EVERY.
+  // With the relay on, the relayed flag (the launch feed's or PumpPortal's) answers its launches,
+  // but one in RELAY_CHECK_EVERY.
   const fromRelay = new Map<string, boolean>();
   let ask = uncached;
   if (relay?.mode === "on") {
@@ -165,7 +167,7 @@ export async function resolveMayhemMode(
       else if (flag === r.isMayhemMode) relayStats.agree += 1;
       else {
         relayStats.disagree += 1;
-        logger.warn("PumpPortal's Mayhem flag disagrees with the chain - the chain's answer stands", {
+        logger.warn("The relayed Mayhem flag disagrees with the chain - the chain's answer stands", {
           mint,
           relayed: flag,
           chain: r.isMayhemMode,

@@ -38,6 +38,13 @@ export interface DecodedLaunch {
   creator: string;
   /** The event's own clock (unix seconds, as ms). */
   atMs: number;
+  /**
+   * Pump.fun's Mayhem Mode flag, as the event carries it after the clock: four u64 reserves and
+   * supply, the token program, then `is_mayhem_mode` (decoded from the 2026-12-05 test lines, one
+   * of each; layout as sol-parser-sdk's parse_create_event, read 2026-12-12). Undefined on an event
+   * too short to carry it (the layout before create_v2): the chain's PDA read answers those.
+   */
+  isMayhemMode?: boolean;
 }
 
 /**
@@ -99,5 +106,21 @@ function createEvent(data: Buffer): DecodedLaunch | null {
   const creator = key();
   const timestampSec = Number(data.readBigInt64LE(at));
   if (!(timestampSec > 0)) return null;
-  return { mint, name, symbol, uri, bondingCurve, user, creator, atMs: timestampSec * 1000 };
+  at += 8;
+  // virtual_token_reserves, virtual_sol_reserves, real_token_reserves, token_total_supply, then
+  // token_program: the Mayhem byte follows them. Anything but 0 or 1 there is a layout this
+  // doesn't know, and no flag is better than a wrong one.
+  const mayhemAt = at + 4 * 8 + 32;
+  const flag = mayhemAt < data.length ? data[mayhemAt] : undefined;
+  return {
+    mint,
+    name,
+    symbol,
+    uri,
+    bondingCurve,
+    user,
+    creator,
+    atMs: timestampSec * 1000,
+    ...(flag === 0 || flag === 1 ? { isMayhemMode: flag === 1 } : {}),
+  };
 }
