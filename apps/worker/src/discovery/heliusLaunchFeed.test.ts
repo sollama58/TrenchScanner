@@ -74,6 +74,9 @@ describe("HeliusLaunchFeed", () => {
     expect(feed.drain().map((e) => e.mintAddress)).toEqual([MINT]);
     expect(feed.drain()).toEqual([]);
     expect(feed.pendingLaunch(MINT)).toBeUndefined();
+    // Its Mayhem flag, off the CreateEvent, outlives the drain for the relay; an unseen mint has none.
+    expect(feed.relayedMayhem(MINT)).toBe(true);
+    expect(feed.relayedMayhem("55C6RnbP2HjM6VVC5TDqnkyDJg7efsoD9zi16RzWpump")).toBeUndefined();
     // Counters reset; the age counts on, and an uncovered key reads 0.
     const quiet = new HeliusLaunchFeed(fakeStream(false));
     quiet.start(1_000);

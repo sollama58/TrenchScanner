@@ -262,7 +262,9 @@ const envSchema = z.object({
   // disagreed) takes the relayed flag for PumpPortal's launches and still checks one in 20 of them
   // on the chain, so a relay that drifts shows; the chain wins any disagreement. Launches the relay
   // never announced (~4 in 5 of the chain reads in that sample) are read on the chain as before.
-  // "off" ignores the field.
+  // "off" ignores the field. Since 2026-12-12 the Helius launch feed's flag, read off every
+  // launch's own CreateEvent (core's pumpCreateEvents.ts), is relayed the same way and comes
+  // first, so the launches PumpPortal never announced are no longer read on the chain either.
   MAYHEM_FROM_PUMPPORTAL: z.enum(["off", "shadow", "on"]).default("on"),
   ENTRY_FAST_PATH_ENABLED: z
     .enum(["true", "false"])

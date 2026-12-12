@@ -36,11 +36,19 @@ export const LAUNCH_FEED_KEY = "launches";
 const REWATCH_INTERVAL_MS = 30_000;
 /** Enough for a burst between two scan cycles without letting a stalled scan grow it forever. */
 const MAX_BUFFERED = 5_000;
+/** Launches whose Mayhem flag is kept (relayedMayhem): hours of launches at ~30 a minute, as PumpPortal keeps. */
+const MAX_MAYHEM_FLAGS = 20_000;
 
 type Stream = Pick<HeliusAccountStream, "watch" | "unwatch" | "coveredSince">;
 
 export class HeliusLaunchFeed {
   private readonly buffer = new Map<string, StreamEvent>();
+  /**
+   * Each recent launch's Mayhem flag from its CreateEvent, kept past the buffer's drain
+   * (relayedMayhem). The chain's own event, so as good as the PDA read it spares; PumpPortal's
+   * free feed relays the flag for only a fraction of launches (5 of 43 in a cycle on 2026-12-12).
+   */
+  private readonly mayhemFlags = new Map<string, boolean>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private startedAt = 0;
   private lastLaunchAt = 0;
@@ -71,7 +79,15 @@ export class HeliusLaunchFeed {
     this.stats.txs += 1;
     this.stats.bytes += bytes;
     for (const launch of launchesFromLogs(logs)) {
-      if (!looksLikeSolanaAddress(launch.mint) || this.buffer.has(launch.mint)) continue;
+      if (!looksLikeSolanaAddress(launch.mint)) continue;
+      if (launch.isMayhemMode !== undefined && !this.mayhemFlags.has(launch.mint)) {
+        this.mayhemFlags.set(launch.mint, launch.isMayhemMode);
+        for (const old of this.mayhemFlags.keys()) {
+          if (this.mayhemFlags.size <= MAX_MAYHEM_FLAGS) break;
+          this.mayhemFlags.delete(old);
+        }
+      }
+      if (this.buffer.has(launch.mint)) continue;
       if (this.buffer.size >= MAX_BUFFERED) {
         logger.warn("launch buffer full, dropping", { signature });
         return;
@@ -90,6 +106,14 @@ export class HeliusLaunchFeed {
       this.stats.launches += 1;
       this.lastLaunchAt = at;
     }
+  }
+
+  /**
+   * Pump.fun's Mayhem flag for a recent launch as its CreateEvent carried it, or undefined when
+   * this feed didn't see it (mayhemMode.ts setMayhemRelay, beside PumpPortal's).
+   */
+  relayedMayhem(mint: string): boolean | undefined {
+    return this.mayhemFlags.get(mint);
   }
 
   /** Everything buffered since the last drain, oldest first, and empties the buffer. */
