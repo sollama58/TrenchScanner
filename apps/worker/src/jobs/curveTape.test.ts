@@ -24,6 +24,7 @@ import {
   startCurveTape,
   takeCurveTapeStats,
   VERIFY_EVERY_MS,
+  POOL_ACCOUNT_READ_MS,
   VERIFY_GRACE_MS,
 } from "./curveTape.js";
 import { curveCandleRows } from "./curveCandles.js";
@@ -65,6 +66,7 @@ function setup(
     pollMaxMints?: number;
     newLaunches?: () => string[];
     screenLaunches?: (mints: string[]) => Promise<string[]>;
+    poolStream?: boolean;
   } = {},
 ) {
   const reads: string[][] = [];
@@ -999,6 +1001,36 @@ describe("curve tape", () => {
       expect(after).toMatchObject({ streamFrom: null, coveredFrom: NOW + 2 * VERIFY_EVERY_MS + 5_000 });
       expect(after.ticks.map((t) => t.price)).toEqual([3]);
       expect(takeCurveTapeStats(NOW + 2 * VERIFY_EVERY_MS + 10_000)).toMatchObject({ mismatches: 1 });
+    });
+
+    it("with the pool stream off, polls the vaults each round and the pool account once a minute", async () => {
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false });
+      stop = s.stop;
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      // The pool found and seeded by its account read, then never subscribed.
+      await round(NOW + 10_000);
+      expect(s.getPoolVaultsBatch).toHaveBeenCalledTimes(1);
+      expect(s.getTokenAmountsBatch).toHaveBeenCalledTimes(1);
+      expect(s.stream.watch).not.toHaveBeenCalledWith(
+        `curve-pool:base:${MINT}`,
+        expect.anything(),
+        expect.anything(),
+        "account",
+      );
+      // The next rounds read the vaults alone: one call each, not two.
+      await round(NOW + 15_000);
+      await round(NOW + 20_000);
+      expect(s.getPoolVaultsBatch).toHaveBeenCalledTimes(1);
+      expect(s.getTokenAmountsBatch).toHaveBeenCalledTimes(3);
+      expect(curveTapeView.sourceOf?.(MINT)).toBe("pool");
+      // A minute on, the account again for its virtual quote reserve.
+      await round(NOW + 10_000 + POOL_ACCOUNT_READ_MS);
+      expect(s.getPoolVaultsBatch).toHaveBeenCalledTimes(2);
+      expect(s.getTokenAmountsBatch).toHaveBeenCalledTimes(4);
+      expect(takeCurveTapeStats(NOW + 75_000)).toMatchObject({ pools: 1, poolsStreamed: 0 });
     });
 
     it("lets the pools go before the curves when the stream nears its pace", async () => {

@@ -48,6 +48,9 @@ const logger = createLogger("curve-tape");
  * the stream doesn't reach), until the coin is past the tape's age or POOL_FOLLOW_MS after it
  * graduated, whichever is later. Its changes go on a tape of their own (the curve's features and
  * prices stay the curve's), which the chart's candle writer saves as "pool" bars (curveCandles.ts).
+ * Since 2026-12-12 the pools are off the socket by default (CURVE_TAPE_POOL_STREAM, owner decision
+ * "Display-only cuts"): only graduated charts read them, so they are polled each round instead, the
+ * vaults every round and the pool account once a minute (POOL_ACCOUNT_READ_MS).
  *
  * LaunchLab coins (Stonks since 2026-10-25, Float, Bonk and every other LaunchLab launchpad since
  * 2026-11-11) are followed the same way, for the chart only (user report 2026-10-25: their charts
@@ -131,6 +134,12 @@ export interface CurveTapeConfig {
   nearBandMaxAgeMinutes?: number;
   maxMints: number;
   streamCreditsPerDay: number;
+  /**
+   * Whether graduated coins' pools ride the stream (CURVE_TAPE_POOL_STREAM). False: they are read
+   * every round instead, the vault balances each round and the pool account every
+   * POOL_ACCOUNT_READ_MS. Defaults to true.
+   */
+  poolStream?: boolean;
   pollSeconds: number;
   pollMaxMints: number;
   /**
@@ -216,6 +225,8 @@ interface PoolFollowed {
   savedTo: number;
   /** When the pool was last read by RPC (ms epoch), null before the first read. */
   readAt: number | null;
+  /** When the pool's account (its virtual quote reserve) was last read, null before (POOL_ACCOUNT_READ_MS). */
+  accountReadAt: number | null;
   /** The vaults' balances (base units) and the pool's virtual quote reserve, as last read. */
   base: number | null;
   quote: number | null;
@@ -318,6 +329,15 @@ let paused = false;
 let poolsPaused = false;
 /** The share of the stream's pace the pools may take before they are let go. */
 export const POOL_PACE_SHARE = 0.6;
+/**
+ * With the pools off the stream (CURVE_TAPE_POOL_STREAM false), how often a polled pool's account
+ * is read again for its virtual quote reserve: a pool setting that moves slowly, as liveTrades.ts
+ * (POOL_READ_MS) reads it too. The vaults' balances, which carry every trade, are read each round.
+ */
+export const POOL_ACCOUNT_READ_MS = 60_000;
+
+/** Whether the pools stay off the stream: paused for the pace, or turned off (owner decision 2026-12-12). */
+const poolsOffStream = (): boolean => poolsPaused || cfg?.poolStream === false;
 let day = "";
 /** The stream's bytes today: credits are figured on the total, as a single update rounds to none. */
 let dayStreamBytes = 0;
@@ -523,6 +543,7 @@ function followPool(mint: string, until: number): void {
     followedAt: Date.now(),
     savedTo: Date.now(),
     readAt: null,
+    accountReadAt: null,
     base: null,
     quote: null,
     virtualQuote: 0,
@@ -538,7 +559,7 @@ function followPool(mint: string, until: number): void {
 }
 
 function watchPool(mint: string, p: PoolFollowed, now: number): void {
-  if (!p.vaults || poolsPaused) return;
+  if (!p.vaults || poolsOffStream()) return;
   stream?.watch(poolKeyOf("base", mint), [p.vaults.base], now, "account");
   stream?.watch(poolKeyOf("quote", mint), [p.vaults.quote], now, "account");
   stream?.watch(poolKeyOf("account", mint), [p.address], now, "account");
@@ -550,7 +571,7 @@ function unwatchPool(mint: string): void {
 
 /** From when the stream has covered all of a pool (both vaults and the account), or null. */
 function poolCoveredSince(mint: string, p: PoolFollowed, now: number): number | null {
-  if (!p.vaults || poolsPaused || !stream) return null;
+  if (!p.vaults || poolsOffStream() || !stream) return null;
   const since = [
     stream.coveredSince(poolKeyOf("base", mint), p.vaults.base, now),
     stream.coveredSince(poolKeyOf("quote", mint), p.vaults.quote, now),
@@ -1243,6 +1264,8 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
   const toRead = new Map<string, { mint: string; quoteMint: string }>();
   /** The streamed pools checked this round, and the virtual quote reserve their account read gave. */
   const checking = new Map<string, number | null>();
+  /** Polled pools whose account was read within POOL_ACCOUNT_READ_MS: their vaults alone are read. */
+  const balancesOnly = new Map<string, PoolVaults>();
   for (const [mint, p] of pools) {
     if (p.vaults === null) toRead.set(p.address, { mint, quoteMint: WRAPPED_SOL_MINT });
     else {
@@ -1256,15 +1279,23 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
           toRead.set(p.address, { mint, quoteMint: WRAPPED_SOL_MINT });
           checking.set(mint, null);
         }
+      } else if (
+        cfg?.poolStream === false &&
+        p.accountReadAt !== null &&
+        now - p.accountReadAt < POOL_ACCOUNT_READ_MS
+      ) {
+        // Polled, its account read lately: only its vaults' balances this round (one call, not two).
+        balancesOnly.set(mint, p.vaults);
       } else toRead.set(p.address, { mint, quoteMint: WRAPPED_SOL_MINT });
     }
   }
   stats.checked += checking.size;
-  if (toRead.size === 0) return;
+  if (toRead.size === 0 && balancesOnly.size === 0) return;
   // The pool accounts first (their vaults and virtual reserve), then the vaults' balances.
-  const accounts = await reader.getPoolVaultsBatch(toRead);
+  const accounts: Awaited<ReturnType<NonNullable<CurveReader["getPoolVaultsBatch"]>>> =
+    toRead.size > 0 ? await reader.getPoolVaultsBatch(toRead) : new Map();
   stats.readCalls += Math.ceil(toRead.size / 100);
-  const vaultsOf = new Map<string, PoolVaults>();
+  const vaultsOf = new Map<string, PoolVaults>(balancesOnly);
   for (const [address, { mint }] of toRead) {
     const p = pools.get(mint);
     const vaults = accounts.get(address);
@@ -1290,6 +1321,7 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
       watchPool(mint, p, now);
     }
     p.virtualQuote = vaults.virtualQuote;
+    p.accountReadAt = now;
     vaultsOf.set(mint, p.vaults);
   }
   if (vaultsOf.size === 0) return;

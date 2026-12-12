@@ -477,6 +477,15 @@ const envSchema = z.object({
   // 150,000 since 2026-10-24 (user decision: alerted coins followed 6 hours while they trade, the
   // stream was at ~95k a day under the 100k cap before it).
   CURVE_TAPE_STREAM_CREDITS_PER_DAY: z.coerce.number().nonnegative().default(150_000),
+  // Whether graduated coins' PumpSwap pools ride the curve stream (worker's curveTape.ts). Only the
+  // charts of graduated coins read them: no input or label does (Helius audit 2026-12-03). Off by
+  // default since 2026-12-12 (owner decision "Display-only cuts"): the stream took 42-52k credits a
+  // day; read every CURVE_TAPE_POLL_SECONDS instead, a graduated chart gets 5-second bars for about
+  // one credit a round. "true" streams them again.
+  CURVE_TAPE_POOL_STREAM: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   CURVE_TAPE_POLL_SECONDS: z.coerce.number().min(1).default(5),
   CURVE_TAPE_POLL_MAX_MINTS: z.coerce.number().int().nonnegative().default(100),
   // The price path recorder (worker's jobs/pricePathRecorder.ts, user ask 2026-10-18): when the curve
@@ -525,7 +534,8 @@ const envSchema = z.object({
   // opened fills in minutes, not a page a minute; charts audit 2026-10-23). 20,000 a day until
   // 2026-11-02, spent to the cap every day on coins nobody may open; 10,000 since (audit DA-12,
   // owner decision): a chart someone opens still fills first (the newest ask's coin).
-  CANDLE_CHAIN_FILL_CREDITS_PER_DAY: z.coerce.number().int().nonnegative().default(10_000),
+  // 5,000 since 2026-12-12 (owner decision "Display-only cuts": display reads give way first).
+  CANDLE_CHAIN_FILL_CREDITS_PER_DAY: z.coerce.number().int().nonnegative().default(5_000),
   CANDLE_CHAIN_FILL_PAGES_PER_RUN: z.coerce.number().int().positive().default(5),
   CANDLE_CHAIN_FILL_MAX_PAGES_PER_COIN: z.coerce.number().int().positive().default(60),
   CANDLE_CHAIN_FILL_BURST_PAGES: z.coerce.number().int().positive().default(3),

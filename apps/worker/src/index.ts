@@ -626,6 +626,7 @@ async function main() {
         nearBandMaxAgeMinutes: env.CURVE_TAPE_NEAR_BAND_MINUTES,
         maxMints: env.CURVE_TAPE_MAX_MINTS,
         streamCreditsPerDay: env.CURVE_TAPE_STREAM_CREDITS_PER_DAY,
+        poolStream: env.CURVE_TAPE_POOL_STREAM,
         pollSeconds: env.CURVE_TAPE_POLL_SECONDS,
         pollMaxMints: env.CURVE_TAPE_POLL_MAX_MINTS,
         newLaunches,
