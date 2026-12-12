@@ -9,6 +9,7 @@ import {
   Prisma,
   heldJobLocks,
   HELIUS_CREDITS_OUT_ROW,
+  HELIUS_GOVERNOR_ROW,
   readAiBudget,
   readAiReviewerSwitch,
   readWorkerConfig,
@@ -99,7 +100,9 @@ export async function registerAdminOpsRoutes(
       prisma.aiReview.count({ where: { createdAt: { gt: dayAgo } } }),
       prisma.burnEvent.count({ where: { createdAt: { gt: weekAgo } } }),
       prisma.$queryRaw<{ bytes: bigint }[]>`SELECT pg_database_size(current_database()) AS bytes`,
-      prisma.systemHeartbeat.findMany({ where: { job: { not: HELIUS_CREDITS_OUT_ROW } } }),
+      prisma.systemHeartbeat.findMany({
+        where: { job: { notIn: [HELIUS_CREDITS_OUT_ROW, HELIUS_GOVERNOR_ROW] } },
+      }),
       readAiBudget(env, now),
       prisma.tokenNarrative.count({ where: { checkedAt: { gt: dayAgo } } }),
       prisma.curatorChampion.findFirst({
@@ -141,7 +144,7 @@ export async function registerAdminOpsRoutes(
     const [heartbeats, heldLocks, dataOutages] = await Promise.all([
       // Not the shared Helius stand-down (apiUsage.ts), which shares the table but is not a job.
       prisma.systemHeartbeat.findMany({
-        where: { job: { not: HELIUS_CREDITS_OUT_ROW } },
+        where: { job: { notIn: [HELIUS_CREDITS_OUT_ROW, HELIUS_GOVERNOR_ROW] } },
         orderBy: { job: "asc" },
       }),
       heldJobLocks(),

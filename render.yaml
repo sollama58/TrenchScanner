@@ -465,6 +465,10 @@ services:
         sync: false
       - key: HELIUS_CYCLE_START_DAY
         sync: false
+      # Optional: the most credits a cycle may spend, overage included. Past it at the last day's
+      # rate, every process sheds display reads, then the trade tape's (core's heliusGovernor.ts).
+      - key: HELIUS_CYCLE_CEILING_CREDITS
+        sync: false
       # One minute (user decision 2026-10-22; it was thirty seconds). Every Helius budget in the
       # scan is per cycle, so the cadence sets Helius spend per minute: with the band wake (#874)
       # starting cycles early the scan ran ~3.6 times a minute and spent ~2.1M credits a day, which

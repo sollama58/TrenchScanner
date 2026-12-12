@@ -15,6 +15,7 @@ import {
   heliusCycle,
   planNotices,
   projectPlan,
+  shedNotice,
   type HeliusPlanState,
 } from "./heliusBudget.js";
 
@@ -265,5 +266,30 @@ describe.skipIf(!dbAvailable)("checkHeliusBurn against ApiUsage", () => {
       checkedAt: "2026-10-27T00:00:00.000Z",
       notifiedAt: null,
     });
+  });
+});
+
+describe("the governor's notices", () => {
+  const state = (shedLevel: 0 | 1 | 2, ceilingCredits: number | null = 20_000_000): HeliusPlanState => ({
+    planCredits: 10_000_000,
+    cycleStart: "2026-12-01T00:00:00.000Z",
+    cycleEnd: "2027-01-01T00:00:00.000Z",
+    countedSince: "2026-12-01T00:00:00.000Z",
+    cycleCredits: 9_000_000,
+    through: "2026-12-12T00:00:00.000Z",
+    last24h: 1_000_000,
+    projectedCycle: 28_000_000,
+    projectedRunOutAt: null,
+    notified: "",
+    checkedAt: "2026-12-12T00:00:00.000Z",
+    ceilingCredits,
+    shedLevel,
+  });
+
+  it("tells the admins when the level moves, and not otherwise", () => {
+    expect(shedNotice(0, state(2))).toContain("level 2");
+    expect(shedNotice(2, state(0))).toContain("nothing is shed");
+    expect(shedNotice(1, state(1))).toBeNull();
+    expect(shedNotice(0, state(1, null))).toBeNull();
   });
 });

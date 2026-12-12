@@ -6,6 +6,7 @@ import {
   HEARTBEAT_JOB_ROLE,
   heldJobLocks,
   heliusCreditsOut,
+  publishHeliusShedLevel,
   JOB_LOCKED_JOBS,
   lockLostDuringRun,
   recentJobRuns,
@@ -2034,6 +2035,11 @@ async function watchOnce(
     ({ state: heliusPlan, notices: planNotices } = await checkHeliusPlan(env, before.heliusPlan, now));
   } catch (err) {
     logger.warn("Helius plan not read", { error: String(err) });
+  }
+  // The governor's level (core's heliusGovernor.ts), renewed every run so it doesn't lapse, and
+  // written once more as 0 when a ceiling is taken away.
+  if (heliusPlan?.ceilingCredits || before.heliusPlan?.shedLevel) {
+    await publishHeliusShedLevel(heliusPlan?.ceilingCredits ? (heliusPlan.shedLevel ?? 0) : 0, now);
   }
   // Helius spend against the usual day, plan or no plan (DA-2): read about once an hour too.
   let heliusBurn = before.heliusBurn;

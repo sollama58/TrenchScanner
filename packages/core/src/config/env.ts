@@ -101,6 +101,11 @@ const envSchema = z.object({
   // is that month's last day.
   HELIUS_MONTHLY_CREDITS: optionalPositive,
   HELIUS_CYCLE_START_DAY: z.coerce.number().int().min(1).max(31).default(1),
+  // The most Helius credits a billing cycle may spend, overage included (user decision 2026-12-12,
+  // "Pay overage, governor as backstop"). When the last day's rate would run the cycle past it,
+  // pipeline-watch has every process shed display reads, and past 1.25x of it (or 90% spent) the
+  // trade tape's Helius reads too (core's heliusGovernor.ts). Unset: nothing is shed.
+  HELIUS_CYCLE_CEILING_CREDITS: optionalPositive,
   DEXSCREENER_BASE_URL: z.string().default("https://api.dexscreener.com"),
   // The worker's DexScreener token lookups a minute, shared by every job in the process (scan,
   // fast match, candidate watch, live prices, the empty-wallet check's pricing). DexScreener allows
