@@ -107,6 +107,13 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
     note: "Defaults to 1: set it only when the plan's billing day is another.",
   },
   {
+    key: "HELIUS_CYCLE_CEILING_CREDITS",
+    group: "Data providers",
+    kind: "setting",
+    on: { scanner: "optional" },
+    note: "The most a cycle may spend, overage included: past it, the Helius governor sheds display, then training reads.",
+  },
+  {
     key: "COINGECKO_API_KEY",
     group: "Data providers",
     kind: "secret",

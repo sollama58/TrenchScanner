@@ -11,6 +11,7 @@ export * from "./processHeartbeat.js";
 export * from "./pricePath.js";
 export * from "./manualRuns.js";
 export * from "./apiUsage.js";
+export * from "./heliusGovernor.js";
 export * from "./dataOutages.js";
 export * from "./concurrency.js";
 export * from "./solana.js";

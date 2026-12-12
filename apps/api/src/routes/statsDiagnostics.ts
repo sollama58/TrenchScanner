@@ -3,6 +3,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import {
   createLogger,
   HELIUS_CREDITS_OUT_ROW,
+  HELIUS_GOVERNOR_ROW,
   heldJobLocks,
   prisma,
   readAiBudget,
@@ -650,7 +651,9 @@ export async function buildDiagnostics(env: Env, now = Date.now()) {
     fdsaLastPosition,
   ] = await Promise.all([
     readProcessHeartbeats(now),
-    prisma.systemHeartbeat.findMany({ where: { job: { not: HELIUS_CREDITS_OUT_ROW } } }),
+    prisma.systemHeartbeat.findMany({
+      where: { job: { notIn: [HELIUS_CREDITS_OUT_ROW, HELIUS_GOVERNOR_ROW] } },
+    }),
     heldJobLocks(),
     buildFreshnessReport(now),
     buildSpendReport(env, now),

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db.js";
 import { createLogger } from "./logger.js";
 import { coinGeckoBudget } from "./datasources/coingeckoBudget.js";
+import { countHeliusShed, heliusShedsFeature, syncHeliusShedLevel } from "./heliusGovernor.js";
 
 const logger = createLogger("api-usage");
 
@@ -753,20 +754,41 @@ function standingDown(): Response {
   );
 }
 
+/**
+ * What a billed Helius call the governor sheds gets (heliusGovernor.ts): the stand-down's answer,
+ * unsent, so callers back off as they do while the credits are out. Not counted in ApiUsage: it
+ * reached no one, and counted as an error it would read as a Helius failure on the panel.
+ */
+function shedByGovernor(): Response {
+  return new Response(
+    JSON.stringify({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32429, message: "max usage reached (shed by the Helius governor)" },
+    }),
+    { status: 429, headers: { "content-type": "application/json" } },
+  );
+}
+
 /** The fetch() wrapper: counts the request, then hands it on untouched. */
 export function meteredFetch(inner: typeof fetch): typeof fetch {
   return async (input, init) => {
     // Counting never gets in a request's way: anything it can't read goes uncounted.
     let lines: ApiCallLine[] | null;
+    const feature = currentApiFeature();
     try {
       const { url, method, body } = requestParts(input, init);
-      lines = classifyApiRequest(url, method.toUpperCase(), body, currentApiFeature());
+      lines = classifyApiRequest(url, method.toUpperCase(), body, feature);
     } catch {
       lines = null;
     }
     const billedHelius = !!lines?.some((l) => l.provider === "helius" && l.credits > 0);
     const startedAt = Date.now();
     if (billedHelius && startedAt < heliusOut.until) return standingDown();
+    if (billedHelius && heliusShedsFeature(feature, startedAt)) {
+      countHeliusShed();
+      return shedByGovernor();
+    }
     try {
       const res = await inner(input, init);
       if (billedHelius && res.status === 429) heliusLast429At = Date.now();
@@ -868,10 +890,15 @@ export function installApiUsageMeter(opts: { processName: string; feature?: stri
     })();
   }, FLUSH_MS);
   timer.unref?.();
-  const sync = () =>
+  const sync = () => {
     void syncHeliusCreditsOut().catch((err: unknown) =>
       logger.warn("shared Helius stand-down not read", { error: String(err) }),
     );
+    // The governor's shed level (heliusGovernor.ts) rides the same poll.
+    void syncHeliusShedLevel().catch((err: unknown) =>
+      logger.warn("shared Helius shed level not read", { error: String(err) }),
+    );
+  };
   const sharedTimer = setInterval(sync, SHARED_POLL_MS);
   sharedTimer.unref?.();
   installed = { processName: opts.processName, timer, sharedTimer };

@@ -4,6 +4,7 @@ import {
   DATA_OUTAGE_LIST_DAYS,
   HEARTBEAT_JOB_ROLE,
   HELIUS_CREDITS_OUT_ROW,
+  HELIUS_GOVERNOR_ROW,
   JOB_LOCKED_JOBS,
   heldJobLocks,
   lockLostDuringRun,
@@ -343,7 +344,7 @@ export async function registerHealthRoutes(
         dataOutagesBetween(new Date(Date.now() - DATA_OUTAGE_LIST_DAYS * 86_400_000), new Date()),
       ]);
     // The shared Helius stand-down (apiUsage.ts) lives in this table but is not a job.
-    const heartbeats = rows.filter((h) => h.job !== HELIUS_CREDITS_OUT_ROW);
+    const heartbeats = rows.filter((h) => h.job !== HELIUS_CREDITS_OUT_ROW && h.job !== HELIUS_GOVERNOR_ROW);
     const creditsOut = sharedCreditsOut(rows.find((h) => h.job === HELIUS_CREDITS_OUT_ROW)?.meta);
     const watchMeta = heartbeats.find((h) => h.job === "pipeline-watch")?.meta as
       Record<string, unknown> | null | undefined;

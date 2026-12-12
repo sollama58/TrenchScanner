@@ -1,6 +1,7 @@
 import "./bootstrap-env.js"; // must run before any @trenchscanner/core import - see file comment
 import {
   installApiUsageMeter,
+  heliusShedsFeature,
   startEventLoopWatch,
   eventLoopReport,
   startProcessHeartbeat,
@@ -1270,11 +1271,16 @@ async function main() {
       () =>
         withJobLock("trade-tape", () =>
           runTradeTapeJob(tapeDeps, {
-            heliusPagesPerRun: env.TRADE_TAPE_HELIUS_PAGES_PER_RUN,
+            // Shed by the Helius governor (core's heliusGovernor.ts): the Helius lanes sit the run
+            // out and Pump.fun's lane reads on. Refused at the meter instead, each page would read
+            // as a failed read and push its coin to Pump.fun for good.
+            heliusPagesPerRun: heliusShedsFeature("trade-tape") ? 0 : env.TRADE_TAPE_HELIUS_PAGES_PER_RUN,
             heliusSamplesPerDay: HELIUS_SAMPLES_PER_DAY,
             heliusCalledShare: env.TRADE_TAPE_HELIUS_CALLED_SHARE,
             pumpFunCallsPerRun: env.TRADE_TAPE_PUMPFUN_CALLS_PER_RUN,
-            closingCreditsPerRun: env.TRADE_TAPE_CLOSING_CREDITS_PER_RUN,
+            closingCreditsPerRun: heliusShedsFeature("trade-tape")
+              ? 0
+              : env.TRADE_TAPE_CLOSING_CREDITS_PER_RUN,
             lowCapMcapUsd: env.LOW_CAP_MCAP_USD,
           }),
         ),

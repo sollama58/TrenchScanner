@@ -1,4 +1,4 @@
-import { prisma, type Env } from "@trenchscanner/core";
+import { nextHeliusShedLevel, prisma, type Env, type HeliusShedLevel } from "@trenchscanner/core";
 
 /**
  * The Helius plan against what this deployment spends (audit 2026-10-22, H3). The credits ran out
@@ -42,6 +42,10 @@ export type HeliusPlanState = {
   /** What the admins were told this cycle, comma-separated: thresholds, and "runout". */
   notified: string;
   checkedAt: string;
+  /** HELIUS_CYCLE_CEILING_CREDITS at this check; null without one (no governor). */
+  ceilingCredits?: number | null;
+  /** The governor's level from this check (core's heliusGovernor.ts): 0 sheds nothing. */
+  shedLevel?: HeliusShedLevel;
 };
 
 /** The billing cycle `now` falls in, starting on `startDay` (a short month's last day past its end). */
@@ -118,11 +122,14 @@ async function heliusCredits(from: number, to: number): Promise<number> {
  * HELIUS_BUDGET_CHECK_MS of the last check. Null with HELIUS_MONTHLY_CREDITS unset.
  */
 export async function checkHeliusPlan(
-  env: Pick<Env, "HELIUS_MONTHLY_CREDITS" | "HELIUS_CYCLE_START_DAY">,
+  env: Pick<Env, "HELIUS_MONTHLY_CREDITS" | "HELIUS_CYCLE_START_DAY"> &
+    Partial<Pick<Env, "HELIUS_CYCLE_CEILING_CREDITS">>,
   prev: HeliusPlanState | null,
   now: number,
 ): Promise<{ state: HeliusPlanState | null; notices: string[] }> {
-  const plan = env.HELIUS_MONTHLY_CREDITS;
+  const ceiling = env.HELIUS_CYCLE_CEILING_CREDITS ?? null;
+  // The governor needs the cycle's projection even with no plan set: the ceiling stands in for it.
+  const plan = env.HELIUS_MONTHLY_CREDITS ?? ceiling;
   if (!plan) return { state: null, notices: [] };
   const cycle = heliusCycle(now, env.HELIUS_CYCLE_START_DAY);
   const cycleStart = new Date(cycle.start).toISOString();
@@ -158,9 +165,40 @@ export async function checkHeliusPlan(
     projectedRunOutAt: projectedRunOutAt === null ? null : new Date(projectedRunOutAt).toISOString(),
     notified: sameCycle ? prev.notified : "",
     checkedAt: new Date(now).toISOString(),
+    ceilingCredits: ceiling,
+    shedLevel: nextHeliusShedLevel(sameCycle ? (prev.shedLevel ?? 0) : 0, {
+      ceiling,
+      cycleCredits,
+      projectedCycle,
+    }),
   };
-  const { notices, notified } = planNotices(state);
-  return { state: { ...state, notified }, notices };
+  // With only a ceiling set, the plan's 75/90/97% notices would name the ceiling as the plan.
+  const { notices, notified } = env.HELIUS_MONTHLY_CREDITS
+    ? planNotices(state)
+    : { notices: [], notified: state.notified };
+  const shed = shedNotice(sameCycle ? (prev.shedLevel ?? 0) : 0, state);
+  return { state: { ...state, notified }, notices: shed ? [...notices, shed] : notices };
+}
+
+const SHED_WHAT: Record<HeliusShedLevel, string> = {
+  0: "nothing is shed",
+  1: "display reads are shed (chart fill, wallet names, live curves, New Pairs)",
+  2: "display and training reads are shed (also the trade tape's Helius lanes)",
+};
+
+/** Pure: the notice owed when the governor's level changes, or null. */
+export function shedNotice(prevLevel: HeliusShedLevel, state: HeliusPlanState): string | null {
+  const level = state.shedLevel ?? 0;
+  if (level === prevLevel || !state.ceilingCredits) return null;
+  const head =
+    level > prevLevel
+      ? `<b>⚠️ Helius governor: level ${level}, ${SHED_WHAT[level]}</b>`
+      : `<b>Helius governor: level ${level}, ${SHED_WHAT[level]}</b>`;
+  return [
+    head,
+    `• ${short(state.cycleCredits)} spent this cycle; ${short(state.projectedCycle)} projected at the last day's ` +
+      `${short(state.last24h)}, against a ceiling of ${short(state.ceilingCredits)}`,
+  ].join("\n");
 }
 
 /** The state as pipeline-watch's heartbeat stored it, or null. */
