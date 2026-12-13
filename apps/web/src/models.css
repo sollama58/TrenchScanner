@@ -1986,3 +1986,197 @@
     row-gap: 6px;
   }
 }
+
+/* Browse by performance (user ask 2026-12-13, design D "Rate rail"): a rail of the four rates
+   beside the models ranked on the picked one, with 2x / 4x / 10x and profit meters. */
+.bp-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bp-switch .tb-h {
+  margin: 0 6px 0 0;
+}
+.bp-switch button {
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 14px;
+}
+.bp-switch button.on {
+  background: color-mix(in srgb, var(--brand-a) 16%, transparent);
+  border-color: color-mix(in srgb, var(--brand-a) 70%, transparent);
+  color: var(--ink);
+}
+.bp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bp-rest {
+  margin: 0;
+}
+.bp-more {
+  align-self: center;
+  min-height: 38px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+.bp-who {
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.bp-who .tb-names {
+  min-width: 0;
+}
+.bp-who strong {
+  font-size: 15px;
+}
+.bp-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bp-meter i {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bp-meter b {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+.bp-meter.big b {
+  font-size: 16px;
+  font-weight: 700;
+}
+.bp-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--axis);
+  overflow: hidden;
+}
+.bp-meter.big .bp-bar {
+  height: 7px;
+}
+.bp-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--brand-b);
+}
+.k-r4 .bp-fill {
+  background: #ffb070;
+}
+.k-r10 .bp-fill {
+  background: var(--fomo-ink);
+}
+.bp-fill.gain {
+  background: var(--good-ink);
+}
+.bp-fill.loss {
+  background: var(--bad-ink);
+}
+/* Profit's break-even line, in the middle of its meter. */
+.bp-zero {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ink-2);
+  z-index: 1;
+}
+.bp-pos {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+.bp-pos.p1,
+.bp-pos.p2,
+.bp-pos.p3 {
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+.bp-rail-tag {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #111;
+  background: var(--brand-b);
+}
+.bp-rail.k-r4 .bp-rail-tag {
+  background: #ffb070;
+}
+.bp-rail.k-r10 .bp-rail-tag {
+  background: var(--fomo-ink);
+}
+.bp-rail.k-profit .bp-rail-tag {
+  background: var(--good-ink);
+  font-size: 11px;
+}
+.bp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bp-item {
+  display: grid;
+  grid-template-columns: 24px minmax(170px, 1fr) minmax(300px, 1.6fr) 96px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+}
+.bp-item.on {
+  border-color: color-mix(in srgb, var(--brand-a) 50%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 7%, var(--surface-solid));
+}
+.bp-item.thin {
+  opacity: 0.6;
+}
+.bp-meters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .bp-item {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+  .bp-item .bp-meters {
+    grid-column: 1 / 4;
+    grid-row: 2;
+  }
+  .bp-switch .tb-h {
+    font-size: 18px;
+  }
+}
