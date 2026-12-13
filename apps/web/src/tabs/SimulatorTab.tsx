@@ -9,8 +9,9 @@ import {
 } from "react";
 import { usePolling } from "../hooks";
 import { Skeleton } from "../components/Skeleton";
+import { TermHead } from "../components/TermHead";
 import { useChartWidth } from "../components/useChartWidth";
-import { CheckIcon, InfoIcon, LinkIcon, ShareIcon, SlidersIcon } from "../components/Icons";
+import { CheckIcon, InfoIcon, LinkIcon, ShareIcon } from "../components/Icons";
 import { ShareImageDialog } from "../components/ShareImageDialog";
 import {
   bandPath,
@@ -100,20 +101,9 @@ export function SimulatorTab() {
 
 function SimHeader({ children }: { children?: React.ReactNode }) {
   return (
-    <header className="sim-hero">
-      <div>
-        <span className="eyebrow brand-eyebrow">
-          <SlidersIcon size={13} /> Coin simulator
-        </span>
-        <h1>Build a coin. See how it runs.</h1>
-        <p className="muted">
-          Start from a typical coin and move any knob, from the lowest to the highest we have seen. The odds
-          of a 2x within 15 minutes before a -50% stop follow, and the cloud shows where the 150 most similar
-          real coins went.
-        </p>
-      </div>
-      {children && <div className="sim-hero-actions">{children}</div>}
-    </header>
+    <TermHead path="simulator" title="Build a coin" tags={["2x in 15m", "-50% stop", "150 lookalikes"]}>
+      {children}
+    </TermHead>
   );
 }
 

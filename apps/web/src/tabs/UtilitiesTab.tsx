@@ -17,6 +17,7 @@ import {
 } from "../burn";
 import { usePolling, viewForMint } from "../hooks";
 import { ago, shortAddress, tokenLabel } from "../format";
+import { TermHead } from "../components/TermHead";
 import { TokenImage } from "../components/TokenImage";
 import { onWalletsChanged } from "../wallet";
 import { openWallet } from "../walletModal";
@@ -34,7 +35,6 @@ import {
   SearchIcon,
   SlidersIcon,
   StarIcon,
-  ToolsIcon,
   UsersIcon,
   WalletIcon,
   type IconProps,
@@ -230,18 +230,11 @@ export function UtilitiesTab({ walletAddress }: { walletAddress: string }) {
 
   return (
     <div className="utilities">
-      <header className="util-intro">
-        <span className="eyebrow">
-          <ToolsIcon size={13} /> Utilities
-        </span>
-        <h1>Tools for every coin and wallet</h1>
-        <p className="muted">
-          Pick a tool to open it. Lookups cost Burn Credits, which you get by burning {SYMBOL} from this
-          wallet. A credit is only taken once the lookup works, you can re-open it free for an hour, and coins
-          and wallets TrenchScanner already tracks are free. Subscribers also get 5 free credits a day, used
-          before their balance. Every other tool is free.
-        </p>
-      </header>
+      <TermHead
+        path="utilities"
+        title="Scan anything"
+        tags={["coin lookups", "wallet maps", "free extras"]}
+      />
 
       <CreditsPanel walletAddress={walletAddress} data={data} error={error} onCredited={reload} />
 
