@@ -4,7 +4,7 @@ import { outermost } from "./adapters/adapter";
 import { axiom, gmgn, terminal } from "./adapters/sites";
 import { columnOf, findColumns } from "./columns";
 import { Scoper } from "./scope";
-import { OverlayEngine, SCAN_FLOOR_MS, structural } from "./engine";
+import { OverlayEngine, SCAN_FLOOR_MS, slotOf, structural } from "./engine";
 import { safetyBody, tooltipBody } from "./ui";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { cleanTooltip } from "../shared/tooltip";
@@ -481,6 +481,42 @@ describe("safety screen on the boards", () => {
     expect(slot("s0").style.visibility).toBe("");
     expect(slot("s1").style.translate).toBe("");
     e.stop();
+  });
+
+  it("closes the gap when the list places slots by a stylesheet position and translate3d", () => {
+    // Pulse's shape behind the 2026-12-13 report: `top: 0` and a transform for the Y, with the
+    // position from a class, and the marked row two boxes inside its fixed-height slot.
+    const C = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+    const slotHtml = (id: string, y: number, mint: string) =>
+      `<div id="${id}" class="vslot" style="top: 0px; height: 100px; transform: translate3d(0px, ${y}px, 0px)"><div><div data-pulse-token-address="${mint}"></div></div></div>`;
+    board(`<style>.vslot { position: absolute; }</style><section><header><span>New Pairs</span></header>
+      <div style="position: relative; height: 300px">${slotHtml("t0", 0, A)}${slotHtml("t1", 100, B)}${slotHtml("t2", 200, C)}</div>
+      </section><section><header><span>Migrated</span></header></section>`);
+    const e = new OverlayEngine(axiom, DEFAULT_SETTINGS, {
+      lookup: async () => ({ tokens: {}, problem: null }),
+      report: () => undefined,
+      safety: async () => ({ verdicts: {}, problem: null }),
+    });
+    e.applyTooltip(prefs("hide"));
+    e.start();
+    e.scan();
+    e.receiveSafety([A, B, C], { verdicts: { [B]: failed, [A]: passed }, problem: null });
+    const slot = (id: string) => document.getElementById(id)!;
+    expect(slot("t1").style.visibility).toBe("hidden");
+    expect(slot("t0").style.translate).toBe("");
+    expect(slot("t2").style.translate).toBe("0 -100px");
+    e.stop();
+  });
+
+  it("never takes the list holding several rows for one row's slot", () => {
+    const row = document.createElement("div");
+    const other = document.createElement("div");
+    const list = document.createElement("div");
+    list.style.cssText = "position: absolute; top: 0px";
+    list.append(row, other);
+    document.body.replaceChildren(list);
+    expect(slotOf(row, (box) => box.contains(other))).toBeNull();
+    expect(slotOf(row)).toBe(list);
   });
 
   it("puts each row in its column: Terminal's marks, else the headings around it", () => {
