@@ -14,6 +14,7 @@ import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
 import { exitProfit, exitProfitNote } from "../tradingProfit";
+import { BrowsePerformance, type PerfVariant } from "./BrowsePerformance";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -99,6 +100,11 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [rail, setRail] = useState<StyleKind | null>(null);
+  // Mockup switch (2026-12-13): ?perf=a|b|c|d opens Browse by performance in that design.
+  const perfVariant = (new URLSearchParams(window.location.search).get("perf") ?? "a") as PerfVariant;
+  const [browse, setBrowse] = useState<"style" | "perf">(
+    new URLSearchParams(window.location.search).has("perf") ? "perf" : "style",
+  );
   const api = guest ? "/guest" : "/curated";
   const board = usePolling<Leaderboard>(`${api}/models?days=${days}`, 120_000, String(pick));
   // Only the model window reads it (the random-pick baseline and the training runs).
@@ -355,105 +361,141 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
       {shelf && (
         <section aria-label="Models by style" className="tb-shelves" id="tb-styles">
           <div className="tb-row">
-            <h3 className="tb-h">Browse by style</h3>
+            <div className="bp-switch" role="tablist" aria-label="Browse models">
+              <h3 className="tb-h">Browse by</h3>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={browse === "style"}
+                className={browse === "style" ? "on" : ""}
+                onClick={() => setBrowse("style")}
+              >
+                Style
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={browse === "perf"}
+                className={browse === "perf" ? "on" : ""}
+                onClick={() => setBrowse("perf")}
+              >
+                Performance
+              </button>
+            </div>
             <span className="muted small">
-              {shelves.length} styles · {lb.entries.length} models
+              {browse === "style" ? `${shelves.length} styles · ` : ""}
+              {lb.entries.length} models
             </span>
           </div>
-          <div className="tb-browse">
-            <nav className="tb-rail" aria-label="Trading styles">
-              {shelves.map(({ style, items }) => {
-                const picked = items.filter((e) => onTeam.has(e.id)).length;
-                const best2 = Math.max(...items.map((e) => cardFigures(e).r2 ?? 0));
-                return (
-                  <button
-                    type="button"
-                    key={style.kind}
-                    className={`tb-rail-item${style.kind === shelf.style.kind ? " on" : ""}`}
-                    aria-pressed={style.kind === shelf.style.kind}
-                    onClick={() => setRail(style.kind)}
-                  >
-                    <ModelBadge kind={style.kind} name={items[0]!.name} size={30} />
-                    <span className="tb-names">
-                      <strong>{style.name}</strong>
-                      <span className="small muted">
-                        {items.length} model{items.length === 1 ? "" : "s"}
-                        {picked > 0 ? ` · ${picked} on team` : ""}
-                      </span>
-                    </span>
-                    <span className="tb-rail-best num">{pct(best2, 1)}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="tb-pane">
-              <header className="tb-pane-head">
-                <ModelBadge kind={shelf.style.kind} name={shelf.items[0]!.name} size={52} />
-                <span className="tb-names">
-                  <strong>{shelf.style.name}</strong>
-                  <span className="small muted">{shelf.style.blurb}</span>
-                </span>
-                <span className="small muted">
-                  {shelf.items.length} model{shelf.items.length === 1 ? "" : "s"}
-                </span>
-              </header>
-              <div className="tb-cards">
-                {shelf.items.map((e) => {
-                  const add = adds.get(e.id);
-                  const on = onTeam.has(e.id);
-                  const f = cardFigures(e);
+          {browse === "perf" ? (
+            <BrowsePerformance
+              entries={lb.entries}
+              variant={perfVariant}
+              onTeam={onTeam}
+              guest={guest}
+              busy={busy}
+              teamSize={team.length}
+              toggle={toggle}
+              openDetail={openDetail}
+            />
+          ) : (
+            <div className="tb-browse">
+              <nav className="tb-rail" aria-label="Trading styles">
+                {shelves.map(({ style, items }) => {
+                  const picked = items.filter((e) => onTeam.has(e.id)).length;
+                  const best2 = Math.max(...items.map((e) => cardFigures(e).r2 ?? 0));
                   return (
-                    <article className={`tb-card${on ? " on" : ""}`} key={e.id}>
-                      <div className="tb-card-top">
-                        <button type="button" className="tb-who row" onClick={() => openDetail(e.id)}>
-                          <ModelBadge kind={shelf.style.kind} name={e.name} size={40} />
-                          <span className="tb-names">
-                            <strong>{e.name}</strong>
-                            <span className="tb-rank num">
-                              #{e.rank} overall{e.composite.warmingUp ? " · warming up" : ""}
-                            </span>
-                          </span>
-                        </button>
-                        {!guest && (
-                          <button
-                            type="button"
-                            className={`tb-pill${on ? " on" : ""}`}
-                            aria-pressed={on}
-                            aria-label={on ? `Remove ${e.name} from your team` : `Add ${e.name} to your team`}
-                            disabled={busy || (on && team.length === 1)}
-                            onClick={() => toggle(e.id)}
-                          >
-                            {on ? "✓ On team" : "+ Add"}
-                          </button>
-                        )}
-                      </div>
-                      <div className="tb-meters" title={`${f.graded.toLocaleString()} graded alerts`}>
-                        {metersOf(f, scale).map((m) => (
-                          <span className={`tb-meter m-${m.id}`} key={m.id}>
-                            <i>{m.label}</i>
-                            <b className="num">{m.value}</b>
-                            <span className="tb-meter-bar" aria-hidden>
-                              <span style={{ width: `${m.fill}%` }} />
-                            </span>
-                          </span>
-                        ))}
-                      </div>
-                      <div className="tb-card-foot small">
-                        <span className="muted" title={exitProfitNote(f.exit)}>
-                          Profit per alert <Profit value={f.ret} />
+                    <button
+                      type="button"
+                      key={style.kind}
+                      className={`tb-rail-item${style.kind === shelf.style.kind ? " on" : ""}`}
+                      aria-pressed={style.kind === shelf.style.kind}
+                      onClick={() => setRail(style.kind)}
+                    >
+                      <ModelBadge kind={style.kind} name={items[0]!.name} size={30} />
+                      <span className="tb-names">
+                        <strong>{style.name}</strong>
+                        <span className="small muted">
+                          {items.length} model{items.length === 1 ? "" : "s"}
+                          {picked > 0 ? ` · ${picked} on team` : ""}
                         </span>
-                        {add?.adds && !on ? (
-                          <span className="tb-gain">
-                            +{add.adds} runner{add.adds === 1 ? "" : "s"} if added
-                          </span>
-                        ) : null}
-                      </div>
-                    </article>
+                      </span>
+                      <span className="tb-rail-best num">{pct(best2, 1)}</span>
+                    </button>
                   );
                 })}
+              </nav>
+              <div className="tb-pane">
+                <header className="tb-pane-head">
+                  <ModelBadge kind={shelf.style.kind} name={shelf.items[0]!.name} size={52} />
+                  <span className="tb-names">
+                    <strong>{shelf.style.name}</strong>
+                    <span className="small muted">{shelf.style.blurb}</span>
+                  </span>
+                  <span className="small muted">
+                    {shelf.items.length} model{shelf.items.length === 1 ? "" : "s"}
+                  </span>
+                </header>
+                <div className="tb-cards">
+                  {shelf.items.map((e) => {
+                    const add = adds.get(e.id);
+                    const on = onTeam.has(e.id);
+                    const f = cardFigures(e);
+                    return (
+                      <article className={`tb-card${on ? " on" : ""}`} key={e.id}>
+                        <div className="tb-card-top">
+                          <button type="button" className="tb-who row" onClick={() => openDetail(e.id)}>
+                            <ModelBadge kind={shelf.style.kind} name={e.name} size={40} />
+                            <span className="tb-names">
+                              <strong>{e.name}</strong>
+                              <span className="tb-rank num">
+                                #{e.rank} overall{e.composite.warmingUp ? " · warming up" : ""}
+                              </span>
+                            </span>
+                          </button>
+                          {!guest && (
+                            <button
+                              type="button"
+                              className={`tb-pill${on ? " on" : ""}`}
+                              aria-pressed={on}
+                              aria-label={
+                                on ? `Remove ${e.name} from your team` : `Add ${e.name} to your team`
+                              }
+                              disabled={busy || (on && team.length === 1)}
+                              onClick={() => toggle(e.id)}
+                            >
+                              {on ? "✓ On team" : "+ Add"}
+                            </button>
+                          )}
+                        </div>
+                        <div className="tb-meters" title={`${f.graded.toLocaleString()} graded alerts`}>
+                          {metersOf(f, scale).map((m) => (
+                            <span className={`tb-meter m-${m.id}`} key={m.id}>
+                              <i>{m.label}</i>
+                              <b className="num">{m.value}</b>
+                              <span className="tb-meter-bar" aria-hidden>
+                                <span style={{ width: `${m.fill}%` }} />
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                        <div className="tb-card-foot small">
+                          <span className="muted" title={exitProfitNote(f.exit)}>
+                            Profit per alert <Profit value={f.ret} />
+                          </span>
+                          {add?.adds && !on ? (
+                            <span className="tb-gain">
+                              +{add.adds} runner{add.adds === 1 ? "" : "s"} if added
+                            </span>
+                          ) : null}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </section>
       )}
 

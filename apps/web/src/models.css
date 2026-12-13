@@ -1986,3 +1986,424 @@
     row-gap: 6px;
   }
 }
+
+/* Browse by performance (user ask 2026-12-13): the models sorted on a rate, with 2x / 4x / 10x
+   and profit meters. Mockups a-d. */
+.bp-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bp-switch .tb-h {
+  margin: 0 6px 0 0;
+}
+.bp-switch button,
+.bp-chip {
+  min-height: 34px;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 14px;
+}
+.bp-switch button.on,
+.bp-chip.on {
+  background: color-mix(in srgb, var(--brand-a) 16%, transparent);
+  border-color: color-mix(in srgb, var(--brand-a) 70%, transparent);
+  color: var(--ink);
+}
+.bp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bp-rest {
+  margin: 0;
+}
+.bp-sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bp-who {
+  gap: 10px;
+  min-width: 0;
+  text-align: left;
+}
+.bp-who .tb-names {
+  min-width: 0;
+}
+.bp-who strong {
+  font-size: 15px;
+}
+.bp-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.bp-meter i {
+  font-style: normal;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bp-meter b {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+}
+.bp-meter.big b {
+  font-size: 16px;
+  font-weight: 700;
+}
+.bp-bar {
+  position: relative;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--axis);
+  overflow: hidden;
+}
+.bp-meter.big .bp-bar {
+  height: 7px;
+}
+.bp-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 3px;
+  background: var(--brand-b);
+}
+.k-r4 .bp-fill {
+  background: #ffb070;
+}
+.k-r10 .bp-fill {
+  background: var(--fomo-ink);
+}
+.bp-fill.gain {
+  background: var(--good-ink);
+}
+.bp-fill.loss {
+  background: var(--bad-ink);
+}
+.bp-zero {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ink-2);
+  z-index: 1;
+}
+.bp-pos {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: right;
+}
+.bp-pos.p1,
+.bp-pos.p2,
+.bp-pos.p3 {
+  color: var(--brand-ink);
+  font-weight: 700;
+}
+
+/* A: leaderboard rows. */
+.bp-table {
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  overflow: hidden;
+}
+.bp-tr {
+  display: grid;
+  grid-template-columns: 28px minmax(200px, 1.6fr) repeat(4, minmax(90px, 1fr)) 96px;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.bp-tr:first-child {
+  border-top: 0;
+}
+.bp-tr.on {
+  background: color-mix(in srgb, var(--brand-a) 7%, transparent);
+}
+.bp-tr.thin {
+  opacity: 0.6;
+}
+.bp-th {
+  padding-block: 12px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-2);
+}
+.bp-col {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: left;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.bp-col.on {
+  color: var(--brand-ink);
+}
+.bp-tr .r {
+  text-align: right;
+}
+
+/* B: cards with the sorted rate up front. */
+.bp-card .bp-medal {
+  flex: none;
+  min-width: 34px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--surface-3);
+  color: var(--ink-2);
+}
+.bp-card.p1 .bp-medal {
+  background: #f0b443;
+  color: #111;
+}
+.bp-card.p2 .bp-medal {
+  background: #c9ccd4;
+  color: #111;
+}
+.bp-card.p3 .bp-medal {
+  background: #c98a5a;
+  color: #111;
+}
+.bp-card.p1 {
+  border-color: color-mix(in srgb, #f0b443 45%, transparent);
+}
+.bp-hero {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.bp-hero b {
+  font-family: var(--mono);
+  font-size: 26px;
+}
+.bp-meters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* C: race lanes. */
+.bp-race {
+  list-style: none;
+  margin: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+}
+.bp-lane {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 300px 96px;
+  align-items: center;
+  gap: 14px;
+}
+.bp-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0 12px 0 8px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: inherit;
+  overflow: hidden;
+  text-align: left;
+}
+.bp-lane.on .bp-track {
+  border-color: color-mix(in srgb, var(--brand-a) 60%, transparent);
+}
+.bp-run {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--h) 18%, transparent),
+    color-mix(in srgb, var(--h) 45%, transparent)
+  );
+}
+.bp-run.k-profit {
+  background: color-mix(in srgb, var(--good-ink) 30%, transparent);
+}
+.bp-run.k-profit.loss {
+  background: linear-gradient(
+    270deg,
+    color-mix(in srgb, var(--bad-ink) 12%, transparent),
+    color-mix(in srgb, var(--bad-ink) 40%, transparent)
+  );
+}
+.bp-lane-who {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bp-lane-who strong {
+  font-size: 14px;
+}
+.bp-lane-val {
+  position: relative;
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+}
+.bp-others {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* D: the rate rail and the ranked list. */
+.bp-rail-tag {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 30px;
+  border-radius: 8px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #111;
+  background: var(--brand-b);
+}
+.bp-rail.k-r4 .bp-rail-tag {
+  background: #ffb070;
+}
+.bp-rail.k-r10 .bp-rail-tag {
+  background: var(--fomo-ink);
+}
+.bp-rail.k-profit .bp-rail-tag {
+  background: var(--good-ink);
+  font-size: 11px;
+}
+.bp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bp-item {
+  display: grid;
+  grid-template-columns: 24px minmax(170px, 1fr) minmax(300px, 1.6fr) 96px;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+}
+.bp-item.on {
+  border-color: color-mix(in srgb, var(--brand-a) 50%, transparent);
+  background: color-mix(in srgb, var(--brand-a) 7%, var(--surface-solid));
+}
+
+@media (max-width: 720px) {
+  .bp-tr {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+  .bp-th {
+    display: none;
+  }
+  .bp-tr .bp-meter {
+    grid-row: 2;
+  }
+  .bp-tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .bp-tr .bp-pos {
+    display: none;
+  }
+  .bp-tr .bp-who {
+    grid-column: 1 / 4;
+  }
+  .bp-lane {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 6px 8px;
+  }
+  .bp-others {
+    grid-column: 2 / 4;
+  }
+  .bp-item {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 8px 10px;
+  }
+  .bp-item .bp-meters {
+    grid-column: 1 / 4;
+    grid-row: 2;
+  }
+  .bp-switch .tb-h {
+    font-size: 18px;
+  }
+}
+.bp-more {
+  align-self: center;
+  min-height: 38px;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+}
+.bp-lane.thin,
+.bp-item.thin {
+  opacity: 0.6;
+}
+.bp-phone-only {
+  display: none;
+}
+@media (max-width: 720px) {
+  .bp-phone-only {
+    display: block;
+  }
+}
+@media (max-width: 720px) {
+  .bp-lane .tb-pill {
+    grid-row: 1;
+    grid-column: 3;
+    min-width: 0;
+    padding-inline: 10px;
+  }
+  .bp-lane .bp-others {
+    grid-row: 2;
+  }
+}
+.bp-lane-who strong {
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .bp-lane-who .muted {
+    display: none;
+  }
+}
