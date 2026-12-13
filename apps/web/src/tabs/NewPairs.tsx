@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { usePolling } from "../hooks";
 import { ago, pct, shortAddress, signedPct, usd } from "../format";
+import { TermHead } from "../components/TermHead";
 import { TokenImage } from "../components/TokenImage";
-import { CheckIcon, CopyIcon, RocketIcon } from "../components/Icons";
+import { CheckIcon, CopyIcon } from "../components/Icons";
 import { openWallet } from "../walletModal";
 import {
   ageText,
@@ -64,20 +65,12 @@ export function NewPairsTab() {
 
   return (
     <section className="np-tab">
-      <header className="np-top">
-        <div>
-          <span className="eyebrow">
-            <RocketIcon size={13} /> New Pairs · Free{data?.scoredAt && ` · scored ${ago(data.scoredAt)}`}
-          </span>
-          <h1>
-            Coins building a base <span>before the next leg</span>
-          </h1>
-          <p className="np-sub">
-            Graduated coins that made their launch move, then held a range while holders kept arriving. Ranked
-            by Base score: how long, how tight and how quietly they are holding, and who is buying while price
-            goes nowhere. Rugs, fake holder books and copycats are left out.
-          </p>
-        </div>
+      <TermHead
+        path="new-pairs"
+        meta={data?.scoredAt && `scored ${ago(data.scoredAt)}`}
+        title="Building a base"
+        tags={["held range", "holders rising", "rugs out"]}
+      >
         <div className="np-controls">
           <div className="segmented small" role="tablist" aria-label="View">
             {(
@@ -113,7 +106,7 @@ export function NewPairsTab() {
             ))}
           </div>
         </div>
-      </header>
+      </TermHead>
 
       <div className="np-kpis">
         <Kpi value={data ? data.total.toLocaleString() : "–"} label={`listed in ${span}`} />

@@ -4659,14 +4659,6 @@ dialog.util-modal[open] {
     padding: 14px 14px calc(22px + env(safe-area-inset-bottom));
   }
 }
-.util-intro h1 {
-  font-size: 30px;
-  margin: 6px 0 6px;
-}
-.util-intro p {
-  margin: 0;
-  max-width: 640px;
-}
 .util-credits .section-head {
   align-items: center;
 }
@@ -6652,9 +6644,6 @@ body:has(.util-toast) {
   }
 }
 @media (max-width: 640px) {
-  .util-intro h1 {
-    font-size: 24px;
-  }
   /* The balance and the cost pill are small: they stay beside their headings. */
   .util-credits .section-head,
   .util-card .section-head {
@@ -28145,26 +28134,6 @@ button.wlm-remove:hover:not(:disabled) {
     --sim-line: var(--series-1);
   }
 }
-.sim-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 18px;
-  flex-wrap: wrap;
-}
-.sim-hero h1 {
-  font-size: clamp(28px, 3.4vw, 38px);
-  margin: 6px 0 8px;
-}
-.sim-hero p {
-  margin: 0;
-  max-width: 680px;
-}
-.sim-hero-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .sim-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr);
@@ -29655,4 +29624,65 @@ button.wlm-remove:hover:not(:disabled) {
 .trade-window-foot {
   margin: auto 0 0;
   text-align: center;
+}
+
+/* ---------- Tab header (TermHead, user pick 2026-12-13 "Terminal") ---------- */
+.term-head {
+  --term-accent: #ff7a3d;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+.term-path {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  font: 600 12px var(--mono);
+  color: var(--term-accent);
+}
+/* The ember is too light to read on the light page; use the brand ink there. */
+:root[data-theme="light"] .term-head {
+  --term-accent: var(--brand-ink);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .term-head {
+    --term-accent: var(--brand-ink);
+  }
+}
+.term-caret {
+  /* Static on purpose: idle loops are off-limits (idleAnimations.test.ts). */
+  color: var(--ink);
+}
+.term-meta {
+  margin-left: 10px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.term-head h1 {
+  margin: 4px 0 6px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.term-tags {
+  margin: 0;
+  font: 500 12px var(--mono);
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.term-tags::before {
+  content: "> ";
+  color: var(--term-accent);
+}
+.term-head-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .term-head h1 {
+    font-size: 24px;
+  }
 }

@@ -10,34 +10,6 @@
   gap: 16px;
   min-width: 0;
 }
-.np-top {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px 24px;
-  flex-wrap: wrap;
-}
-.np-top .eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--np-ember);
-}
-.np-top h1 {
-  margin: 6px 0 4px;
-  font-size: 26px;
-  letter-spacing: -0.02em;
-}
-.np-top h1 span {
-  color: var(--muted);
-  font-weight: 500;
-}
-.np-sub {
-  margin: 0;
-  max-width: 660px;
-  color: var(--muted);
-  line-height: 1.5;
-}
 .np-controls {
   display: flex;
   gap: 8px;
@@ -417,9 +389,6 @@
   .np-search {
     width: 100%;
     margin: 0;
-  }
-  .np-top h1 {
-    font-size: 22px;
   }
   .np-score i {
     display: none;
