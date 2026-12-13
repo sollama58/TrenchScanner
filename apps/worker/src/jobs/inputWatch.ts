@@ -94,7 +94,15 @@ const round = (v: number) => Math.round(v * 10) / 10;
 /**
  * Pure: the inputs dead now. An input already told dead stays dead until it recovers to
  * INPUT_RECOVER_RATIO of the fill it died from - by then a week-old reference may itself be from
- * after the break, and must not clear it.
+ * after the break, and must not clear it - or to INPUT_RECOVER_RATIO of a reference that is not
+ * itself dead against that fill (at least INPUT_DROP_RATIO of it).
+ *
+ * The second way back (2026-12-13): the fill an input dies from is its reference day's, and a
+ * reference day can run well above the input's usual fill. curveRet3mPct on hourly rows died at
+ * 24.7% of them (2026-12-05's day) in the Helius outage of 12-12, and its usual 12-14% never
+ * reached the 17.3% it needed, so the notice stood for good after the scan came back. A healthy
+ * reference says what normal is; a reference from after a break is dead against the fill it died
+ * from, and clears nothing.
  */
 export function findDeadInputs(
   recent: InputWindow,
@@ -114,7 +122,13 @@ export function findDeadInputs(
     const was = previous[feature];
     if (was !== undefined) {
       const allZero = nowZeroShare === 1 && !ZERO_IS_NORMAL.has(feature);
-      if (nowPct < was * INPUT_RECOVER_RATIO || allZero) {
+      const refNow = pct(reference.fills.get(feature)?.present ?? 0, reference.rows);
+      const backOnReference =
+        reference.rows >= INPUT_MIN_ROWS &&
+        refNow > 0 &&
+        refNow >= was * INPUT_DROP_RATIO &&
+        nowPct >= refNow * INPUT_RECOVER_RATIO;
+      if ((nowPct < was * INPUT_RECOVER_RATIO && !backOnReference) || allZero) {
         dead[feature] = was;
         texts[feature] =
           `${feature} is still dead: ${round(nowPct)}% of the last 6 h's rows${allZero ? ", all 0" : ""} against ${round(was)}%`;

@@ -62,6 +62,27 @@ describe("model input watch (logging review 2026-11-29)", () => {
     expect(back.dead).toEqual({});
   });
 
+  // 2026-12-13: curveRet3mPct (hourly rows) died at 24.7% in the Helius outage of 12-12, a high
+  // reference day, and its usual 12-14% never reached 70% of that.
+  it("lets an input that died from a high reference day back once it is at its usual fill", () => {
+    const back = findDeadInputs(
+      window(1_000, { holderGrowthPct: [130] }),
+      window(4_000, { holderGrowthPct: [480] }),
+      { holderGrowthPct: 24.7 },
+      FEATURES,
+    );
+    // 13% now against a 12% reference that is itself healthy (over 40% of 24.7%).
+    expect(back.dead).toEqual({});
+    // Still short of a healthy reference: still dead.
+    const short = findDeadInputs(
+      window(1_000, { holderGrowthPct: [60] }),
+      window(4_000, { holderGrowthPct: [480] }),
+      { holderGrowthPct: 24.7 },
+      FEATURES,
+    );
+    expect(short.dead).toEqual({ holderGrowthPct: 24.7 });
+  });
+
   it("judges nothing new on a thin window, and keeps what it had", () => {
     const out = findDeadInputs(
       window(50, {}),
