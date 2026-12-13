@@ -47,3 +47,15 @@ describe("modelProfile", () => {
     expect(profile("rules")).toMatchObject({ goal: "rules", method: "rules", memoryDays: null });
   });
 });
+
+describe("Wide Net's profile", () => {
+  it("reads as a catcher that alerts when any of its members alerts", () => {
+    const p = modelProfile(contestantSpec("wide-net")!, 14);
+    expect(p.goal).toBe("catch");
+    expect(p.method).toBe("team");
+    expect(p.reads).toBe("Catcher, Wide Forest, Wide Fresh's alerts");
+    expect(p.decides).toBe("Alerts when any of them alerts");
+    // Sharp Agreement keeps the team profile.
+    expect(modelProfile(contestantSpec("sharp-agreement")!, 14).goal).toBe("team");
+  });
+});
