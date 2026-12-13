@@ -100,6 +100,11 @@ export interface AgreementInput {
   targets: PrecisionTargets;
   cooldownHours: number;
   targetPerHour: number;
+  /**
+   * A fixed calling line (ContestantSpec.minAgreeing): call when at least this many members call,
+   * at exactly that line, in place of the calibrated cutoff and the AGREEMENT_MIN_SHARE floor.
+   */
+  minAgreeing?: number;
 }
 
 export interface AgreementResult {
@@ -158,12 +163,16 @@ export function trainAgreementCurator(
     anchorAt: row.anchorAt,
   }));
   const cooldownMs = input.cooldownHours * 3_600_000;
-  const precisionCalibration = withAgreementFloor(
-    calibrateThresholdForPrecision(outOfSample, input.targets, { cooldownMs }),
-    outOfSample,
-    members.length,
-    input.targets,
-  );
+  const calibrated = calibrateThresholdForPrecision(outOfSample, input.targets, { cooldownMs });
+  const precisionCalibration =
+    input.minAgreeing === undefined
+      ? withAgreementFloor(calibrated, outOfSample, members.length, input.targets)
+      : atAgreementCutoff(
+          calibrated,
+          outOfSample,
+          fixedAgreementCutoff(input.minAgreeing, members.length),
+          input.targets,
+        );
   // Graded per chunk with the members' cutoffs set without that chunk: the stored ones were
   // chosen on every reference row's label, this chunk's included. A member whose exam set no
   // cutoff never calls live, so it doesn't in the exam either.
@@ -232,18 +241,41 @@ export function withAgreementFloor(
 ): PrecisionCalibration {
   const floor = agreementFloor(members);
   if (calibration.threshold === null || calibration.threshold >= floor) return calibration;
+  return atAgreementCutoff(calibration, outOfSample, floor, targets);
+}
+
+/**
+ * The lowest agreement score at which at least `minAgreeing` of `members` call (clamped to
+ * 1..members): a fixed calling line (ContestantSpec.minAgreeing).
+ */
+export function fixedAgreementCutoff(minAgreeing: number, members: number): number {
+  if (members === 0) return 0;
+  return Math.min(Math.max(Math.ceil(minAgreeing), 1), members) / (members + 1);
+}
+
+/**
+ * The calibration moved to `cutoff`, with the cutoff's own record (support, win and goal rates
+ * over the rows at or above it) in place of the calibrated one, so the stored evidence describes
+ * the cutoff that serves.
+ */
+export function atAgreementCutoff(
+  calibration: PrecisionCalibration,
+  outOfSample: readonly ScoredOutcome[],
+  cutoff: number,
+  targets: PrecisionTargets,
+): PrecisionCalibration {
   let n = 0;
   let wins = 0;
   let goals = 0;
   for (const c of outOfSample) {
-    if (c.probability < floor) continue;
+    if (c.probability < cutoff) continue;
     n += 1;
     if (isWin(c)) wins += 1;
     if (c.labelValue >= GOAL_LABEL) goals += 1;
   }
   return {
     ...calibration,
-    threshold: floor,
+    threshold: cutoff,
     meetsTargets: n >= targets.minSupport && meetsTargets(wins, goals, n, targets),
     support: n,
     winRatePct: n > 0 ? (wins / n) * 100 : null,

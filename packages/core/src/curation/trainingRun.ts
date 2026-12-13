@@ -1646,7 +1646,8 @@ export async function runEvolvingContest(
   // Agreement counts the voting members; a seat with a fixed member set (Sharp Agreement,
   // ContestantSpec.members, model audit 2026-10-26, §15) counts those of its members with an exam
   // this run, read from Trader's maps - the standalone seats sit there and not in the voting
-  // combiners'. Either way the seat needs two members, and the agreement floor applies as usual.
+  // combiners'. Either way the seat needs two members, and the agreement floor applies unless the
+  // seat sets its own line (ContestantSpec.minAgreeing: Wide Net calls on any one member).
   for (const agreementSpec of cfg.contestants.filter((c) => c.role === "agreement")) {
     if (reference === null) continue;
     const fixed = agreementSpec.members;
@@ -1669,6 +1670,7 @@ export async function runEvolvingContest(
         targets: cfg.targets,
         cooldownHours: cfg.cooldownHours,
         targetPerHour: cfg.targetPerHour,
+        ...(agreementSpec.minAgreeing !== undefined ? { minAgreeing: agreementSpec.minAgreeing } : {}),
       },
       NEVER_EMIT_THRESHOLD,
     );

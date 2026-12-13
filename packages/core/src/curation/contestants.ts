@@ -161,6 +161,12 @@ export interface ContestantSpec {
    */
   members?: readonly string[];
   /**
+   * A fixed calling line for an agreement seat: it calls when at least this many of its members
+   * call, at exactly that line - not calibrated to the field's targets and not held to
+   * AGREEMENT_MIN_SHARE. Wide Net (user pick 2026-12-13) sets 1: any of its members.
+   */
+  minAgreeing?: number;
+  /**
    * A checklist seat (role "rules", user ask 2026-12-08): a points table fitted straight to its
    * own goal's outcomes each training run, not copied from a model (curation/checklist.ts). Two
    * tables, one for the cycle's decision moments and one for the fast path's, each with the cutoff
@@ -209,6 +215,8 @@ export const TRADER_CONTESTANT = "trader";
 export const RULES_CONTESTANT = "rules";
 export const BLEND_CONTESTANT = "blend";
 export const AGREEMENT_CONTESTANT = "agreement";
+/** The Wide Net seats' union - see WIDE_NET_MEMBERS. */
+export const WIDE_NET_CONTESTANT = "wide-net";
 /** The Sharp seats' agreement, tracking only - see the "agreement" role above and SHARP_AGREEMENT_MEMBERS. */
 export const SHARP_AGREEMENT_CONTESTANT = "sharp-agreement";
 export const TOP_SLICE_CONTESTANT = "top-slice";
@@ -259,6 +267,17 @@ export const CATCHER_CUTOFF_SHARE = 0.35;
  */
 export const WIDE_FOREST_CONTESTANT = "wide-forest";
 export const WIDE_FRESH_CONTESTANT = "wide-fresh";
+/**
+ * Wide Net's members: the three wide-slice catch seats. Over 12-09..12-12 on the same scanned
+ * moments, a moment any of them called covered 47% of moments and caught 58.6% of the runners at
+ * 20.5% 2x, against Catcher alone at 50.3% and 21.2%; they agree on 88% of Catcher's calls
+ * (notes/wide-net-analysis-2026-12-13, user pick 2026-12-13).
+ */
+export const WIDE_NET_MEMBERS: readonly string[] = [
+  CATCHER_CONTESTANT,
+  WIDE_FOREST_CONTESTANT,
+  WIDE_FRESH_CONTESTANT,
+];
 export const MOON_DEEP_CONTESTANT = "moon-deep";
 export const MOON_FRESH_CONTESTANT = "moon-fresh";
 export const MOON_SURVIVOR_CONTESTANT = "moon-survivor";
@@ -551,6 +570,19 @@ export const CONTESTANTS: readonly ContestantSpec[] = [
     role: "agreement",
     members: SHARP_AGREEMENT_MEMBERS,
     trackingOnly: true,
+  },
+  {
+    // User pick 2026-12-13 (notes/wide-net-analysis-2026-12-13): the widest net, for catching
+    // runners over the loss per alert. Any one member's alert is enough (minAgreeing).
+    id: WIDE_NET_CONTESTANT,
+    name: "Wide Net",
+    description:
+      "Alerts when any of the wide-slice catch seats (Catcher, Wide Forest, Wide Fresh) alerts at its own cutoff, most agreed first - nothing fitted",
+    summary:
+      "Alerts whenever any of the three Wide Net models would, to catch the most runners of any model.",
+    role: "agreement",
+    members: WIDE_NET_MEMBERS,
+    minAgreeing: 1,
   },
   {
     id: TOP_SLICE_CONTESTANT,

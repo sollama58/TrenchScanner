@@ -113,6 +113,22 @@ export function modelProfile(spec: ContestantSpec, baseHalfLifeDays: number): Mo
         method: "team",
       };
     case "agreement":
+      // A union of catch seats (Wide Net, ContestantSpec.minAgreeing): judged as a catcher.
+      if (
+        spec.minAgreeing !== undefined &&
+        spec.members?.every((id) => contestantSpec(id)?.recipe?.goal === "catch") === true
+      )
+        return {
+          ...base,
+          goal: "catch",
+          goalText: GOAL_TEXT.catch,
+          reads: `${spec.members.map((id) => contestantSpec(id)?.name ?? id).join(", ")}'s alerts`,
+          decides:
+            spec.minAgreeing <= 1
+              ? "Alerts when any of them alerts"
+              : `Alerts when ${spec.minAgreeing} of them alert`,
+          method: "team",
+        };
       return {
         ...base,
         goal: "team",

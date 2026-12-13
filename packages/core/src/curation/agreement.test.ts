@@ -184,3 +184,46 @@ describe("agreement floor", () => {
     expect(withAgreementFloor(none, outOfSample, 10, targets)).toBe(none);
   });
 });
+
+describe("a fixed calling line (minAgreeing)", () => {
+  it("is the score at which at least that many members call, clamped to 1..members", async () => {
+    const { fixedAgreementCutoff } = await import("./agreement.js");
+    expect(fixedAgreementCutoff(1, 3)).toBeCloseTo(1 / 4);
+    expect(fixedAgreementCutoff(2, 3)).toBeCloseTo(2 / 4);
+    expect(fixedAgreementCutoff(0, 3)).toBeCloseTo(1 / 4);
+    expect(fixedAgreementCutoff(5, 3)).toBeCloseTo(3 / 4);
+    expect(fixedAgreementCutoff(1, 0)).toBe(0);
+    // One caller with the lowest rank still clears the line; no caller with the highest doesn't.
+    expect(agreementScore(1, [0, 0, 0], 3)).toBeGreaterThanOrEqual(fixedAgreementCutoff(1, 3));
+    expect(agreementScore(0, [1, 1, 1], 3)).toBeLessThan(fixedAgreementCutoff(1, 3));
+  });
+
+  it("calls whenever any member calls, below the agreement floor and whatever the targets say", () => {
+    const reference = syntheticMarket({ tokens: 300, days: 3, truth: "linear", seed: 5 })
+      .slice(0, 900)
+      .sort((a, b) => a.anchorAt.getTime() - b.anchorAt.getTime());
+    const rank = (k: number) =>
+      Float64Array.from(reference, (_, i) => ((i * k) % reference.length) / reference.length);
+    const ids = ["catcher", "wide-forest", "wide-fresh"];
+    const ranks = new Map(ids.map((id, j) => [id, rank([7919, 104729, 1299709][j]!)]));
+    const result = trainAgreementCurator(
+      {
+        reference,
+        memberFoldRanks: ranks,
+        memberShippedProbabilities: ranks,
+        memberCallRanks: new Map(ids.map((id) => [id, 0.65])),
+        // Targets nothing here can meet: the fixed line serves anyway.
+        targets: { winRate: 0.99, goalRate: 0.99, minSupport: 30, confidenceZ: 0 },
+        cooldownHours: 0,
+        targetPerHour: 0,
+        minAgreeing: 1,
+      },
+      1.01,
+    )!;
+    expect(result.params.threshold).toBeCloseTo(1 / 4);
+    const anyCalls = reference.filter((_, i) => ids.some((id) => ranks.get(id)![i]! >= 0.65)).length;
+    const called = result.outOfSample.filter((c) => c.probability >= result.params.threshold).length;
+    expect(called).toBe(anyCalls);
+    expect(result.precisionCalibration.support).toBe(anyCalls);
+  });
+});
