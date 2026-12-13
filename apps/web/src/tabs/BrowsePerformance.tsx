@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import type { LeaderboardEntry } from "../api";
 import { ModelBadge } from "../components/ModelBadge";
 import { pct, signedPct } from "../format";
@@ -7,13 +7,13 @@ import { styleOf } from "../modelStyle";
 import { cardFigures } from "./TeamTab";
 
 /**
- * Browse by performance (user ask 2026-12-13): every model sorted on one of its rates, with
- * meters for 2x, 4x, 10x and profit, like the old Models tab's leaderboard. Four mockups (a-d)
- * for the user's pick.
+ * Browse by performance (user ask 2026-12-13, design D "Rate rail" of four mockups): every model
+ * with a graded record ranked on one of its rates, with meters for 2x, 4x, 10x and profit like
+ * the old Models tab's leaderboard. It mirrors Browse by style: a rail of the four rates, each
+ * with its leader, beside the ranked list.
  */
 
 export type PerfKey = "r2" | "r4" | "r10" | "profit";
-export type PerfVariant = "a" | "b" | "c" | "d";
 
 export const PERF_METRICS: { key: PerfKey; label: string; long: string }[] = [
   { key: "r2", label: "2x", long: "2x in 15 min" },
@@ -46,7 +46,7 @@ export function perfOrder(entries: readonly LeaderboardEntry[], k: PerfKey) {
 }
 
 /** Each meter's scale: the best on the board for rates, the largest swing either way for profit. */
-function scales(entries: readonly LeaderboardEntry[]) {
+export function perfScales(entries: readonly LeaderboardEntry[]) {
   const fs = entries.map(cardFigures);
   const top = (pick: (f: Figures) => number | null) => Math.max(1, ...fs.map((f) => pick(f) ?? 0));
   return {
@@ -56,7 +56,25 @@ function scales(entries: readonly LeaderboardEntry[]) {
     profit: Math.max(5, ...fs.map((f) => Math.abs(f.ret ?? 0))),
   };
 }
-type Scales = ReturnType<typeof scales>;
+type Scales = ReturnType<typeof perfScales>;
+
+/**
+ * Where a meter's fill sits, in percent of the bar. Rates fill from the left against the board's
+ * best; profit diverges from break-even in the middle: gains fill right, losses fill left.
+ */
+export function meterFill(
+  k: PerfKey,
+  v: number | null,
+  s: Scales,
+): { left: number; width: number; tone: "" | "gain" | "loss" } {
+  if (k === "profit") {
+    const half = Math.min(50, (Math.abs(v ?? 0) / s.profit) * 50);
+    return (v ?? 0) >= 0
+      ? { left: 50, width: half, tone: "gain" }
+      : { left: 50 - half, width: half, tone: "loss" };
+  }
+  return { left: 0, width: Math.min(100, Math.max(0, ((v ?? 0) / s[k]) * 100)), tone: "" };
+}
 
 function Meter({
   k,
@@ -73,16 +91,7 @@ function Meter({
 }) {
   const v = valueOf(f, k);
   const m = PERF_METRICS.find((x) => x.key === k)!;
-  let bar: CSSProperties;
-  let cls = "";
-  if (k === "profit") {
-    // Diverging from break-even in the middle: gains fill right in green, losses left in red.
-    const half = Math.min(50, (Math.abs(v ?? 0) / s.profit) * 50);
-    bar = (v ?? 0) >= 0 ? { left: "50%", width: `${half}%` } : { left: `${50 - half}%`, width: `${half}%` };
-    cls = (v ?? 0) < 0 ? " loss" : " gain";
-  } else {
-    bar = { left: 0, width: `${Math.min(100, ((v ?? 0) / s[k]) * 100)}%` };
-  }
+  const bar = meterFill(k, v, s);
   return (
     <span className={`bp-meter k-${k}${big ? " big" : ""}`}>
       {showLabel && <i>{m.label}</i>}
@@ -91,7 +100,10 @@ function Meter({
       </b>
       <span className="bp-bar" aria-hidden>
         {k === "profit" && <span className="bp-zero" />}
-        <span className={`bp-fill${cls}`} style={bar} />
+        <span
+          className={`bp-fill${bar.tone ? ` ${bar.tone}` : ""}`}
+          style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
+        />
       </span>
     </span>
   );
@@ -99,7 +111,6 @@ function Meter({
 
 export interface BrowsePerformanceProps {
   entries: readonly LeaderboardEntry[];
-  variant: PerfVariant;
   onTeam: ReadonlySet<string>;
   guest: boolean;
   busy: boolean;
@@ -113,14 +124,11 @@ export function BrowsePerformance(props: BrowsePerformanceProps) {
   const [all, setAll] = useState(false);
   const { ranked: full, rest } = perfOrder(props.entries, key);
   const ranked = all ? full : full.slice(0, SHOWN);
-  const s = scales(props.entries);
+  const s = perfScales(props.entries);
   const shared = { ...props, ranked, s, k: key, setKey };
   return (
-    <div className={`bp bp-${props.variant}`}>
-      {props.variant === "a" && <Leaderboard {...shared} />}
-      {props.variant === "b" && <SortedCards {...shared} />}
-      {props.variant === "c" && <Race {...shared} />}
-      {props.variant === "d" && <MetricRail {...shared} />}
+    <div className="bp">
+      <MetricRail {...shared} />
       {full.length > SHOWN && (
         <button type="button" className="bp-more" onClick={() => setAll((v) => !v)}>
           {all ? `Show the top ${SHOWN}` : `Show all ${full.length} ranked models`}
@@ -177,154 +185,7 @@ function sampleNote(r: Row): string {
   return `${r.f.graded.toLocaleString()} alerts${r.e.composite.warmingUp ? " · warming up" : ""}`;
 }
 
-function SortTabs({ p, long = false }: { p: Shared; long?: boolean }) {
-  return (
-    <div className="bp-sort" role="tablist" aria-label="Sort models by">
-      <span className="small muted">Sort by</span>
-      {PERF_METRICS.map((m) => (
-        <button
-          type="button"
-          role="tab"
-          key={m.key}
-          aria-selected={p.k === m.key}
-          className={`bp-chip k-${m.key}${p.k === m.key ? " on" : ""}`}
-          onClick={() => p.setKey(m.key)}
-        >
-          {long ? m.long : m.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** A: the old tab's leaderboard, as meters. Click a column to sort on it. */
-function Leaderboard(p: Shared) {
-  return (
-    <>
-      <div className="bp-phone-only">
-        <SortTabs p={p} />
-      </div>
-      <div className="bp-table" role="table">
-        <div className="bp-tr bp-th" role="row">
-          <span className="r">#</span>
-          <span>Model</span>
-          {PERF_METRICS.map((m) => (
-            <button
-              type="button"
-              key={m.key}
-              className={`bp-col${p.k === m.key ? " on" : ""}`}
-              onClick={() => p.setKey(m.key)}
-            >
-              {m.long} {p.k === m.key ? "▾" : ""}
-            </button>
-          ))}
-          <span />
-        </div>
-        {p.ranked.map((r, i) => (
-          <div
-            className={`bp-tr${p.onTeam.has(r.e.id) ? " on" : ""}${r.e.composite.warmingUp ? " thin" : ""}`}
-            role="row"
-            key={r.e.id}
-          >
-            <span className="r num bp-pos">{i + 1}</span>
-            <Who e={r.e} size={34} p={p} sub={sampleNote(r)} />
-            {PERF_METRICS.map((m) => (
-              <Meter key={m.key} k={m.key} f={r.f} s={p.s} big={m.key === p.k} showLabel={false} />
-            ))}
-            <Pill e={r.e} p={p} />
-          </div>
-        ))}
-      </div>
-    </>
-  );
-}
-
-/** B: sort chips over the style shelf's cards, in rank order, the sorted rate up front. */
-function SortedCards(p: Shared) {
-  return (
-    <>
-      <SortTabs p={p} long />
-      <div className="tb-cards">
-        {p.ranked.map((r, i) => {
-          return (
-            <article
-              className={`tb-card bp-card${p.onTeam.has(r.e.id) ? " on" : ""}${i < 3 ? ` top p${i + 1}` : ""}`}
-              key={r.e.id}
-            >
-              <div className="tb-card-top">
-                <span className="bp-medal num">#{i + 1}</span>
-                <Who e={r.e} size={40} p={p} sub={sampleNote(r)} />
-                <Pill e={r.e} p={p} />
-              </div>
-              <div className="bp-meters">
-                {PERF_METRICS.map((x) => (
-                  <Meter key={x.key} k={x.key} f={r.f} s={p.s} big={x.key === p.k} />
-                ))}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-    </>
-  );
-}
-
-/** C: a race: one long bar per model on the sorted rate, the other three as small figures. */
-function Race(p: Shared) {
-  const scale = p.k === "profit" ? p.s.profit : p.s[p.k];
-  return (
-    <>
-      <SortTabs p={p} long />
-      <ol className="bp-race">
-        {p.ranked.map((r, i) => {
-          const v = valueOf(r.f, p.k) ?? 0;
-          const style = styleOf(r.e.profile);
-          const w =
-            p.k === "profit" ? Math.min(50, (Math.abs(v) / scale) * 50) : Math.min(100, (v / scale) * 100);
-          const lane: CSSProperties =
-            p.k === "profit"
-              ? v >= 0
-                ? { left: "50%", width: `${w}%` }
-                : { left: `${50 - w}%`, width: `${w}%` }
-              : { left: 0, width: `${Math.max(w, 2)}%` };
-          return (
-            <li
-              className={`bp-lane${p.onTeam.has(r.e.id) ? " on" : ""}${r.e.composite.warmingUp ? " thin" : ""}`}
-              key={r.e.id}
-            >
-              <span className={`bp-pos num${i < 3 ? ` p${i + 1}` : ""}`}>{i + 1}</span>
-              <button type="button" className="bp-track" onClick={() => p.openDetail(r.e.id)}>
-                {p.k === "profit" && <span className="bp-zero" />}
-                <span
-                  className={`bp-run k-${p.k}${p.k === "profit" && v < 0 ? " loss" : ""}`}
-                  style={{ ...lane, "--h": modelColor(r.e.name) } as CSSProperties}
-                />
-                <span className="bp-lane-who">
-                  <ModelBadge kind={style.kind} name={r.e.name} size={26} />
-                  <strong>{r.e.name}</strong>
-                  <span className="small muted">{style.name}</span>
-                </span>
-                <b
-                  className={`bp-lane-val num${p.k === "profit" ? (v < 0 ? " tone-loss" : " tone-gain") : ""}`}
-                >
-                  {p.k === "profit" ? signedPct(v, 1) : pct(v, 1)}
-                </b>
-              </button>
-              <span className="bp-others">
-                {PERF_METRICS.filter((x) => x.key !== p.k).map((x) => (
-                  <Meter key={x.key} k={x.key} f={r.f} s={p.s} showLabel={i === 0} />
-                ))}
-              </span>
-              <Pill e={r.e} p={p} />
-            </li>
-          );
-        })}
-      </ol>
-    </>
-  );
-}
-
-/** D: the style rail's twin: a rail of the four rates with each one's leader, then the ranking. */
+/** The style rail's twin: a rail of the four rates with each one's leader, then the ranking. */
 function MetricRail(p: Shared) {
   const all = p.entries;
   return (

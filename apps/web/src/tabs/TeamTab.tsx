@@ -14,7 +14,7 @@ import { GUEST_DELAY_MINUTES } from "../session";
 import { ModelDetailModal } from "./ModelDetail";
 import { BOARD_DAYS, PAGE_DAYS, windowLong } from "./modelShared";
 import { exitProfit, exitProfitNote } from "../tradingProfit";
-import { BrowsePerformance, type PerfVariant } from "./BrowsePerformance";
+import { BrowsePerformance } from "./BrowsePerformance";
 
 /**
  * The Models tab as a team builder (user decision 2026-12-08, design E of two rounds of mockups):
@@ -100,11 +100,8 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [rail, setRail] = useState<StyleKind | null>(null);
-  // Mockup switch (2026-12-13): ?perf=a|b|c|d opens Browse by performance in that design.
-  const perfVariant = (new URLSearchParams(window.location.search).get("perf") ?? "a") as PerfVariant;
-  const [browse, setBrowse] = useState<"style" | "perf">(
-    new URLSearchParams(window.location.search).has("perf") ? "perf" : "style",
-  );
+  // Browse by style or by performance (user ask 2026-12-13).
+  const [browse, setBrowse] = useState<"style" | "perf">("style");
   const api = guest ? "/guest" : "/curated";
   const board = usePolling<Leaderboard>(`${api}/models?days=${days}`, 120_000, String(pick));
   // Only the model window reads it (the random-pick baseline and the training runs).
@@ -390,7 +387,6 @@ export function ModelTab({ guest = false }: { guest?: boolean }) {
           {browse === "perf" ? (
             <BrowsePerformance
               entries={lb.entries}
-              variant={perfVariant}
               onTeam={onTeam}
               guest={guest}
               busy={busy}
