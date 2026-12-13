@@ -94,30 +94,64 @@ export function structural(records: readonly MutationRecord[]): boolean {
   return false;
 }
 
-/**
- * The slot a virtual list places a row in: the nearest box (the row itself, or up to four levels
- * above it) placed by an inline `top` or `translateY`, as Axiom's, Terminal's and GMGN's lists do.
- */
-export function slotOf(row: HTMLElement): HTMLElement | null {
-  let el: HTMLElement | null = row;
-  for (let i = 0; el && i < 5; el = el.parentElement, i++) {
-    if (el.style.position === "absolute" && el.style.top !== "") return el;
-    if (/translateY\(/.test(el.style.transform)) return el;
+/** A list's inline Y offset in a transform: translateY, translate, translate3d or a matrix. */
+const TRANSFORM_Y = [
+  /translateY\((-?[\d.]+)px\)/,
+  /translate(?:3d)?\(\s*-?[\d.]+px\s*,\s*(-?[\d.]+)px/,
+  /matrix\((?:\s*-?[\d.e]+\s*,){5}\s*(-?[\d.e]+)\s*\)/,
+];
+
+function transformY(el: HTMLElement): number | null {
+  for (const re of TRANSFORM_Y) {
+    const m = re.exec(el.style.transform);
+    if (m) return Number(m[1]);
   }
   return null;
 }
 
-/** Where the list put a slot, from its own inline style (our `translate` is not part of it). */
+/**
+ * The slot a virtual list places a row in: the nearest box (the row itself, or up to six levels
+ * above it) placed by a `top` or a transform's Y, as Axiom's, Terminal's and GMGN's lists do. The
+ * position may come from the site's stylesheet rather than the inline style, and the Y from
+ * translate3d (user report 2026-12-13: hidden coins left blank rows in Pulse, as the old check,
+ * inline `position: absolute` plus `top` or translateY, found no slot and hid the row inside its
+ * fixed-height slot). A box holding another of the page's rows is the list itself, never a slot.
+ */
+export function slotOf(
+  row: HTMLElement,
+  holdsOther: (el: HTMLElement) => boolean = () => false,
+): HTMLElement | null {
+  let el: HTMLElement | null = row;
+  for (let i = 0; el && el !== document.body && i < 7; el = el.parentElement, i++) {
+    if (el !== row && holdsOther(el)) return null;
+    const position = el.style.position || getComputedStyle(el).position;
+    const placed = el.style.top !== "" || transformY(el) !== null;
+    if (position === "absolute" && placed && el.parentElement) return el;
+  }
+  return null;
+}
+
+/** Our own shift on a slot (closeGaps), which is not where the list put it. */
+function ourShift(slot: HTMLElement): number {
+  const m = /^0(?:px)? (-?[\d.]+)px$/.exec(slot.style.translate.trim());
+  return m ? Number(m[1]) : 0;
+}
+
+/**
+ * Where the list put a slot: its inline `top` plus its transform's Y (TanStack-style lists set
+ * `top: 0` and move each slot by transform alone), else its laid-out top less our own shift.
+ */
 function slotY(slot: HTMLElement): number {
   const top = Number.parseFloat(slot.style.top);
-  if (Number.isFinite(top)) return top;
-  const y = /translateY\((-?[\d.]+)px\)/.exec(slot.style.transform);
-  return y ? Number(y[1]) : slot.offsetTop;
+  const y = transformY(slot);
+  if (Number.isFinite(top) || y !== null) return (Number.isFinite(top) ? top : 0) + (y ?? 0);
+  return slot.getBoundingClientRect().top - ourShift(slot);
 }
 
 function slotHeight(slot: HTMLElement): number {
   const h = Number.parseFloat(slot.style.height);
-  return Number.isFinite(h) ? h : slot.offsetHeight;
+  if (Number.isFinite(h)) return h;
+  return slot.offsetHeight || slot.getBoundingClientRect().height;
 }
 
 export interface EngineDeps {
@@ -631,7 +665,11 @@ export class OverlayEngine {
       // In a virtual list the slot keeps its place, so it is hidden and the slots below move up
       // into it (closeGaps); elsewhere the row is taken out of the flow. Set again on each draw:
       // the site's renderer may rewrite the style.
-      state.slot ??= slotOf(row);
+      state.slot ??= slotOf(row, (box) => {
+        for (const other of this.rows.keys())
+          if (other !== row && !other.contains(row) && box.contains(other)) return true;
+        return false;
+      });
       const target = state.slot ?? row;
       const [prop, value] = state.slot ? ["visibility", "hidden"] : ["display", "none"];
       if (target.style.getPropertyValue(prop) !== value) target.style.setProperty(prop, value, "important");
@@ -697,11 +735,15 @@ export class OverlayEngine {
     const moved = new Set<HTMLElement>();
     for (const list of lists) {
       const slots = [...list.children].filter((c): c is HTMLElement => c instanceof HTMLElement);
-      slots.sort((a, b) => slotY(a) - slotY(b));
+      const ys = new Map(slots.map((slot) => [slot, slotY(slot)]));
+      slots.sort((a, b) => ys.get(a)! - ys.get(b)!);
       let shift = 0;
-      for (const slot of slots) {
+      for (const [i, slot] of slots.entries()) {
         if (hidden.has(slot)) {
-          shift += slotHeight(slot);
+          // The step to the next slot, so a list's spacing between rows closes too.
+          const next = slots[i + 1];
+          const step = next ? ys.get(next)! - ys.get(slot)! : 0;
+          shift += step > 0 ? step : slotHeight(slot);
           continue;
         }
         if (shift === 0) continue;

@@ -437,3 +437,11 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the coin card polling the API.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
+
+0.12.2 (user report 2026-12-13):
+
+- **Hidden coins no longer leave blank rows.** With the safety screen or the limits on "hide", the
+  rows below a hidden coin move up into its place on boards whose virtual list places each slot
+  by a stylesheet position and a `translate3d` (Pulse), not only by inline `position: absolute`
+  with `top` or `translateY`. The rows close up by the list's own step between slots, spacing
+  included (`slotOf`, `closeGaps` in `engine.ts`).
