@@ -14,7 +14,8 @@ const logger = createLogger("jupiter-quote-watch");
  * A read whose quotes mostly lack holder counts is a degraded answer. A run of them lasting
  * DEGRADED_MIN_RUN_MS is recorded as a "jupiter-degraded" data outage (core's dataOutages.ts), so
  * training, the live scales, probation and the champion leave that stretch out as they leave a
- * Helius gap. The decisions themselves still go out on the quote: nothing here changes an input.
+ * Helius gap. Nothing here changes an input; a quote far off its coin's curve is moved to the
+ * curve by readFreshQuotes (scanJob.ts), counted here as curveAnchored.
  *
  * It also counts how far each quote sits from the coin's own bonding curve (the curve tape, exact
  * on chain), read through the batch's median scale, so a stretch of off prices shows on the scan's
@@ -66,6 +67,8 @@ export interface JupiterQuoteStats {
   withoutHolders: number;
   curvePriced: number;
   offCurve: number;
+  /** Quotes priced at their coin's curve instead (readFreshQuotes, curveAnchoredQuote). */
+  curveAnchored: number;
 }
 
 const emptyStats = (): JupiterQuoteStats => ({
@@ -75,6 +78,7 @@ const emptyStats = (): JupiterQuoteStats => ({
   withoutHolders: 0,
   curvePriced: 0,
   offCurve: 0,
+  curveAnchored: 0,
 });
 
 export class JupiterQuoteWatch {
@@ -134,6 +138,11 @@ export class JupiterQuoteWatch {
       logger.warn("Jupiter outage not recorded", { error: String(err) });
     }
     return span;
+  }
+
+  /** Quotes a read moved to their coin's curve price (readFreshQuotes). */
+  noteCurveAnchored(count: number): void {
+    this.stats.curveAnchored += count;
   }
 
   /** Counts since the last call, for the scan's heartbeat. */

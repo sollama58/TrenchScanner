@@ -647,6 +647,12 @@ export interface FreshQuote {
   stats1h?: FreshQuoteStats;
   /** Holders as Jupiter counts them, seconds old. */
   holderCount?: number;
+  /**
+   * Jupiter's own price, set only when the quote's priceUsd (and market cap) were replaced by the
+   * coin's bonding-curve price (curveAnchoredQuote in curation/labels.ts). The model inputs that
+   * compare Jupiter with DexScreener read this one, as they were trained.
+   */
+  jupiterPriceUsd?: number;
 }
 
 export interface RugScreenResult {

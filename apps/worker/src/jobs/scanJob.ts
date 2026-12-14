@@ -1,4 +1,4 @@
-import { curvePathOf, followYoungCurves, takeCurveTapeStats } from "./curveTape.js";
+import { curvePathOf, curvePriceOf, followYoungCurves, takeCurveTapeStats } from "./curveTape.js";
 import { jupiterQuoteWatch, type JupiterQuoteWatch } from "./jupiterQuoteWatch.js";
 import { takePricePathStats } from "./pricePathRecorder.js";
 import { takeCurveCandleStats } from "./curveCandles.js";
@@ -30,6 +30,8 @@ import {
   passesLocalRugScreen,
   passesEventPreGate,
   FRESH_ANCHOR_MAX_RATIO,
+  curveAnchoredQuote,
+  pumpCurveUsdPerUnit,
   type FreshQuote,
   walletChecksKnown,
   MAX_EMPTY_TOP10_WALLET_PCT,
@@ -3077,6 +3079,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
       const freshQuotes = await readFreshQuotes(
         deps.jupiter,
         found.ready.map((c) => c.mintAddress),
+        { solUsd: () => deps.dexScreener.solUsd() },
       );
       const waveReadings: CoinReadings = {
         earliestActivityByAddress: found.earliest,
@@ -3239,6 +3242,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
       )
       .sort((a, b) => Number(contender(b)) - Number(contender(a)))
       .map((c) => c.mintAddress),
+    { solUsd: () => deps.dexScreener.solUsd() },
   );
   const sharedReadings = await shared;
   const freshQuotes = await freshQuotesWork;
@@ -3693,19 +3697,50 @@ export const FRESH_QUOTE_BUDGET_MS = 2_500;
  * Jupiter's seconds-old quotes for the given mints, within FRESH_QUOTE_BUDGET_MS. Never throws:
  * without a client, or past the budget, a mint simply has no quote and its row anchors on
  * DexScreener's price.
+ *
+ * A quote further than CURVE_ANCHOR_MAX_RATIO from the coin's own bonding curve is priced at the
+ * curve instead (curveAnchoredQuote, owner decision 2026-12-14): from 2026-12-13 17:30 to 12-14
+ * 07:00 UTC Jupiter's quotes sat 20-30% off the fills while stamped seconds old, and anchored
+ * labels on 2x's no buyer got. Only where the curve tape prices the coin now (a young SOL-quoted
+ * Pump.fun curve, its tape current) and SOL's dollar price is known.
  */
 export async function readFreshQuotes(
   jupiter: Partial<Pick<JupiterClient, "getFreshQuotes">> | undefined,
   mints: string[],
-  quoteWatch: Pick<JupiterQuoteWatch, "note"> = jupiterQuoteWatch,
+  opts: {
+    /** SOL in dollars (DexScreenerClient.solUsd); without it no quote is moved to the curve. */
+    solUsd?: () => Promise<number | null>;
+    quoteWatch?: Pick<JupiterQuoteWatch, "note" | "noteCurveAnchored">;
+    curvePrice?: (mint: string, now: number) => number | null;
+  } = {},
 ): Promise<Map<string, FreshQuote>> {
   if (!jupiter?.getFreshQuotes || mints.length === 0) return new Map();
+  const quoteWatch = opts.quoteWatch ?? jupiterQuoteWatch;
+  const curvePrice = opts.curvePrice ?? curvePriceOf;
   try {
-    const quotes = await jupiter.getFreshQuotes(mints, { deadlineMs: FRESH_QUOTE_BUDGET_MS });
+    // SOL's price asked beside the quotes, never after them: it is cached for 30 s, and a cold
+    // lookup that fails or runs past the quotes just leaves every quote as Jupiter gave it.
+    const [quotes, solUsd] = await Promise.all([
+      jupiter.getFreshQuotes(mints, { deadlineMs: FRESH_QUOTE_BUDGET_MS }),
+      opts.solUsd ? opts.solUsd().catch(() => null) : Promise.resolve(null),
+    ]);
     // A read without holder counts is a degraded Jupiter answer; a run of them is recorded as a
-    // data outage (jupiterQuoteWatch.ts). Never rejects, and never holds the decision up.
+    // data outage (jupiterQuoteWatch.ts). Never rejects, and never holds the decision up. It sees
+    // Jupiter's own prices.
     void quoteWatch.note(quotes);
-    return quotes;
+    const scale = solUsd === null ? null : pumpCurveUsdPerUnit(solUsd);
+    if (scale === null) return quotes;
+    const now = Date.now();
+    let moved = 0;
+    const out = new Map<string, FreshQuote>();
+    for (const [mint, quote] of quotes) {
+      const curve = curvePrice(mint, now);
+      const anchored = curveAnchoredQuote(quote, curve === null ? null : curve * scale);
+      if (anchored !== quote) moved += 1;
+      out.set(mint, anchored);
+    }
+    quoteWatch.noteCurveAnchored(moved);
+    return out;
   } catch (err) {
     logger.warn("fresh quote read failed", { error: String(err) });
     return new Map();

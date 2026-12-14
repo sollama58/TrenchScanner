@@ -80,6 +80,7 @@ describe("JupiterQuoteWatch", () => {
       withoutHolders: 2,
       curvePriced: 5,
       offCurve: 1,
+      curveAnchored: 0,
     });
     expect(watch.takeStats().reads).toBe(0);
   });

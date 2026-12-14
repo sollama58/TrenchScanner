@@ -137,6 +137,40 @@ export function freshAnchorRatioTrusted(ratio: number): boolean {
 }
 
 /**
+ * How far Jupiter's quote may sit from the coin's own bonding curve before the curve prices the
+ * decision instead (owner decision 2026-12-14, notes/perf-jump-2026-12-14). From 2026-12-13
+ * 17:30 to 12-14 07:00 UTC Jupiter's quotes, stamped seconds old, sat a median 20-30% off the fills
+ * taken half a second later (2-4% on other days), and DexScreener's were as far off. The curve is
+ * the price exactly, on chain, whenever its tape is current. Inclusive at the factor.
+ */
+export const CURVE_ANCHOR_MAX_RATIO = 1.25;
+
+/**
+ * The quote a decision is anchored on, given the coin's bonding-curve price in dollars now
+ * (`curveUsd`, null when the tape doesn't price it): Jupiter's own quote while it sits within
+ * CURVE_ANCHOR_MAX_RATIO of the curve, else the same quote priced at the curve, its market cap
+ * moved with it and Jupiter's price kept as jupiterPriceUsd. Returns the same object when nothing
+ * changes.
+ */
+export function curveAnchoredQuote<
+  Q extends { priceUsd: number; marketCapUsd: number; jupiterPriceUsd?: number },
+>(quote: Q, curveUsd: number | null): Q {
+  if (curveUsd === null || !(curveUsd > 0) || !Number.isFinite(curveUsd) || !(quote.priceUsd > 0))
+    return quote;
+  const ratio = quote.priceUsd / curveUsd;
+  const slack = 1e-9;
+  if (ratio <= CURVE_ANCHOR_MAX_RATIO * (1 + slack) && ratio >= (1 / CURVE_ANCHOR_MAX_RATIO) * (1 - slack)) {
+    return quote;
+  }
+  return {
+    ...quote,
+    priceUsd: curveUsd,
+    marketCapUsd: quote.marketCapUsd / ratio,
+    jupiterPriceUsd: quote.jupiterPriceUsd ?? quote.priceUsd,
+  };
+}
+
+/**
  * The fresh quote's market cap on the scan reading's supply, or null without a usable quote: the
  * quote's price times the supply the scan's own figures imply. That supply is the coin's supply
  * now, after burns, as DexScreener counts it and every other reading is put on (mintSupply.ts), so
