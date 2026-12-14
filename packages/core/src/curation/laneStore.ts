@@ -165,11 +165,15 @@ export async function liveCallRecords(
    * until: only calls made before this moment (the window's end; open-ended without it).
    * fill: also count the record on the fill target (CallRecord.fill), for a page that reports it
    *   (WIN_TARGET_RULE). Nothing that scores a seat asks for it.
+   * skip: [from, until) stretches in ms whose calls are left out (the data outages, OutageSet.windows).
    */
-  opts: { tier?: string; until?: Date; fill?: boolean } = {},
+  opts: { tier?: string; until?: Date; fill?: boolean; skip?: readonly (readonly [number, number])[] } = {},
 ): Promise<Map<string, CallRecord>> {
   const tier = opts.tier ?? null;
   const until = opts.until?.toISOString() ?? null;
+  // Epoch seconds: a bound array of ISO strings trips Prisma's binary encoding here (22P03).
+  const skipFrom = (opts.skip ?? []).map(([from]) => from / 1000);
+  const skipUntil = (opts.skip ?? []).map(([, to]) => to / 1000);
   const bornAt = new Map(lanes.map((l) => [l.slot, l.bornAt]));
   const laneName = new Map(lanes.map((l) => [l.slot, l.name]));
   const callName = new Map(lanes.map((l) => [l.slot, laneCallName(l)]));
@@ -215,6 +219,11 @@ export async function liveCallRecords(
       WHERE a."createdAt" >= ${earliest}
         AND (${tier}::text IS NULL OR a."tier" = ${tier}::text)
         AND (${until}::text IS NULL OR a."createdAt" < ${until}::timestamp(3))
+        AND NOT EXISTS (
+          SELECT 1 FROM unnest(${skipFrom}::float8[], ${skipUntil}::float8[]) AS o(f, u)
+          WHERE a."createdAt" >= to_timestamp(o.f) AT TIME ZONE 'UTC'
+            AND a."createdAt" < to_timestamp(o.u) AT TIME ZONE 'UTC'
+        )
     )
     SELECT model,
            count(*) AS calls,

@@ -24,7 +24,24 @@ const logger = createLogger("data-outages");
  */
 
 export const DATA_OUTAGE_SOURCE = "helius";
-export type DataOutageCause = "credits-out" | "no-billed-calls";
+export type DataOutageCause = "credits-out" | "no-billed-calls" | "recorded";
+
+/**
+ * Outages no automatic reading finds, written into the record by hand here (cause "recorded").
+ * syncDataOutages upserts each on its hourly scan, on a database that ran through it.
+ *
+ * 2026-12-13 17:30 to 2026-12-14 07:00 UTC (notes/perf-jump-2026-12-14): Jupiter's token search
+ * kept answering with quotes stamped seconds old, but it left out holder counts (jupHolderCount
+ * null on 92-98% of decisions) and its prices sat a median 20-30% off the fills, against 2-4%
+ * normally. Those prices were the decisions' anchors, so labels counted 2x's no buyer got (a
+ * quarter of the wins doubled within 30 s, half were fill wins against the usual 70%). From 18:00
+ * to 24:00 the Helius curve stream also went partly quiet and the curve returns read 0 on 36% of
+ * decisions. Helius kept billing, so "no-billed-calls" never saw it. The owner decided to keep the
+ * stretch out of champion picks and training (2026-12-14).
+ */
+export const RECORDED_OUTAGES: readonly { startedAt: Date; endedAt: Date }[] = [
+  { startedAt: new Date("2026-12-13T17:30:00Z"), endedAt: new Date("2026-12-14T07:00:00Z") },
+];
 
 /**
  * The shortest run of buckets with no billed Helius credit that counts as an outage. The scanner
@@ -163,6 +180,11 @@ export class OutageSet {
 
   get empty(): boolean {
     return this.ranges.length === 0;
+  }
+
+  /** The tainted stretches as [from, until) in ms, oldest first, recovery included. */
+  get windows(): readonly (readonly [number, number])[] {
+    return this.ranges;
   }
 
   /** Whether `t` falls in an outage (or its recovery). */
@@ -319,8 +341,8 @@ let lastUsageScanAt = 0;
 
 /**
  * Brings the record up to date (pipeline-watch, every minute): the shared stand-down every call,
- * the scanner's billed buckets every USAGE_SCAN_EVERY_MS (all 8 days ApiUsage keeps, so a deploy
- * finds the outages ApiUsage still shows). `process` is the scanner's ApiUsage process name
+ * the scanner's billed buckets and RECORDED_OUTAGES every USAGE_SCAN_EVERY_MS (all 8 days ApiUsage
+ * keeps, so a deploy finds the outages ApiUsage still shows). `process` is the scanner's ApiUsage process name
  * (`worker-scanner` in production). A stand-down row left open by an earlier `since` (a process
  * that latched on its own before it read the shared one) is closed where the newer one starts, so
  * no row stays open for ever.
@@ -328,7 +350,11 @@ let lastUsageScanAt = 0;
 export async function syncDataOutages(
   process: string,
   now = Date.now(),
-  deps: { readShared?: () => Promise<SharedStandDown | null> } = {},
+  deps: {
+    readShared?: () => Promise<SharedStandDown | null>;
+    /** Test hook: the hand-recorded outages, in place of RECORDED_OUTAGES. */
+    recorded?: readonly { startedAt: Date; endedAt: Date }[];
+  } = {},
 ): Promise<{ open: boolean; gaps: number }> {
   const span = creditsOutSpan(await (deps.readShared ?? readSharedCreditsOut)(), now);
   if (span) await upsertOutage("credits-out", span);
@@ -344,6 +370,15 @@ export async function syncDataOutages(
   });
   let gaps = 0;
   if (now - lastUsageScanAt >= USAGE_SCAN_EVERY_MS || now < lastUsageScanAt) {
+    // Only on a database that ran through the stretch (the process billed calls inside it): a fresh
+    // or test database gets no outage it never lived, which would move every window near it.
+    for (const recorded of deps.recorded ?? RECORDED_OUTAGES) {
+      const lived = await prisma.apiUsage.findFirst({
+        where: { process, bucket: { gte: recorded.startedAt, lt: recorded.endedAt } },
+        select: { bucket: true },
+      });
+      if (lived) await upsertOutage("recorded", recorded);
+    }
     const since = new Date(now - USAGE_LOOKBACK_MS);
     const settled = new Date(now - USAGE_SETTLE_MS);
     const billed = await prisma.$queryRaw<{ bucket: Date }[]>`
