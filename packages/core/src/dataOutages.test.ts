@@ -8,6 +8,7 @@ import {
   mergeOutageSpans,
   OUTAGE_RECOVERY_MS,
   OutageSet,
+  RECORDED_OUTAGES,
   outageViews,
   resetDataOutageCache,
   syncDataOutages,
@@ -191,5 +192,31 @@ describe.skipIf(!dbAvailable)("syncDataOutages", () => {
       [t(-120).toISOString(), t(10).toISOString(), ["credits-out"]],
       [t(-985).toISOString(), t(-400).toISOString(), ["no-billed-calls"]],
     ]);
+  });
+
+  it("writes a recorded outage once, and only on a database that ran through it", async () => {
+    const readShared = () => Promise.resolve(null);
+    const recorded = [{ startedAt: t(-600), endedAt: t(-300) }];
+    const ofRecorded = { ...ours, cause: "recorded" };
+    // No calls billed inside it: this database never lived it.
+    await prisma.apiUsage.createMany({ data: [billed(-1000), billed(-100)] });
+    await syncDataOutages(PROCESS, NOW, { readShared, recorded });
+    expect(await prisma.dataOutage.count({ where: ofRecorded })).toBe(0);
+
+    await prisma.apiUsage.create({ data: billed(-450) });
+    resetDataOutageCache();
+    await syncDataOutages(PROCESS, NOW, { readShared, recorded });
+    resetDataOutageCache();
+    await syncDataOutages(PROCESS, NOW + 2 * HOUR, { readShared, recorded });
+    const rows = await prisma.dataOutage.findMany({ where: ofRecorded });
+    expect(rows.map((r) => [r.startedAt, r.endedAt])).toEqual([[t(-600), t(-300)]]);
+    expect((await loadDataOutages(NOW)).covers(t(-400))).toBe(true);
+  });
+
+  it("records the 2026-12-13 Jupiter stretch", () => {
+    expect(RECORDED_OUTAGES).toContainEqual({
+      startedAt: new Date("2026-12-13T17:30:00Z"),
+      endedAt: new Date("2026-12-14T07:00:00Z"),
+    });
   });
 });

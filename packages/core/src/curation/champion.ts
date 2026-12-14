@@ -1,3 +1,4 @@
+import { loadDataOutages } from "../dataOutages.js";
 import { prisma } from "../db.js";
 import {
   CONSENSUS_CONTESTANT,
@@ -269,10 +270,16 @@ export async function rechooseChampion(input: {
   const ids = input.roster.map((c) => c.id);
   // Ending the grade lag before now, so every call in the window has been graded.
   const until = new Date(now.getTime() - TOP_MODELS_GRADE_LAG_MINUTES * 60_000);
-  const since = new Date(until.getTime() - championWindowHours(input.rules.rule) * 3_600_000);
+  // Calls made through a data outage (core's dataOutages.ts) are left out, and the window reaches
+  // back past them to hold its full span of trusted time. Through 2026-12-13 17:30..12-14 07:00
+  // Jupiter's anchors were off by 20-30% and labels counted 2x's no buyer got; Blend took the
+  // default on that stretch (notes/perf-jump-2026-12-14, owner decision 2026-12-14). The catch
+  // read keeps them: it is a share of the same market for every seat.
+  const outages = await loadDataOutages(now.getTime());
+  const since = outages.windowStart(until, championWindowHours(input.rules.rule) * 3_600_000);
   const [current, live, incumbent, catches] = await Promise.all([
     activeModelCutoffs(ids),
-    liveCallRecords(ids, since, input.lanes, { until }),
+    liveCallRecords(ids, since, input.lanes, { until, skip: outages.windows }),
     loadChampion(),
     // Runners up to now, not `until`: the catch read has no end bound, and the grade lag's few
     // minutes barely move a 72-hour share.
