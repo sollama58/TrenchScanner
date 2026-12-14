@@ -1,4 +1,5 @@
 import { curvePathOf, followYoungCurves, takeCurveTapeStats } from "./curveTape.js";
+import { jupiterQuoteWatch, type JupiterQuoteWatch } from "./jupiterQuoteWatch.js";
 import { takePricePathStats } from "./pricePathRecorder.js";
 import { takeCurveCandleStats } from "./curveCandles.js";
 import { takeCandleBackfillStats } from "./candleBackfill.js";
@@ -1708,6 +1709,8 @@ async function scanCycle(
       ? { ...dexScreenerStats, quoteCacheHits }
       : dexScreenerStats;
   const jupiterCalls = deps.jupiter?.takeCallStats();
+  // Jupiter's fresh quotes: reads without holder counts, and quotes off their coin's curve.
+  const jupiterQuotes = jupiterQuoteWatch.takeStats();
   // The linked-wallets reads among rpcCalls above, apart, with their credits (1 per call).
   const linkedWalletCalls = takeLinkedWalletStats();
   // The holder-to-holder transfer reads (holderTransfers.ts), apart, with their credits (1 per call).
@@ -1760,12 +1763,14 @@ async function scanCycle(
     rpcCalls,
     dexScreenerCalls,
     jupiterCalls,
+    jupiterQuotes,
     stagesMs,
   });
   return {
     stagesMs,
     ...discoveryMeta(deps.pumpFun),
     rpcCalls,
+    jupiterQuotes: { ...jupiterQuotes },
     linkedWalletCalls,
     holderTransferCalls,
     ...(heliusStream ? { heliusStream: { ...heliusStream } } : {}),
@@ -3692,10 +3697,15 @@ export const FRESH_QUOTE_BUDGET_MS = 2_500;
 export async function readFreshQuotes(
   jupiter: Partial<Pick<JupiterClient, "getFreshQuotes">> | undefined,
   mints: string[],
+  quoteWatch: Pick<JupiterQuoteWatch, "note"> = jupiterQuoteWatch,
 ): Promise<Map<string, FreshQuote>> {
   if (!jupiter?.getFreshQuotes || mints.length === 0) return new Map();
   try {
-    return await jupiter.getFreshQuotes(mints, { deadlineMs: FRESH_QUOTE_BUDGET_MS });
+    const quotes = await jupiter.getFreshQuotes(mints, { deadlineMs: FRESH_QUOTE_BUDGET_MS });
+    // A read without holder counts is a degraded Jupiter answer; a run of them is recorded as a
+    // data outage (jupiterQuoteWatch.ts). Never rejects, and never holds the decision up.
+    void quoteWatch.note(quotes);
+    return quotes;
   } catch (err) {
     logger.warn("fresh quote read failed", { error: String(err) });
     return new Map();
