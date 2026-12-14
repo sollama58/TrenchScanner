@@ -2748,9 +2748,11 @@ export function freshQuoteFeatures(
   const buyVol = s5?.buyVolumeUsd;
   const sellVol = s5?.sellVolumeUsd;
   const totalVol = buyVol !== undefined && sellVol !== undefined ? buyVol + sellVol : undefined;
-  const quoteMcap = freshQuoteMcapUsd(scored);
+  // Jupiter's own price, as trained, where the curve priced the anchor instead (curveAnchoredQuote).
+  const jupiterPriceUsd = q.jupiterPriceUsd ?? q.priceUsd;
+  const quoteMcap = freshQuoteMcapUsd({ ...scored, freshQuote: { ...q, priceUsd: jupiterPriceUsd } });
   return {
-    freshGapPct: scored.priceUsd > 0 ? (q.priceUsd / scored.priceUsd - 1) * 100 : null,
+    freshGapPct: scored.priceUsd > 0 ? (jupiterPriceUsd / scored.priceUsd - 1) * 100 : null,
     jup5mPriceChangePct: n(s5?.priceChangePct),
     jup1hPriceChangePct: n(s1h?.priceChangePct),
     jup5mBuyVolumeUsd: n(buyVol),

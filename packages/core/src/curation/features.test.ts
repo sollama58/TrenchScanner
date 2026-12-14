@@ -1,3 +1,4 @@
+import { curveAnchoredQuote } from "./labels.js";
 import { describe, expect, it } from "vitest";
 import {
   buildCandidateFeatures,
@@ -923,6 +924,20 @@ describe("buildCandidateFeatures - fresh quote", () => {
     ] as const) {
       expect(none[k]).toBeNull();
     }
+  });
+
+  it("reads Jupiter's own price where the curve priced the anchor (curveAnchoredQuote)", () => {
+    const quote = {
+      priceUsd: 0.00013,
+      marketCapUsd: 118_820,
+      fetchedAt: new Date(),
+      stats5m: { buyVolumeUsd: 9_000, sellVolumeUsd: 3_000 },
+    };
+    const moved = curveAnchoredQuote(quote, 0.0002);
+    expect(moved.priceUsd).toBe(0.0002);
+    const f = buildCandidateFeatures(scored({ priceUsd: 0.0001, marketCapUsd: 100_000, freshQuote: moved }));
+    expect(f.freshGapPct).toBeCloseTo(30);
+    expect(f.jup5mVolumeToMcap).toBeCloseTo(12_000 / 130_000);
   });
 });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPriceTick,
+  CURVE_ANCHOR_MAX_RATIO,
+  curveAnchoredQuote,
   isWin,
   computeOutcomeLabels,
   CURRENT_LABEL_RULE,
@@ -810,5 +812,32 @@ describe("isWin", () => {
     expect(isWin({ labelValue: Math.log2(1.01) })).toBe(true);
     expect(isWin({ labelValue: 0 })).toBe(false);
     expect(isWin({ labelValue: Number.NaN })).toBe(false);
+  });
+});
+
+describe("curveAnchoredQuote", () => {
+  const quote: { priceUsd: number; marketCapUsd: number; jupiterPriceUsd?: number } = {
+    priceUsd: 0.0001,
+    marketCapUsd: 100_000,
+  };
+  it("keeps Jupiter's quote within the factor of the curve, and without a curve price", () => {
+    expect(curveAnchoredQuote(quote, 0.0001 * CURVE_ANCHOR_MAX_RATIO)).toBe(quote);
+    expect(curveAnchoredQuote(quote, 0.0001 / CURVE_ANCHOR_MAX_RATIO)).toBe(quote);
+    expect(curveAnchoredQuote(quote, null)).toBe(quote);
+    expect(curveAnchoredQuote(quote, 0)).toBe(quote);
+    expect(curveAnchoredQuote(quote, Number.NaN)).toBe(quote);
+  });
+
+  it("prices a quote further off at the curve, moving its cap with it and keeping Jupiter's price", () => {
+    expect(curveAnchoredQuote(quote, 0.00013)).toEqual({
+      priceUsd: 0.00013,
+      marketCapUsd: expect.closeTo(130_000, 6),
+      jupiterPriceUsd: 0.0001,
+    });
+    const low = curveAnchoredQuote(quote, 0.00007);
+    expect(low.priceUsd).toBe(0.00007);
+    expect(low.marketCapUsd).toBeCloseTo(70_000, 6);
+    // Moved twice, Jupiter's price is still the first one.
+    expect(curveAnchoredQuote(low, 0.0002).jupiterPriceUsd).toBe(0.0001);
   });
 });
