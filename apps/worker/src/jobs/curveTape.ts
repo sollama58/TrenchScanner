@@ -99,6 +99,65 @@ export const VERIFY_GRACE_MS = 3_000;
 /** When the last sweep of checks went out (ms epoch). */
 let verifiedSweepAt = -Infinity;
 
+/**
+ * The sweep comes early, QUICK_VERIFY_MS after the last, while the stream looks broken
+ * (2026-12-14, notes/perf-jump-2026-12-14). From 2026-12-13 18:00 to 24:00 UTC the stream went
+ * partly quiet: a silent subscription is confirmed every round, so its coin read as untraded,
+ * curveRet10sPct 0 on 36% of decisions (4% on other days) and curveRet30s/1m 0 with it, for up to
+ * VERIFY_EVERY_MS at a time. Two signs move the sweep up:
+ *  - the stream's deliveries over the last QUIET_WINDOW_MS fell under QUIET_RATIO of their rate over
+ *    the last QUIET_BASELINE_MS, with at least QUIET_MIN_STREAMED curves streamed;
+ *  - the last sweep found at least FAILING_MISMATCH_SHARE of its checks missed (FAILING_MIN_CHECKED
+ *    or more checked): one sweep catches each silent account, but a stream failing as a whole keeps
+ *    dropping more.
+ * A check is a 1-credit read per 100 accounts, so a quick sweep a minute costs a few credits a
+ * minute while the stream is in trouble, nothing otherwise.
+ */
+export const QUICK_VERIFY_MS = 60_000;
+export const QUIET_WINDOW_MS = 30_000;
+export const QUIET_BASELINE_MS = 10 * 60_000;
+export const QUIET_RATIO = 0.5;
+export const QUIET_MIN_STREAMED = 20;
+export const FAILING_MISMATCH_SHARE = 0.1;
+export const FAILING_MIN_CHECKED = 20;
+
+/** The stream's delivery count at each round (ms epoch, running total), QUIET_BASELINE_MS back. */
+let deliveryMarks: { at: number; total: number }[] = [];
+let deliveriesTotal = 0;
+/** The last sweep's checks and the misses found among them. */
+let sweepChecked = 0;
+let sweepMissed = 0;
+
+/**
+ * Pure: whether the stream's recent deliveries fell well under their baseline. `marks` are running
+ * totals, oldest first, ending at now; false until the baseline spans most of QUIET_BASELINE_MS.
+ */
+export function streamWentQuiet(
+  marks: readonly { at: number; total: number }[],
+  now: number,
+  streamed: number,
+): boolean {
+  if (streamed < QUIET_MIN_STREAMED || marks.length < 2) return false;
+  const last = marks[marks.length - 1]!;
+  const first = marks[0]!;
+  if (last.at - first.at < QUIET_BASELINE_MS / 2) return false;
+  const before = (t: number) => {
+    let found = first;
+    for (const m of marks) if (m.at <= t) found = m;
+    return found;
+  };
+  const windowStart = before(now - QUIET_WINDOW_MS);
+  if (last.at - windowStart.at <= 0) return false;
+  const recentRate = (last.total - windowStart.total) / (last.at - windowStart.at);
+  const baseRate = (last.total - first.total) / (last.at - first.at);
+  return baseRate > 0 && recentRate < baseRate * QUIET_RATIO;
+}
+
+/** Pure: whether the last sweep found the stream missing changes broadly. */
+export function sweepFailing(checked: number, missed: number): boolean {
+  return checked >= FAILING_MIN_CHECKED && missed / checked >= FAILING_MISMATCH_SHARE;
+}
+
 type CurveStream = Pick<HeliusAccountStream, "watch" | "unwatch" | "coveredSince"> &
   Partial<Pick<HeliusAccountStream, "slotTime" | "resubscribe">>;
 /** The pool reads are optional: without them, a graduated coin is let go as before. */
@@ -351,6 +410,7 @@ const emptyStats = () => ({
   poolUpdates: 0,
   checked: 0,
   mismatches: 0,
+  quickSweeps: 0,
 });
 let stats = emptyStats();
 
@@ -404,6 +464,7 @@ export function onCurveStreamUpdate(
 ): void {
   const mint = key.slice(CURVE_STREAM_KEY_PREFIX.length);
   stats.updates += 1;
+  deliveriesTotal += 1;
   stats.bytes += bytes;
   dayStreamBytes += bytes;
   const f = followed.get(mint);
@@ -1070,8 +1131,28 @@ export async function round(now = Date.now()): Promise<void> {
     // The sweep of checks (VERIFY_EVERY_MS): never while the stream is paused for its pace (the
     // paused pools are checked by nothing either: poolCoveredSince), nor without a way to
     // resubscribe what a check finds silent.
-    const verifyDue = !paused && !!stream?.resubscribe && now - verifiedSweepAt >= VERIFY_EVERY_MS;
-    if (verifyDue) verifiedSweepAt = now;
+    deliveryMarks.push({ at: now, total: deliveriesTotal });
+    while (deliveryMarks.length > 2 && deliveryMarks[1]!.at <= now - QUIET_BASELINE_MS) deliveryMarks.shift();
+    let streamed = 0;
+    if (!paused && stream)
+      for (const [mint, f] of followed) if (stream.coveredSince(keyOf(mint), f.curve) !== null) streamed += 1;
+    const quiet = streamWentQuiet(deliveryMarks, now, streamed);
+    const failing = sweepFailing(sweepChecked, sweepMissed);
+    const every = quiet || failing ? QUICK_VERIFY_MS : VERIFY_EVERY_MS;
+    const verifyDue = !paused && !!stream?.resubscribe && now - verifiedSweepAt >= every;
+    if (verifyDue) {
+      if (every === QUICK_VERIFY_MS) {
+        stats.quickSweeps += 1;
+        logger.warn("curve stream looks broken; checking it early", {
+          quiet,
+          lastSweepChecked: sweepChecked,
+          lastSweepMissed: sweepMissed,
+        });
+      }
+      verifiedSweepAt = now;
+      sweepChecked = 0;
+      sweepMissed = 0;
+    }
     const unseen = (cfg.newLaunches?.() ?? []).filter((m) => !followed.has(m) && !done.has(m));
     followNewLaunches(
       cfg.screenLaunches && unseen.length > 0 ? await cfg.screenLaunches(unseen) : unseen,
@@ -1115,6 +1196,7 @@ export async function round(now = Date.now()): Promise<void> {
     stats.polled += polls;
     stats.seeded += seeds;
     stats.checked += checking.size;
+    sweepChecked += checking.size;
     toRead.forEach((mint, i) => {
       const f = followed.get(mint);
       const state = states.get(curves[i]!);
@@ -1213,6 +1295,7 @@ function settleSuspects(now: number): void {
       continue;
     }
     stats.mismatches += 1;
+    sweepMissed += 1;
     logger.warn("curve stream missed a change; resubscribing", { mint });
     tape.endStreamRun(
       mint,
@@ -1232,6 +1315,7 @@ function settleSuspects(now: number): void {
       continue;
     }
     stats.mismatches += 1;
+    sweepMissed += 1;
     logger.warn("pool stream missed a change; resubscribing", { mint, parts: s.parts });
     const live = Math.max(
       p.readAt ?? -Infinity,
@@ -1290,6 +1374,7 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
     }
   }
   stats.checked += checking.size;
+  sweepChecked += checking.size;
   if (toRead.size === 0 && balancesOnly.size === 0) return;
   // The pool accounts first (their vaults and virtual reserve), then the vaults' balances.
   const accounts: Awaited<ReturnType<NonNullable<CurveReader["getPoolVaultsBatch"]>>> =
@@ -1376,6 +1461,10 @@ export function resetCurveTape(): void {
   launchLabQuotes.clear();
   launchLabFailedAt.clear();
   verifiedSweepAt = -Infinity;
+  deliveryMarks = [];
+  deliveriesTotal = 0;
+  sweepChecked = 0;
+  sweepMissed = 0;
   paused = false;
   poolsPaused = false;
   day = "";
