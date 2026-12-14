@@ -24,6 +24,11 @@ import {
   startCurveTape,
   takeCurveTapeStats,
   VERIFY_EVERY_MS,
+  QUIET_BASELINE_MS,
+  QUIET_MIN_STREAMED,
+  FAILING_MIN_CHECKED,
+  streamWentQuiet,
+  sweepFailing,
   POOL_ACCOUNT_READ_MS,
   VERIFY_GRACE_MS,
 } from "./curveTape.js";
@@ -1168,5 +1173,40 @@ describe("curve tape", () => {
     expect(overStreamPace(11_000, 100_000, NOW - 12 * 3_600_000)).toBe(true);
     expect(overStreamPace(59_000, 100_000, NOW)).toBe(false);
     expect(overStreamPace(61_000, 100_000, NOW)).toBe(true);
+  });
+});
+
+describe("the stream's health between sweeps (2026-12-14)", () => {
+  const T = 5_000_000;
+  /** Running totals every 5 s over the baseline, at `rate` deliveries a second, then `recent` for the last 30 s. */
+  const marks = (rate: number, recent: number) => {
+    const out: { at: number; total: number }[] = [];
+    let total = 0;
+    for (let at = T - QUIET_BASELINE_MS; at <= T; at += 5_000) {
+      out.push({ at, total });
+      total += (at >= T - 30_000 ? recent : rate) * 5;
+    }
+    return out;
+  };
+
+  it("calls the stream quiet when its deliveries fall well under their own baseline", () => {
+    expect(streamWentQuiet(marks(10, 10), T, 50)).toBe(false);
+    expect(streamWentQuiet(marks(10, 6), T, 50)).toBe(false);
+    expect(streamWentQuiet(marks(10, 3), T, 50)).toBe(true);
+    expect(streamWentQuiet(marks(10, 0), T, 50)).toBe(true);
+  });
+
+  it("says nothing with few curves streamed, a short baseline, or no deliveries at all", () => {
+    expect(streamWentQuiet(marks(10, 0), T, QUIET_MIN_STREAMED - 1)).toBe(false);
+    expect(streamWentQuiet(marks(10, 0).slice(-20), T, 50)).toBe(false);
+    expect(streamWentQuiet(marks(0, 0), T, 50)).toBe(false);
+    expect(streamWentQuiet([], T, 50)).toBe(false);
+  });
+
+  it("calls a sweep failing when a tenth of a big enough sweep was missed", () => {
+    expect(sweepFailing(FAILING_MIN_CHECKED, 2)).toBe(true);
+    expect(sweepFailing(FAILING_MIN_CHECKED, 1)).toBe(false);
+    expect(sweepFailing(FAILING_MIN_CHECKED - 1, 10)).toBe(false);
+    expect(sweepFailing(0, 0)).toBe(false);
   });
 });
