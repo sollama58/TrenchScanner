@@ -16,15 +16,19 @@ const logger = createLogger("data-outages");
  * This is the record of those stretches (the DataOutage table) and the one test everything that
  * learns or grades from stored rows asks of it (OutageSet):
  *  - "credits-out": the shared stand-down, as apiUsage.ts publishes it (open while it lasts);
+ *  - "jupiter-degraded": a run of the scanner's fresh-quote reads in which Jupiter answered without
+ *    holder counts (the worker's jupiterQuoteWatch.ts). On 2026-12-13 17:30..12-14 07:00 it did,
+ *    and its prices sat 20-30% off the fills while stamped seconds old (notes/perf-jump-2026-12-14);
  *  - "no-billed-calls": a run of 5-minute ApiUsage buckets in which the scanner was billed no
  *    Helius credit at all. That covers the stand-down too, and a refused key or a scanner that was
  *    down, and reaches back over the 8 days ApiUsage keeps, which is how the 11-22 outage is found.
- * pipeline-watch writes both (syncDataOutages); the trainer, the live scales, the score weights,
- * probation and the exit lab read them (loadDataOutages).
+ * pipeline-watch writes the Helius two and RECORDED_OUTAGES (syncDataOutages), the scan the Jupiter
+ * one, all under DATA_OUTAGE_SOURCE; the trainer, the live scales, the score weights, probation,
+ * the champion and the exit lab read them (loadDataOutages).
  */
 
 export const DATA_OUTAGE_SOURCE = "helius";
-export type DataOutageCause = "credits-out" | "no-billed-calls" | "recorded";
+export type DataOutageCause = "credits-out" | "no-billed-calls" | "recorded" | "jupiter-degraded";
 
 /**
  * Outages no automatic reading finds, written into the record by hand here (cause "recorded").
@@ -327,6 +331,18 @@ export async function dataOutagesBetween(since: Date, until: Date, now = Date.no
     logger.warn("data outages not read for a report", { error: String(err) });
     return [];
   }
+}
+
+/**
+ * Records (or extends) an outage another reader found, keyed on its cause and start: writing the
+ * same start again moves its end. For a watcher outside this file (jupiterQuoteWatch.ts).
+ */
+export async function recordDataOutage(
+  cause: DataOutageCause,
+  span: { startedAt: Date; endedAt: Date | null },
+): Promise<void> {
+  await upsertOutage(cause, span);
+  cached = null;
 }
 
 async function upsertOutage(cause: DataOutageCause, span: RawSpan): Promise<void> {
