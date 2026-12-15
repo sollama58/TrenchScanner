@@ -478,10 +478,13 @@ const envSchema = z.object({
   // stream was at ~95k a day under the 100k cap before it).
   CURVE_TAPE_STREAM_CREDITS_PER_DAY: z.coerce.number().nonnegative().default(150_000),
   // Whether graduated coins' PumpSwap pools ride the curve stream (worker's curveTape.ts). Only the
-  // charts of graduated coins read them: no input or label does (Helius audit 2026-12-03). Off by
-  // default since 2026-12-12 (owner decision "Display-only cuts"): the stream took 42-52k credits a
-  // day; read every CURVE_TAPE_POLL_SECONDS instead, a graduated chart gets 5-second bars for about
-  // one credit a round. "true" streams them again.
+  // charts of graduated coins read them, and since 12-09 the exit lab's pool path segments; no
+  // model input or label does (Helius audit 2026-12-03). Off by default since 2026-12-12 (owner
+  // decision "Display-only cuts"): the stream took 42-52k credits a day; read every
+  // CURVE_TAPE_POLL_SECONDS instead, a graduated chart gets 5-second bars. That was expected to cost
+  // about one credit a round; with 46-60 pools it was 2.3 (~40k a day, Helius credit audit
+  // 2026-12-15), most of it pool-account reads on each pool's own minute, now lined up into the
+  // round's one account read. "true" streams them again.
   CURVE_TAPE_POOL_STREAM: z
     .enum(["true", "false"])
     .default("false")
