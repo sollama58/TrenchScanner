@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="apps/web/public/logo.png" alt="TrenchScanner" width="96" />
-
-# TrenchScanner
+<img src="docs/images/art/banner.svg" alt="TrenchScanner: bots that read the trenches" width="100%" />
 
 **Bots that read the trenches.** Twelve styles of machine-learning model watch every new Solana
 memecoin, knock out the rugs, and alert on the few worth a look, graded live against a hard
@@ -36,17 +34,29 @@ models are trained on, so the hit rates you see are earned rather than claimed.
 > Research, not financial advice. Memecoins can go to zero in minutes. TrenchScanner never holds
 > a user's keys and never trades for them.
 
+<p align="center"><img src="docs/images/art/pipeline.svg" alt="Every coin in, a few alerts out: discovery, rug screen, 41 models, AI judge, alert" width="100%" /></p>
+
 ## Highlights
 
-|                            |                                                                                                                                                                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🔭 **Sees every launch**   | Pump.fun's new mints, PumpPortal's live launch and graduation stream, DexScreener profiles and boosts, and revivals of old coins that start moving again, re-checked every minute.                                                                    |
-| 🛡️ **Hard rug screen**     | Twelve non-optional checks before anyone sees a coin: live mint or freeze authority, unlocked LP, Mayhem Mode, hostile Token-2022 extensions, bundled or sniped launches, fresh or linked funding rings, concentrated supply.                         |
-| 🤖 **A roster of models**  | 41 models in 12 styles (Wide Net, Sharpshooter, Pattern Finder, Crowd Vote, Team Pick and more): logistic, gradient-boosted trees, random forests and learned blends, retrained continuously and promoted only when they win a walk-forward backtest. |
-| 🧠 **Claude as the judge** | Every curated alert can get a buy / no-buy second opinion from Claude, briefed with the 20 most similar graded past alerts. Its playbook of lessons evolves daily and is replayed against history before it is allowed to change.                     |
-| 📊 **Graded in the open**  | Each call records its peak, its 2x/4x outcome and a realistic fill-price verdict. The Models tab, the Lighthouse and `GET /stats/hit-rates` all report the same graded record.                                                                        |
-| 🔥 **Overhang**            | Built for the Long Tail hackathon on CoinGecko's API: how much unsold profit a coin's largest wallets are sitting on, against the liquidity that would have to pay for it. [Read more below](#overhang-the-hackathon-feature).                        |
-| ⚡ **Alerts everywhere**   | Live dashboard with Server-Sent Events, Telegram, signed webhooks, a Chrome side panel, and an MCP server so subscribers' own AI agents can read the feed.                                                                                            |
+|                                                                                                        |                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/images/art/bots/net.svg" width="32" align="center" alt="" /> **Sees every launch**      | Pump.fun's new mints, PumpPortal's live launch and graduation stream, DexScreener profiles and boosts, and revivals of old coins that start moving again, re-checked every minute.                                                                    |
+| <img src="docs/images/art/bots/filter.svg" width="32" align="center" alt="" /> **Hard rug screen**     | Twelve non-optional checks before anyone sees a coin: live mint or freeze authority, unlocked LP, Mayhem Mode, hostile Token-2022 extensions, bundled or sniped launches, fresh or linked funding rings, concentrated supply.                         |
+| <img src="docs/images/art/bots/crowd.svg" width="32" align="center" alt="" /> **A roster of models**   | 41 models in 12 styles (Wide Net, Sharpshooter, Pattern Finder, Crowd Vote, Team Pick and more): logistic, gradient-boosted trees, random forests and learned blends, retrained continuously and promoted only when they win a walk-forward backtest. |
+| <img src="docs/images/art/bots/rules.svg" width="32" align="center" alt="" /> **Claude as the judge**  | Every curated alert can get a buy / no-buy second opinion from Claude, briefed with the 20 most similar graded past alerts. Its playbook of lessons evolves daily and is replayed against history before it is allowed to change.                     |
+| <img src="docs/images/art/bots/pattern.svg" width="32" align="center" alt="" /> **Graded in the open** | Each call records its peak, its 2x/4x outcome and a realistic fill-price verdict. The Models tab, the Lighthouse and `GET /stats/hit-rates` all report the same graded record.                                                                        |
+| <img src="docs/images/art/bots/hunter.svg" width="32" align="center" alt="" /> **Overhang**            | Built for the Long Tail hackathon on CoinGecko's API: how much unsold profit a coin's largest wallets are sitting on, against the liquidity that would have to pay for it. [Read more below](#overhang-the-hackathon-feature).                        |
+| <img src="docs/images/art/bots/rocket.svg" width="32" align="center" alt="" /> **Alerts everywhere**   | Live dashboard with Server-Sent Events, Telegram, signed webhooks, a Chrome side panel, and an MCP server so subscribers' own AI agents can read the feed.                                                                                            |
+
+## Meet the models
+
+Every model is a pixel bot on the site, drawn in its own colour and carrying its style's gear.
+They compete on one scoreboard: a model's calls are graded live, the best take seats on the
+default team, and users can build their own team from any of them.
+
+<p align="center"><img src="docs/images/art/roster.svg" alt="The twelve model styles: Wide Net, Sharpshooter, Big Game, Moonshot, Pattern Finder, Crowd Vote, Team Pick, Rug Filter, Checklist, Hype Reader, Number Cruncher, Safe Play" width="100%" /></p>
+
+<sub>The README's art is drawn by <a href="scripts/readme-art/build.ts"><code>scripts/readme-art/build.ts</code></a> from the app's own sprites (<code>apps/web/src/components/botSprites.ts</code>), so the bots here are the bots in the app.</sub>
 
 ## A look inside
 
