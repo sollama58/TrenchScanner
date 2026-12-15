@@ -99,6 +99,19 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
+  it("reads a list of 20 unnamed wallets at once unless WALLET_NAMES_ASK_NOW_AT says more (Helius audit 2026-12-15)", () => {
+    resetEnvCacheForTests();
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WALLET_NAMES_ASK_NOW_AT).toBe(20);
+    resetEnvCacheForTests();
+    expect(
+      loadEnv({ DATABASE_URL: "postgres://x", WALLET_NAMES_ASK_NOW_AT: "100" }).WALLET_NAMES_ASK_NOW_AT,
+    ).toBe(100);
+    // Past one call's 100 wallets would mean never reading a list at once.
+    resetEnvCacheForTests();
+    expect(() => loadEnv({ DATABASE_URL: "postgres://x", WALLET_NAMES_ASK_NOW_AT: "101" })).toThrow();
+    resetEnvCacheForTests();
+  });
+
   it("takes HELIUS_SENDER_URL only on a Helius host (the api key goes with it)", () => {
     resetEnvCacheForTests();
     expect(loadEnv({ DATABASE_URL: "postgres://x" }).HELIUS_SENDER_URL).toBe("");

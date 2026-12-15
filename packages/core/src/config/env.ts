@@ -1421,6 +1421,13 @@ const envSchema = z.object({
   // from 12-02 until it read version 1 transactions about half those walks failed, leaving lineage,
   // X-reuse and wave inputs null on ~15% of decided coins. Only the hint changes: our Token row,
   // the screen and our own inputs never read it. Off: TokenSage reads the chain as before.
+  // The api's wallet names (Helius's identity API, 100 credits a call however many wallets it
+  // carries): a list bringing this many unnamed wallets at once (a holder list, a bubble map) is
+  // read straight away; fewer wait up to a minute to share a call (walletIdentity.ts askNowAt).
+  // 100, one full call, is the owner's choice of 2026-12-15 (Helius credit audit, "Wallet-name
+  // batching": up to ~2.6k credits a day; a new holder list's names can then take up to a minute).
+  // 20: as before.
+  WALLET_NAMES_ASK_NOW_AT: z.coerce.number().int().min(1).max(100).default(20),
   TOKENSAGE_LAUNCH_FEED_HINT: z
     .enum(["true", "false"])
     .default("false")
