@@ -216,6 +216,11 @@ export interface CurveTapeConfig {
    * for POOL_IDLE_MS has them read this often instead of every round. 0 or unset: every round.
    */
   idlePoolSeconds?: number;
+  /**
+   * CURVE_TAPE_POOL_READ_SECONDS: with the pools polled, a pool's balances are read at most this
+   * often (an idle one at idlePoolSeconds). 0 or unset: every round.
+   */
+  poolReadSeconds?: number;
   pollSeconds: number;
   pollMaxMints: number;
   /**
@@ -1373,10 +1378,18 @@ function settleSuspects(now: number): void {
   }
 }
 
-/** Whether a polled pool is idle (POOL_IDLE_MS unchanged) and was read within CURVE_TAPE_IDLE_POOL_SECONDS. */
+/**
+ * Whether a polled pool skips this round's balance read: read within CURVE_TAPE_POOL_READ_SECONDS,
+ * or idle (POOL_IDLE_MS unchanged) and read within CURVE_TAPE_IDLE_POOL_SECONDS.
+ */
 function idleRead(p: PoolFollowed, now: number): boolean {
+  if (p.readAt === null) return false;
+  // Every pool at most every CURVE_TAPE_POOL_READ_SECONDS (owner decision 2026-12-15, Helius credit
+  // audit "Active pools every 10 s"); 1 s of slack, as rounds run a few ms late.
+  const readMs = (cfg?.poolReadSeconds ?? 0) * 1000;
+  if (readMs > 0 && now - p.readAt < readMs - 1_000) return true;
   const everyMs = (cfg?.idlePoolSeconds ?? 0) * 1000;
-  if (everyMs <= 0 || p.changedAt === null || p.readAt === null) return false;
+  if (everyMs <= 0 || p.changedAt === null) return false;
   return now - p.changedAt >= POOL_IDLE_MS && now - p.readAt < everyMs;
 }
 
