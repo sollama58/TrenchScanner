@@ -211,6 +211,11 @@ export interface CurveTapeConfig {
    * POOL_ACCOUNT_READ_MS. Defaults to true.
    */
   poolStream?: boolean;
+  /**
+   * CURVE_TAPE_IDLE_POOL_SECONDS: with the pools polled, a pool whose vault balances have not moved
+   * for POOL_IDLE_MS has them read this often instead of every round. 0 or unset: every round.
+   */
+  idlePoolSeconds?: number;
   pollSeconds: number;
   pollMaxMints: number;
   /**
@@ -298,6 +303,8 @@ interface PoolFollowed {
   readAt: number | null;
   /** When the pool's account (its virtual quote reserve) was last read, null before (POOL_ACCOUNT_READ_MS). */
   accountReadAt: number | null;
+  /** When a read last found the vaults' balances changed (ms epoch), null before the first read. */
+  changedAt: number | null;
   /** The vaults' balances (base units) and the pool's virtual quote reserve, as last read. */
   base: number | null;
   quote: number | null;
@@ -406,6 +413,12 @@ export const POOL_PACE_SHARE = 0.6;
  * (POOL_READ_MS) reads it too. The vaults' balances, which carry every trade, are read each round.
  */
 export const POOL_ACCOUNT_READ_MS = 60_000;
+/**
+ * A polled pool whose vault balances have not moved for this long is idle: with
+ * CURVE_TAPE_IDLE_POOL_SECONDS set, its balances are read that often instead of every round, until
+ * a read finds them moved (owner decision 2026-12-15, Helius credit audit "Idle pools every 30 s").
+ */
+export const POOL_IDLE_MS = 5 * 60_000;
 /** Keys a getMultipleAccounts call carries (HeliusClient.getMultipleAccounts, GMA_MAX_KEYS). */
 const READ_CHUNK = 100;
 
@@ -619,6 +632,7 @@ function followPool(mint: string, until: number): void {
     savedTo: Date.now(),
     readAt: null,
     accountReadAt: null,
+    changedAt: null,
     base: null,
     quote: null,
     virtualQuote: 0,
@@ -1359,6 +1373,13 @@ function settleSuspects(now: number): void {
   }
 }
 
+/** Whether a polled pool is idle (POOL_IDLE_MS unchanged) and was read within CURVE_TAPE_IDLE_POOL_SECONDS. */
+function idleRead(p: PoolFollowed, now: number): boolean {
+  const everyMs = (cfg?.idlePoolSeconds ?? 0) * 1000;
+  if (everyMs <= 0 || p.changedAt === null || p.readAt === null) return false;
+  return now - p.changedAt >= POOL_IDLE_MS && now - p.readAt < everyMs;
+}
+
 /**
  * The pools' part of a round: the expired let go, the new ones' accounts read for their vaults
  * (the pool appears at migration, a moment after the curve completes, so it is asked each round
@@ -1391,7 +1412,9 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
         p.accountReadAt !== null &&
         now - p.accountReadAt < POOL_ACCOUNT_READ_MS
       ) {
-        // Polled, its account read lately: only its vaults' balances this round (one call, not two).
+        // Polled, its account read lately: only its vaults' balances this round (one call, not two),
+        // or none while it is idle and was read within CURVE_TAPE_IDLE_POOL_SECONDS.
+        if (idleRead(p, now)) continue;
         balancesOnly.set(mint, p.vaults);
       } else toRead.set(p.address, { mint, quoteMint: WRAPPED_SOL_MINT });
     }
@@ -1471,6 +1494,7 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
       checkPool(p, base, quote, checkedQuote, now);
       continue;
     }
+    if (base !== p.base || quote !== p.quote) p.changedAt = now;
     p.base = base;
     p.quote = quote;
     // Stamped with when the read went out, as the curves' reads are.
