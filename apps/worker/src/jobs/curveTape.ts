@@ -10,6 +10,8 @@ import {
   decodeTokenAmount,
   pumpCurveAddressOf,
   pumpSwapPoolOf,
+  withApiFeature,
+  withOwnApiFeature,
   type CurvePathFeatures,
   type CurveState,
   type HeliusClient,
@@ -20,6 +22,16 @@ import { recordPathSegment, recordPricePath } from "./pricePathRecorder.js";
 import { curveTapeDropped, type CurveTapeView } from "./curveCandles.js";
 
 const logger = createLogger("curve-tape");
+
+/**
+ * The feature the tape's reads are counted under in ApiUsage (withOwnApiFeature), each part of a
+ * round under its own stage: "curves" (the batched seeds, polls and checks of the curves), "pools"
+ * (graduated coins' pools: their accounts and vaults), "launchLab" (finding a LaunchLab coin's pool)
+ * and "mayhemScreen" (new launches' Mayhem check before they are followed). The round runs on its own
+ * timer, outside any job, so these reads were filed under the process's own name: most of the
+ * scanner's ~53k unattributed getMultipleAccounts credits a day (Helius audit 2026-12-15).
+ */
+export const CURVE_TAPE_FEATURE = "curve-tape";
 
 /**
  * The curve tape (user ask 2026-10-17: a young coin's first ~15 minutes, as granular as possible,
@@ -1088,8 +1100,15 @@ export function overStreamPace(creditsToday: number, capPerDay: number, now: num
   return creditsToday > capPerDay * (share + 0.1);
 }
 
-/** One round: the pace check, then one batched read of the curves to seed and to poll. Visible for tests. */
-export async function round(now = Date.now()): Promise<void> {
+/**
+ * One round: the pace check, then one batched read of the curves to seed and to poll, its reads
+ * counted under CURVE_TAPE_FEATURE. Visible for tests.
+ */
+export function round(now = Date.now()): Promise<void> {
+  return withOwnApiFeature(CURVE_TAPE_FEATURE, () => runRound(now));
+}
+
+async function runRound(now: number): Promise<void> {
   if (!cfg || !reader || busy) return;
   busy = true;
   // A stream's confirmation is stamped with when it is made, not when the round began: the round
@@ -1154,12 +1173,13 @@ export async function round(now = Date.now()): Promise<void> {
       sweepMissed = 0;
     }
     const unseen = (cfg.newLaunches?.() ?? []).filter((m) => !followed.has(m) && !done.has(m));
+    const screen = cfg.screenLaunches;
     followNewLaunches(
-      cfg.screenLaunches && unseen.length > 0 ? await cfg.screenLaunches(unseen) : unseen,
+      screen && unseen.length > 0 ? await withApiFeature("mayhemScreen", () => screen(unseen)) : unseen,
       now,
     );
-    await poolRound(now, clock, verifyDue);
-    await launchLabRound(now);
+    await withApiFeature("pools", () => poolRound(now, clock, verifyDue));
+    await withApiFeature("launchLab", () => launchLabRound(now));
     const toRead: string[] = [];
     /** The seeds' stream covers: confirmed as soon as the read lands, not a round later. */
     const seeding = new Map<string, number>();
@@ -1190,7 +1210,8 @@ export async function round(now = Date.now()): Promise<void> {
     }
     if (toRead.length === 0) return;
     const curves = toRead.map((mint) => followed.get(mint)!.curve);
-    const states = await reader.getCurveStatesBatch(curves);
+    const read = reader;
+    const states = await withApiFeature("curves", () => read.getCurveStatesBatch(curves));
     stats.readCalls += Math.ceil(curves.length / 100);
     stats.curvesRead += curves.length;
     stats.polled += polls;

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { pumpCurveAddressOf, pumpSwapPoolOf, type CurveState } from "@trenchscanner/core";
+import { currentApiFeature, pumpCurveAddressOf, pumpSwapPoolOf, type CurveState } from "@trenchscanner/core";
 import {
   followClearedLaunches,
   followYoungCurves,
@@ -20,6 +20,7 @@ import {
   launchLabQuoteHints,
   resetCurveTape,
   round,
+  CURVE_TAPE_FEATURE,
   seedCurveStreamSpend,
   startCurveTape,
   takeCurveTapeStats,
@@ -277,6 +278,42 @@ describe("curve tape", () => {
       [7_000, 5],
       [8_000, 6],
     ]);
+  });
+
+  it("files each part of a round's reads under its own curve-tape feature", async () => {
+    const OTHER = "Other1111111111111111111111111111111111111";
+    const LL = "LaunchLab111111111111111111111111111111111";
+    const seen: Record<string, string[]> = { screen: [], curves: [], launchLab: [] };
+    const reader = {
+      getCurveStatesBatch: vi.fn(async (curves: string[]) => {
+        seen.curves!.push(currentApiFeature());
+        return new Map(curves.map((c) => [c, state(1)] as const));
+      }),
+      findLaunchLabPool: vi.fn(async () => {
+        seen.launchLab!.push(currentApiFeature());
+        return "ll-pool";
+      }),
+    };
+    const stream = { watch: vi.fn(), unwatch: vi.fn(), coveredSince: vi.fn(() => null) };
+    stop = startCurveTape(reader, stream, {
+      maxAgeMinutes: 15,
+      maxMints: 500,
+      streamCreditsPerDay: 100_000,
+      pollSeconds: 3_600,
+      pollMaxMints: 100,
+      newLaunches: () => [OTHER],
+      screenLaunches: async (mints) => {
+        seen.screen!.push(currentApiFeature());
+        return mints;
+      },
+    });
+    followYoungCurves([young, { ...young, mintAddress: LL, launchpad: "stonks" }], NOW);
+    await round(NOW);
+    expect(seen).toEqual({
+      screen: [`${CURVE_TAPE_FEATURE}/mayhemScreen`],
+      curves: [`${CURVE_TAPE_FEATURE}/curves`],
+      launchLab: [`${CURVE_TAPE_FEATURE}/launchLab`],
+    });
   });
 
   it("follows a Stonks coin on its LaunchLab pool, for the chart's candles only", async () => {
@@ -915,6 +952,29 @@ describe("curve tape", () => {
       Object.assign(s.reader, pools);
       return { ...s, ...pools, created, complete: () => (complete = true) };
     }
+
+    it("files the pools' reads under the curve tape's pools stage", async () => {
+      const s = graduated(null, true, { poolStream: false });
+      stop = s.stop;
+      const features: string[] = [];
+      const vaults = s.getPoolVaultsBatch.getMockImplementation()!;
+      const amounts = s.getTokenAmountsBatch.getMockImplementation()!;
+      s.getPoolVaultsBatch.mockImplementation(async (asked) => {
+        features.push(currentApiFeature());
+        return vaults(asked);
+      });
+      s.getTokenAmountsBatch.mockImplementation(async (accounts) => {
+        features.push(currentApiFeature());
+        return amounts(accounts);
+      });
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      await round(NOW + 10_000);
+      expect(features.length).toBeGreaterThan(0);
+      expect(new Set(features)).toEqual(new Set([`${CURVE_TAPE_FEATURE}/pools`]));
+    });
 
     it("follows the coin's PumpSwap pool, seeds it, and pairs the vaults' updates by slot", async () => {
       const s = graduated(NOW + 1_000);
