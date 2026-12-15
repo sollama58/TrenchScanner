@@ -614,8 +614,9 @@ async function main() {
     : undefined;
   deps.launchScreen = launchScreen;
   launchScreen?.start();
-  // Every market cap read on Pump.fun's launch billion is put on the coin's supply now (mintSupply.ts).
-  configureMintSupplies(new MintSupplies(deps.helius));
+  // Every market cap read on Pump.fun's launch billion is put on the coin's supply now (mintSupply.ts),
+  // each reading used for WORKER_MINT_SUPPLY_TTL_SECONDS.
+  configureMintSupplies(new MintSupplies(deps.helius, { ttlMs: env.WORKER_MINT_SUPPLY_TTL_SECONDS * 1000 }));
   const stopCurveTape = curveTapeOn
     ? startCurveTape(deps.helius, heliusStream, {
         // Longer while paths are recorded (pricePathRecorder.ts).

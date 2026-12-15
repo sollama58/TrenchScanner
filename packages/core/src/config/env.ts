@@ -1437,6 +1437,13 @@ const envSchema = z.object({
   // batching": up to ~2.6k credits a day; a new holder list's names can then take up to a minute).
   // 20: as before.
   WALLET_NAMES_ASK_NOW_AT: z.coerce.number().int().min(1).max(100).default(20),
+  // How long the worker uses a coin's token supply before reading it again (mintSupply.ts; every market
+  // cap on Pump.fun's launch billion is put on the supply now). A supply moves only on a burn: 0.21%
+  // of a coin's readings changed within 5 minutes, 1.03% within 5-15 (Helius credit audit
+  // 2026-12-15). 900 (15 minutes) is the owner's choice of 2026-12-15 ("Every 15 minutes": the
+  // scan's, fast match's and watch's re-reads, ~11-14.5k credits a day); a burn then shows in a
+  // quote-priced coin's market cap up to 15 minutes later. 60: as before.
+  WORKER_MINT_SUPPLY_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
   TOKENSAGE_LAUNCH_FEED_HINT: z
     .enum(["true", "false"])
     .default("false")
