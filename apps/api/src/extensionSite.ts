@@ -29,6 +29,28 @@ const ALLOWED: readonly { method: "GET" | "POST"; path: RegExp }[] = [
   { method: "POST", path: /^\/wallets\/possible-sides$/ },
 ];
 
+/** The map's live-trades read (extensionSite ALLOWED above). */
+const LIVE_TRADES_CALL = new RegExp(`^/tokens/${MINT}/trades/live\\?`);
+
+/**
+ * The answer a call gets without being replayed, or null to replay it. With the extension map's live
+ * trades off (EXTENSION_MAP_LIVE_TRADES=false; owner decision 2026-12-15, Helius credit audit "Map
+ * without live trades": ~99% of the api's live-trades follows, ~14-20k credits a day), the map's
+ * live-trades read is answered "unavailable" and not held, as for a coin that can't be followed: no
+ * follow starts, and the map asks again only now and then (web liveTrades.ts). The map keeps its
+ * holder reads; only the trade-by-trade share moves between them go.
+ */
+export function heldBackSiteCall(
+  call: SiteCall,
+  opts: { mapLiveTrades: boolean },
+): { status: number; body: string } | null {
+  if (opts.mapLiveTrades || call.method !== "GET" || !LIVE_TRADES_CALL.test(call.path)) return null;
+  return {
+    status: 200,
+    body: JSON.stringify({ status: "unavailable", since: null, cursor: 0, trades: [], held: false }),
+  };
+}
+
 /** The largest body a call may carry: a wallet list of the map's size. */
 export const SITE_CALL_MAX_BODY = 16_384;
 

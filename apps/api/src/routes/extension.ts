@@ -45,7 +45,7 @@ import {
 } from "../extensionBubble.js";
 import { BUDDY_EXTRA_WALLETS, buddyAnswer, buddyCoins, type BuddyAnswer } from "../extensionBuddy.js";
 import { linkedBuddyWallets } from "../buddyWallets.js";
-import { allowedSiteCall, SITE_CALL_MAX_BODY } from "../extensionSite.js";
+import { allowedSiteCall, heldBackSiteCall, SITE_CALL_MAX_BODY } from "../extensionSite.js";
 import { freeLookupReason, mintsOnFeed } from "../lookupGate.js";
 import { overlaySettingsSchema, parseOverlaySettings } from "../overlaySettings.js";
 import { cachedProStatus } from "../proMode.js";
@@ -705,6 +705,11 @@ export async function registerExtensionRoutes(
     async (request, reply) => {
       const call = allowedSiteCall(request.body);
       if (!call) return reply.code(403).send({ error: "not_a_map_read" });
+      const heldBack = heldBackSiteCall(call, { mapLiveTrades: opts.env.EXTENSION_MAP_LIVE_TRADES });
+      if (heldBack) {
+        reply.header("Cache-Control", "no-store");
+        return heldBack;
+      }
       const { userId, walletAddress } = request.extensionClient!;
       const token = await siteSession(userId, walletAddress);
       if (!token) return reply.code(403).send({ error: "no_account" });
