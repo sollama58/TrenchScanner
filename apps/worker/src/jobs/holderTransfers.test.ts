@@ -1,7 +1,13 @@
 // Must precede the @trenchscanner/core import - constructing PrismaClient reads DATABASE_URL.
 import "../bootstrap-env.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AccountSignaturesResult, ChainTx, TopHoldersResult } from "@trenchscanner/core";
+import {
+  currentApiFeature,
+  withApiFeature,
+  type AccountSignaturesResult,
+  type ChainTx,
+  type TopHoldersResult,
+} from "@trenchscanner/core";
 import { cachedTopHolders, readTopHolders, resetLinkedWallets, type LinkedGroup } from "./linkedWallets.js";
 import {
   ACCOUNT_REREAD_MS,
@@ -85,6 +91,39 @@ describe("holder transfers", () => {
   beforeEach(() => {
     resetLinkedWallets();
     resetHolderTransfers();
+  });
+
+  it("files the list and transfer reads under the caller's stage, apart from the funder walks", async () => {
+    // Helius credit audit 2026-12-15: scan/linkedWallets (74.7k credits a day) was one meter line.
+    const helius = fakeHelius({ "acc-a": ["buy-a", "send"], "acc-b": ["send"] }, { send: transfer });
+    const features = new Set<string>();
+    const tag =
+      <A extends unknown[], R>(f: (...a: A) => R) =>
+      (...a: A): R => {
+        features.add(currentApiFeature());
+        return f(...a);
+      };
+    const labelled = {
+      getTopHoldersBatch: tag(helius.getTopHoldersBatch),
+      getAccountSignaturesBatch: tag(helius.getAccountSignaturesBatch),
+      getTransactionsBatch: tag(helius.getTransactionsBatch),
+    };
+    const group = { mintAddress: MINT, holders: [], creator: null };
+    await withApiFeature("scan", () =>
+      withApiFeature("linkedWallets", async () => {
+        await readTopHolders([group], labelled, { maxReads: 1, nowMs: NOW });
+        await resolveHolderTransfers([group], labelled, {
+          maxSignatureReads: 10,
+          maxTxReads: 10,
+          nowMs: NOW,
+        });
+      }),
+    );
+    expect([...features].sort()).toEqual([
+      "scan/linkedWallets/holderTransfers",
+      "scan/linkedWallets/topHolders",
+    ]);
+    expect(helius.getTransactionsBatch).toHaveBeenCalledTimes(1);
   });
 
   it("reads the holders' signatures, then only the transactions two of them share", async () => {

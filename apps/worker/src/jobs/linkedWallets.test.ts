@@ -2,7 +2,9 @@
 import "../bootstrap-env.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  currentApiFeature,
   prisma,
+  withApiFeature,
   type FunderActivityResult,
   type FunderResult,
   type OnChainProfile,
@@ -105,6 +107,23 @@ describe.skipIf(!dbAvailable)("linked wallets", () => {
     expect(again.getFundersBatch).not.toHaveBeenCalled();
     expect(again.getFunderActivityBatch).not.toHaveBeenCalled();
     expect(linkedReadingOf(group, cached)).toMatchObject({ linkedWalletPct: 25 });
+  });
+
+  it("files the hot-funder checks under the caller's stage as hotFunders", async () => {
+    // Helius credit audit 2026-12-15: apart from the funder walks on the meter.
+    const group = { mintAddress: w("m-label"), holders: [{ owner: w("l1"), pct: 10 }] };
+    const helius = fakeHelius({ [w("l1")]: found(w("LF")) });
+    const features: string[] = [];
+    helius.getFunderActivityBatch.mockImplementation(async (addresses: string[]) => {
+      features.push(currentApiFeature());
+      return new Map<string, FunderActivityResult>(
+        addresses.map((a) => [a, { status: "found", fullPageSpanMs: null }]),
+      );
+    });
+    await withApiFeature("scan", () =>
+      withApiFeature("linkedWallets", () => resolveLinkedWallets([group], helius, { maxNewLookups: 10 })),
+    );
+    expect(features).toEqual(["scan/linkedWallets/hotFunders"]);
   });
 
   it("stores the cycle's hot verdicts in one write, replacing a stale one", async () => {

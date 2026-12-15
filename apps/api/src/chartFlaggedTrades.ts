@@ -1,4 +1,4 @@
-import { prisma, createLogger, RISKY_WALLET_SCORE } from "@trenchscanner/core";
+import { prisma, createLogger, RISKY_WALLET_SCORE, withOwnApiFeature } from "@trenchscanner/core";
 import { CHART_MARK_MIN_SOL } from "./feedAppearance.js";
 import type { LiveTokenTrade } from "./liveTrades.js";
 
@@ -85,7 +85,11 @@ export class FlaggedTradeSaver {
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.pass(), SAVE_EVERY_MS);
+    // Its own meter label: on a bare timer its reads were filed under the process (`api`).
+    this.timer = setInterval(
+      () => void withOwnApiFeature("chart-flagged-trades", () => this.pass()),
+      SAVE_EVERY_MS,
+    );
     this.timer.unref?.();
   }
 
