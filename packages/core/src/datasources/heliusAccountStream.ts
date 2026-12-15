@@ -133,6 +133,8 @@ interface Subscription {
   refusedAt: number | null;
   /** Refusals in a row since it was last confirmed: each waits longer (refusedRetryMs). */
   refusals: number;
+  /** An "account" key's subscribe asked for a data slice (setAccountSlicer). */
+  sliced?: boolean;
 }
 
 export interface HeliusStreamStats {
@@ -549,6 +551,16 @@ export class HeliusAccountStream {
           this.unsubscribe(key, sub.retiring);
           sub.retiring = null;
         }
+      } else if (sub.sliced) {
+        // A data slice refused: no key slices from now on, and this one asks again at once for the
+        // whole account, so a node that doesn't take the option costs a refusal, not a cover gap.
+        this.slicesRefused = true;
+        this.stats.refused += 1;
+        logger.warn("account data slice refused; subscribing whole accounts", {
+          key,
+          error: String(msg.error?.message ?? "unknown"),
+        });
+        this.subscribe(key, sub);
       } else {
         // Kept, uncovered: asked again with the same accounts it is resent only after
         // refusedRetryMs (a refusal would come back every cycle), on the next connection, or when
@@ -725,6 +737,21 @@ export class HeliusAccountStream {
     }
   }
 
+  /**
+   * The bytes an "account" key's subscription asks for (a dataSlice from offset 0), or undefined
+   * for the whole account. Helius bills a stream's messages by their size, so a curve read only to
+   * its quote mint (115 of ~150 bytes) costs ~21% less a message (Helius credit audit 2026-12-15,
+   * owner decision "Curve stream data slice"; the worker sets it with CURVE_STREAM_DATA_SLICE).
+   */
+  private accountSlicer: ((key: string) => number | undefined) | null = null;
+  /** A sliced subscribe was refused once: every "account" key subscribes to whole accounts from then on. */
+  private slicesRefused = false;
+
+  /** Sets (or, with null, clears) the data slice each "account" key subscribes with; see accountSlicer. */
+  setAccountSlicer(slicer: ((key: string) => number | undefined) | null): void {
+    this.accountSlicer = slicer;
+  }
+
   private subscribe(key: string, sub: Subscription): void {
     const socket = this.socket;
     if (!socket || socket.readyState !== 1) return;
@@ -738,12 +765,21 @@ export class HeliusAccountStream {
     sub.requestId = id;
     this.keyOfRequest.set(id, key);
     if (sub.kind === "account") {
+      const length = this.slicesRefused ? undefined : this.accountSlicer?.(key);
+      sub.sliced = length !== undefined;
       socket.send(
         JSON.stringify({
           jsonrpc: "2.0",
           id,
           method: "accountSubscribe",
-          params: [[...sub.accounts][0], { commitment: "confirmed", encoding: "base64" }],
+          params: [
+            [...sub.accounts][0],
+            {
+              commitment: "confirmed",
+              encoding: "base64",
+              ...(length !== undefined ? { dataSlice: { offset: 0, length } } : {}),
+            },
+          ],
         }),
       );
       return;

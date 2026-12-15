@@ -149,6 +149,7 @@ import { HeliusAccountStream } from "./discovery/heliusAccountStream.js";
 import {
   CURVE_STREAM_KEY_PREFIX,
   curvePriceOf,
+  curveStreamSliceOf,
   curveTapeView,
   followClearedLaunches,
   onCurveStreamUpdate,
@@ -449,6 +450,8 @@ async function main() {
     tapeLogs = new TapeLogsFeed(heliusStream, env.LIVE_TAPE_LOGS_MAX_COINS);
     setLiveTapeLogs(tapeLogs);
   }
+  // Curve keys subscribe to the bytes their decoders read (CURVE_STREAM_DATA_SLICE).
+  if (heliusStream && env.CURVE_STREAM_DATA_SLICE) heliusStream.setAccountSlicer(curveStreamSliceOf);
   heliusStream?.start();
   if (heliusStream && launchFeedOn) {
     const feed = new HeliusLaunchFeed(heliusStream);

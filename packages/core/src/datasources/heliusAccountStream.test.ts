@@ -248,6 +248,30 @@ describe("HeliusAccountStream stalls and resubscribes (the chart's live tail)", 
     stream.resubscribe("nope");
     stream.stop();
   });
+
+  it("asks for an account key's data slice, and for whole accounts once a slice is refused", () => {
+    // Helius credit audit 2026-12-15 (CURVE_STREAM_DATA_SLICE): Helius bills a message by its size.
+    const { stream, socket } = started();
+    stream.setAccountSlicer((key) => (key.startsWith("curve:") ? 115 : undefined));
+    stream.watch("curve:a", ["curve-a"], 1_000, "account");
+    stream.watch("chart:b", ["chart-b"], 1_000, "account");
+    const [a, b] = socket.sent.filter((m) => m.method === "accountSubscribe");
+    expect(a!.params).toEqual([
+      "curve-a",
+      { commitment: "confirmed", encoding: "base64", dataSlice: { offset: 0, length: 115 } },
+    ]);
+    expect(b!.params).toEqual(["chart-b", { commitment: "confirmed", encoding: "base64" }]);
+    // A node that doesn't take the option: the key asks again at once, whole, and so does every later one.
+    stream.handleMessage(
+      JSON.stringify({ jsonrpc: "2.0", id: a!.id, error: { code: -32602, message: "bad" } }),
+    );
+    const again = socket.sent.at(-1)!;
+    expect(again).toMatchObject({ method: "accountSubscribe" });
+    expect(again.params).toEqual(["curve-a", { commitment: "confirmed", encoding: "base64" }]);
+    stream.watch("curve:c", ["curve-c"], 2_000, "account");
+    expect(socket.sent.at(-1)!.params).toEqual(["curve-c", { commitment: "confirmed", encoding: "base64" }]);
+    stream.stop();
+  });
 });
 
 /** Trips this process's credits-out stand-down the way Helius does, with a 200 batch answer. */

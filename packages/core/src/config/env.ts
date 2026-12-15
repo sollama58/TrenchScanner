@@ -499,6 +499,17 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  // Whether the curve stream's keys subscribe to only the bytes their decoders read (a dataSlice:
+  // 115 of a Pump.fun curve's ~150, through its quote mint; 269 of a LaunchLab pool's 429). Helius
+  // bills a stream's messages by their size, so ~21% of the curves stream's ~15k credits a day
+  // (Helius credit audit 2026-12-15, owner decision "Curve stream data slice"; probe on the public
+  // node: 572 -> 452 bytes a message). If Helius refuses the option, the stream subscribes whole
+  // accounts from then on (core's heliusAccountStream.ts setAccountSlicer). Turn it on after a test
+  // on a non-production key. Off: whole accounts, as before.
+  CURVE_STREAM_DATA_SLICE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   // With the pools polled: how often a pool whose vault balances have not moved for 5 minutes is
   // read, instead of every round (owner decision 2026-12-15, Helius credit audit "Idle pools every
   // 30 s"; 30 is the chosen value). A read that finds them moved puts the pool back on every round.
