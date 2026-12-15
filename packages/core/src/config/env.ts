@@ -721,6 +721,15 @@ const envSchema = z.object({
   // audit, owner decision "Closing cap and half the tapes"): ~21k a day; the later sells fold in
   // more slowly. 0 turns it off.
   TRADE_TAPE_CLOSING_CREDITS_PER_RUN: z.coerce.number().int().nonnegative().default(15),
+  // An uncalled sample's Helius read starts with one 10-credit signatures page, and a sample it
+  // shows busy is marked busy without reading its launch side (worker's tradeTapeJob.ts
+  // probeLooksBusy: the same rule the read applies at its tenth page). Owner decision 2026-12-15
+  // (Helius credit audit, "Busy samples probe"): ~2.3k credits a day; ~27 uncalled coins a day lose
+  // their launch-side 1-s candles. Off: read as before.
+  TRADE_TAPE_SAMPLE_PROBE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   // The share of called coins the trade tape's Helius lane reads from the launch (tradeTapeJob.ts
   // mintShareSlot: a fixed half by mint hash), from 0 to 1. Coins a user traded or a narrow filter
   // matched are read whatever their slot; the rest wait on Pump.fun's free lane. 0.5 since

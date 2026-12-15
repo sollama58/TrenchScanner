@@ -263,6 +263,8 @@ interface Progress {
   pageEnds?: number[];
   /** Helius: a busy coin's read, newest first from the window's end. */
   newest?: boolean;
+  /** Helius: whether a sample's busy probe was read (TRADE_TAPE_SAMPLE_PROBE). */
+  probed?: boolean;
 }
 
 /** The launch-side read a busy coin's hand-off already paid for (see MAX_KEPT_HANDOFFS). */
@@ -271,6 +273,26 @@ interface Handoff {
   launch: { atMs: number | null; creator: string | null } | null;
   /** The newest trade time it read through. */
   throughMs: number;
+}
+
+/** Transactions in one getMintTransactionsPage page (core's LAUNCH_TX_PAGE). */
+const HELIUS_PAGE_TXS = 100;
+
+/**
+ * Whether a mint's first 1,000 transactions' block times (getMintSignatureTimes, oldest first) make
+ * it busy by the rule the from-launch read applies at page HELIUS_ESTIMATE_AFTER_PAGES: the same
+ * transactions end the same ten pages of 100, so the same pace and the same answer, for one
+ * 10-credit page instead of ten (Helius credit audit 2026-12-15: ~25-35 busy samples a day, each
+ * read ~10 pages and handed off to a newest-first lane that takes only called coins).
+ */
+export function probeLooksBusy(timesMs: readonly number[], windowEndMs: number): boolean {
+  const pageEnds: number[] = [];
+  for (let i = HELIUS_PAGE_TXS - 1; i < timesMs.length; i += HELIUS_PAGE_TXS) pageEnds.push(timesMs[i]!);
+  if (pageEnds.length < HELIUS_ESTIMATE_AFTER_PAGES) return false;
+  const ends = pageEnds.slice(0, HELIUS_ESTIMATE_AFTER_PAGES);
+  if (ends[ends.length - 1]! > windowEndMs) return false;
+  const left = heliusPagesLeft(ends, windowEndMs);
+  return left !== null && ends.length + left > HELIUS_MAX_PAGES_PER_COIN * HELIUS_BUSY_MARGIN;
 }
 
 /** Pages a Helius read still needs to reach its window's end, at the pace of its last pages. */
@@ -722,7 +744,7 @@ export async function storeTape(
 
 export interface TradeTapeDeps {
   helius: Pick<HeliusClient, "getMintTransactionsPage" | "gtfaUsable" | "takeCallStats"> &
-    Partial<Pick<HeliusClient, "getPoolVaultsBatch">>;
+    Partial<Pick<HeliusClient, "getPoolVaultsBatch" | "getMintSignatureTimes">>;
   pumpFun: Pick<PumpFunClient, "coinTrades" | "coinOrigin">;
   /** Prices the coins a trade was paid in other than SOL (a coin-paired launch's quote coin). */
   solPrices?: SolPriceLookup;
@@ -739,6 +761,11 @@ export interface TradeTapeDeps {
 
 export interface TradeTapeOptions {
   heliusPagesPerRun: number;
+  /**
+   * TRADE_TAPE_SAMPLE_PROBE: an uncalled sample's Helius read starts with one signatures page, and
+   * a sample that page shows busy (probeLooksBusy) is marked busy without reading its launch side.
+   */
+  sampleProbe?: boolean;
   /** Uncalled samples the Helius lane may start a day (HELIUS_SAMPLES_PER_DAY in production); 0 or absent: none. */
   heliusSamplesPerDay?: number;
   /**
@@ -772,6 +799,9 @@ interface RunCounts {
   seeded: number;
   /** Uncalled samples the Helius lane started this run (HELIUS_SAMPLES_PER_DAY). */
   sampled: number;
+  /** Samples' busy probes read (TRADE_TAPE_SAMPLE_PROBE), and the samples they found busy. */
+  sampleProbes: number;
+  probedBusy: number;
   /** Candle store rows saved from the reads' trades (tapeCandles.ts), and saves that failed. */
   candleRows: number;
   candleFailed: number;
@@ -818,6 +848,8 @@ async function finish(
 }
 
 /** Set for a run from its deps: where the reads' candles go (TradeTapeDeps.candles). */
+/** TRADE_TAPE_SAMPLE_PROBE for this run (runTradeTapeJob's opts.sampleProbe). */
+let sampleProbeOn = false;
 let candleSink: (TapeCandleSink & { helius: TradeTapeDeps["helius"] }) | null = null;
 
 /**
@@ -1029,6 +1061,27 @@ async function readHeliusPage(
   now: () => number,
 ): Promise<boolean> {
   const p = state[lane]!;
+  // An uncalled sample: one signatures page first, and one it shows busy is not read at all (its
+  // launch side would be handed off to a lane that takes only called coins). TRADE_TAPE_SAMPLE_PROBE.
+  if (sampleProbeOn && !p.newest && !p.started && !p.probed && p.coin.reason === "sample") {
+    p.probed = true;
+    const probe = deps.helius.getMintSignatureTimes
+      ? await deps.helius.getMintSignatureTimes(p.coin.mint, {
+          untilBlockTime: Math.floor(p.coin.windowEndMs / 1000),
+        })
+      : null;
+    if (probe) {
+      counts.heliusPages += 1;
+      counts.sampleProbes += 1;
+    }
+    if (probe?.status === "ok" && probe.more && probeLooksBusy(probe.timesMs, p.coin.windowEndMs)) {
+      await markFailed(p.coin, BUSY_SOURCE, 1, 0, now());
+      counts.failed += 1;
+      counts.probedBusy += 1;
+      state[lane] = null;
+    }
+    if (probe) return true;
+  }
   const page = await deps.helius.getMintTransactionsPage(p.coin.mint, {
     paginationToken: p.cursor,
     untilBlockTime: Math.floor(p.coin.windowEndMs / 1000),
@@ -1329,10 +1382,13 @@ export async function runTradeTapeJob(deps: TradeTapeDeps, opts: TradeTapeOption
     heliusNewestPages: 0,
     seeded: 0,
     sampled: 0,
+    sampleProbes: 0,
+    probedBusy: 0,
     candleRows: 0,
     candleFailed: 0,
   };
   candleSink = deps.candles ? { ...deps.candles, helius: deps.helius } : null;
+  sampleProbeOn = opts.sampleProbe === true;
   const waiting = await pendingCalledCoins(now());
   // The reads a shutdown saved go back to their lanes; stale saved hand-offs go.
   await restoreProgress(waiting);

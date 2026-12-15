@@ -13,6 +13,9 @@ import {
 import {
   heliusNewestPagesPerRun,
   heliusPagesLeft,
+  HELIUS_BUSY_MARGIN,
+  HELIUS_MAX_PAGES_PER_COIN,
+  probeLooksBusy,
   mintShareSlot,
   PUMPFUN_GONE_MS,
   pendingCalledCoins,
@@ -951,6 +954,71 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
     ).toBeNull();
   });
 
+  it("with the sample probe on, marks a sample busy from one signatures page, with no launch side read", async () => {
+    // Owner decision 2026-12-15 (Helius credit audit, "Busy samples probe").
+    const token = await prisma.token.create({ data: { mintAddress: `${TAG}-probe`, symbol: "P" } });
+    await prisma.candidateOutcome.create({
+      data: {
+        tokenId: token.id,
+        anchorAt: new Date(ANCHOR),
+        anchorPriceUsd: 1,
+        anchorMcapUsd: 10_000,
+        features: {},
+        sampleKind: "event",
+        labelRule: 4,
+        nextCheckAt: new Date(NOW),
+        peak1hPriceUsd: 1.2,
+        low1hPriceUsd: 0.4,
+        lowBefore2xPriceUsd: 0.4,
+        peak24hPriceUsd: 1.2,
+        finalizedAt: new Date(ANCHOR + 30 * MIN),
+      },
+    });
+    const fullPages: string[] = [];
+    const probed: string[] = [];
+    const helius: TradeTapeDeps["helius"] = {
+      gtfaUsable: true,
+      takeCallStats: () => ({}),
+      getMintTransactionsPage: async (m) => {
+        fullPages.push(m);
+        return { status: "ok", txs: [], paginationToken: null };
+      },
+      // Our coin: 20 transactions a second from the launch, busy; any other: a short history.
+      getMintSignatureTimes: async (m) => {
+        probed.push(m);
+        return m === token.mintAddress
+          ? {
+              status: "ok",
+              timesMs: Array.from({ length: 1_000 }, (_, i) => LAUNCH + Math.floor(i / 20) * 1_000),
+              more: true,
+            }
+          : { status: "ok", timesMs: [], more: false };
+      },
+    };
+    const none = pumpFunStub("none", []);
+    const opts = {
+      heliusPagesPerRun: 50,
+      heliusSamplesPerDay: 50,
+      pumpFunCallsPerRun: 0,
+      sampleProbe: true,
+      now: () => NOW,
+    };
+    for (
+      let i = 0;
+      i < 3 && !(await prisma.tokenTradeTape.findUnique({ where: { tokenId: token.id } }));
+      i += 1
+    )
+      await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
+    expect(probed).toContain(token.mintAddress);
+    expect(fullPages).not.toContain(token.mintAddress);
+    expect(await prisma.tokenTradeTape.findUnique({ where: { tokenId: token.id } })).toMatchObject({
+      reason: "sample",
+      status: "failed",
+      source: "helius:busy",
+      calls: 1,
+    });
+  });
+
   it("reads an uncalled sample from Helius when no call waits, up to the day's quota", async () => {
     const token = await prisma.token.create({ data: { mintAddress: `${TAG}-sample`, symbol: "S" } });
     const row = await prisma.candidateOutcome.create({
@@ -1248,6 +1316,29 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
     expect(await prisma.tokenTradeTape.findUnique({ where: { tokenId: older.token.id } })).toMatchObject({
       source: "pumpfun",
     });
+  });
+});
+
+describe("probeLooksBusy", () => {
+  const END = ANCHOR + 30 * MIN;
+  /** `n` block times from the launch, `perSecond` transactions a second (whole seconds, as the chain's). */
+  const times = (n: number, perSecond: number) =>
+    Array.from({ length: n }, (_, i) => LAUNCH + Math.floor(i / perSecond) * 1_000);
+
+  it("answers what the from-launch read decides at its tenth page, from the same page ends", () => {
+    for (const perSecond of [0.5, 1, 2, 5, 20]) {
+      const t = times(1_000, perSecond);
+      const ends = Array.from({ length: 10 }, (_, k) => t[100 * k + 99]!);
+      const left = heliusPagesLeft(ends, END)!;
+      expect(probeLooksBusy(t, END)).toBe(10 + left > HELIUS_MAX_PAGES_PER_COIN * HELIUS_BUSY_MARGIN);
+    }
+    // 20 a second: 1,000 transactions in 50 s of a 33-minute window is busy; one a second is not.
+    expect(probeLooksBusy(times(1_000, 20), END)).toBe(true);
+    expect(probeLooksBusy(times(1_000, 1), END)).toBe(false);
+  });
+
+  it("never calls a coin busy on fewer than ten pages", () => {
+    expect(probeLooksBusy(times(999, 20), END)).toBe(false);
   });
 });
 
