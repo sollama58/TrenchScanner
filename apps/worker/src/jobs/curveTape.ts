@@ -1,6 +1,8 @@
 import {
+  CURVE_READ_BYTES,
   CurveTape,
   EMPTY_CURVE_PATH,
+  LAUNCHLAB_READ_BYTES,
   isLaunchLabLaunchpad,
   WRAPPED_SOL_MINT,
   createLogger,
@@ -75,6 +77,19 @@ export const CURVE_TAPE_FEATURE = "curve-tape";
  */
 
 export const CURVE_STREAM_KEY_PREFIX = "curve:";
+
+/**
+ * The data slice a followed coin's curve key subscribes with (CURVE_STREAM_DATA_SLICE, the
+ * stream's setAccountSlicer): the bytes its decoder reads, a Pump.fun curve through its quote mint
+ * (decodeCurve), a LaunchLab pool through LAUNCHLAB_READ_BYTES (decodeLaunchLab), the same slices the
+ * RPC reads take. Undefined (whole account) for any other key or a coin no longer followed.
+ */
+export function curveStreamSliceOf(key: string): number | undefined {
+  if (!key.startsWith(CURVE_STREAM_KEY_PREFIX)) return undefined;
+  const f = followed.get(key.slice(CURVE_STREAM_KEY_PREFIX.length));
+  if (!f) return undefined;
+  return f.launchLab ? LAUNCHLAB_READ_BYTES : CURVE_READ_BYTES;
+}
 /** The stream keys of a graduated coin's pool: `curve-pool:base:<mint>`, `:quote:`, `:account:`. */
 export const POOL_STREAM_KEY_PREFIX = "curve-pool:";
 /** A graduated coin's pool is followed at least this long after it graduated. */

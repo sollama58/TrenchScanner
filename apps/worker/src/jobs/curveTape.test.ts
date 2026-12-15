@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { currentApiFeature, pumpCurveAddressOf, pumpSwapPoolOf, type CurveState } from "@trenchscanner/core";
 import {
+  CURVE_READ_BYTES,
+  currentApiFeature,
+  pumpCurveAddressOf,
+  pumpSwapPoolOf,
+  type CurveState,
+} from "@trenchscanner/core";
+import {
+  curveStreamSliceOf,
   followClearedLaunches,
   followYoungCurves,
   curveLabelPrices,
@@ -976,6 +983,16 @@ describe("curve tape", () => {
       await round(NOW + 10_000);
       expect(features.length).toBeGreaterThan(0);
       expect(new Set(features)).toEqual(new Set([`${CURVE_TAPE_FEATURE}/pools`]));
+    });
+
+    it("slices a followed Pump.fun curve's key to the bytes decodeCurve reads, and nothing else", async () => {
+      // Helius credit audit 2026-12-15 (CURVE_STREAM_DATA_SLICE).
+      const s = graduated(NOW + 1_000);
+      stop = s.stop;
+      followYoungCurves([young], NOW);
+      expect(curveStreamSliceOf(`curve:${MINT}`)).toBe(CURVE_READ_BYTES);
+      expect(curveStreamSliceOf("curve:not-followed")).toBeUndefined();
+      expect(curveStreamSliceOf(`curve-pool:base:${MINT}`)).toBeUndefined();
     });
 
     it("follows the coin's PumpSwap pool, seeds it, and pairs the vaults' updates by slot", async () => {
