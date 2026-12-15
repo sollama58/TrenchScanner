@@ -1,23 +1,190 @@
-# TrenchScanner
+<div align="center">
+
+<img src="docs/images/art/banner.svg" alt="TrenchScanner: bots that read the trenches" width="100%" />
+
+**Bots that read the trenches.** Twelve styles of machine-learning model watch every new Solana
+memecoin, knock out the rugs, and alert on the few worth a look, graded live against a hard
+target: **2x within 15 minutes, before a 50% stop.**
 
 [![CI](https://github.com/sollama58/TrenchScanner/actions/workflows/ci.yml/badge.svg)](https://github.com/sollama58/TrenchScanner/actions/workflows/ci.yml)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![Solana](https://img.shields.io/badge/Solana-mainnet-9945FF?logo=solana&logoColor=white)
+![Node](https://img.shields.io/badge/Node-22-339933?logo=nodedotjs&logoColor=white)
+![Postgres](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
+![Claude](https://img.shields.io/badge/AI%20judge-Claude-D97757?logo=anthropic&logoColor=white)
+![CoinGecko](https://img.shields.io/badge/Data-CoinGecko%20API-8DC63F?logo=coingecko&logoColor=white)
 
-A user-friendly tool to scan the trenches for runners before they happen. Get alerts on a live dashboard for your review. Don't FOMO, be the candle that makes them FOMO.
+[**Live app**](https://trenchscanner.app) · [**Overhang (hackathon page)**](https://trenchscanner.app/#hackathon) · [How it works](#how-it-works) · [Run it locally](#local-development) · [Deploy](#deploying-to-render)
 
-TrenchScanner watches the Solana memecoin ecosystem for tokens sitting in the **$10k–$1M market cap** band, screens out likely scams, scores what's left for breakout potential, and surfaces matches on a live dashboard against filters you define.
+<img src="docs/images/home.jpg" alt="TrenchScanner home page: the best alert today and the twelve model styles" width="900" />
 
-[`PLANNING.md`](./PLANNING.md) is the original 2026-08 plan, kept for the reasoning behind early decisions; it no longer describes the product. This README and [`CLAUDE.md`](./CLAUDE.md) (how to work in this repo) are current.
+</div>
+
+---
+
+## Why it exists
+
+Hundreds of memecoins launch on Pump.fun every hour and almost all of them go nowhere. Traders
+either drown in the firehose or chase what already ran. TrenchScanner watches **every** launch,
+throws out the ones that are rigged, scores the rest with a roster of models that each read the
+chart, the holders and the story differently, and only speaks up when a model's out-of-sample
+record says it should. Every call is graded afterwards, in public, against the same rule the
+models are trained on, so the hit rates you see are earned rather than claimed.
+
+> Research, not financial advice. Memecoins can go to zero in minutes. TrenchScanner never holds
+> a user's keys and never trades for them.
+
+<p align="center"><img src="docs/images/art/pipeline.svg" alt="Every coin in, a few alerts out: discovery, rug screen, 41 models, AI judge, alert" width="100%" /></p>
+
+## Highlights
+
+|                                                                                                        |                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/images/art/bots/net.svg" width="32" align="center" alt="" /> **Sees every launch**      | Pump.fun's new mints, PumpPortal's live launch and graduation stream, DexScreener profiles and boosts, and revivals of old coins that start moving again, re-checked every minute.                                                                    |
+| <img src="docs/images/art/bots/filter.svg" width="32" align="center" alt="" /> **Hard rug screen**     | Twelve non-optional checks before anyone sees a coin: live mint or freeze authority, unlocked LP, Mayhem Mode, hostile Token-2022 extensions, bundled or sniped launches, fresh or linked funding rings, concentrated supply.                         |
+| <img src="docs/images/art/bots/crowd.svg" width="32" align="center" alt="" /> **A roster of models**   | 41 models in 12 styles (Wide Net, Sharpshooter, Pattern Finder, Crowd Vote, Team Pick and more): logistic, gradient-boosted trees, random forests and learned blends, retrained continuously and promoted only when they win a walk-forward backtest. |
+| <img src="docs/images/art/bots/rules.svg" width="32" align="center" alt="" /> **Claude as the judge**  | Every curated alert can get a buy / no-buy second opinion from Claude, briefed with the 20 most similar graded past alerts. Its playbook of lessons evolves daily and is replayed against history before it is allowed to change.                     |
+| <img src="docs/images/art/bots/pattern.svg" width="32" align="center" alt="" /> **Graded in the open** | Each call records its peak, its 2x/4x outcome and a realistic fill-price verdict. The Models tab, the Lighthouse and `GET /stats/hit-rates` all report the same graded record.                                                                        |
+| <img src="docs/images/art/bots/hunter.svg" width="32" align="center" alt="" /> **Overhang**            | Built for the Long Tail hackathon on CoinGecko's API: how much unsold profit a coin's largest wallets are sitting on, against the liquidity that would have to pay for it. [Read more below](#overhang-the-hackathon-feature).                        |
+| <img src="docs/images/art/bots/rocket.svg" width="32" align="center" alt="" /> **Alerts everywhere**   | Live dashboard with Server-Sent Events, Telegram, signed webhooks, a Chrome side panel, and an MCP server so subscribers' own AI agents can read the feed.                                                                                            |
+
+## Meet the models
+
+Every model is a pixel bot on the site, drawn in its own colour and carrying its style's gear.
+They compete on one scoreboard: a model's calls are graded live, the best take seats on the
+default team, and users can build their own team from any of them.
+
+<p align="center"><img src="docs/images/art/roster.svg" alt="The twelve model styles: Wide Net, Sharpshooter, Big Game, Moonshot, Pattern Finder, Crowd Vote, Team Pick, Rug Filter, Checklist, Hype Reader, Number Cruncher, Safe Play" width="100%" /></p>
+
+<sub>The README's art is drawn by <a href="scripts/readme-art/build.ts"><code>scripts/readme-art/build.ts</code></a> from the app's own sprites (<code>apps/web/src/components/botSprites.ts</code>), so the bots here are the bots in the app.</sub>
+
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/live-feed.jpg" alt="Live feed of alerts with market caps, holder stats and model calls" /><br /><sub><b>Live feed.</b> Each card shows the models that called it, the alert, current and peak market cap, and the holder checks it passed.</sub></td>
+    <td width="50%"><img src="docs/images/models.jpg" alt="Models tab with the default team and top picks" /><br /><sub><b>Models.</b> Pick a team from 41 models; every one is ranked on its own graded 2x rate, catches and profit.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/lighthouse.jpg" alt="Market Lighthouse showing market weather and hit rates" /><br /><sub><b>Lighthouse.</b> Market weather: how screened coins are doing right now, the share turned away as rugs, the best hour of the day.</sub></td>
+    <td width="50%"><img src="docs/images/how-it-works.jpg" alt="The in-app explainer of the twelve safety checks" /><br /><sub><b>Rug screen.</b> The in-app guide to the twelve checks every coin passes before a model or a user sees it.</sub></td>
+  </tr>
+</table>
+
+## Overhang: the hackathon feature
+
+<img src="docs/images/overhang.jpg" alt="The Overhang page: paste a token address, see its overhang and how calls did by overhang band" width="900" />
+
+**[trenchscanner.app/#hackathon](https://trenchscanner.app/#hackathon)** is open to everyone, no
+wallet needed.
+
+A holder list tells you _who_ holds a coin. It doesn't tell you _what they paid_, and so who is
+sitting on a profit they can take out of the next buyer. **Overhang** adds up the unsold profit
+across a coin's largest wallets and sets it against the liquidity that would have to pay for it.
+A coin at 3x has three dollars waiting to leave for every dollar there to take them.
+
+- **Read any coin.** Paste a Solana mint and get its overhang now, with the 30 wallets behind it,
+  largest unsold profit first, KOLs named from our roster.
+- **Does it matter?** The scanner records the overhang of every coin its models call, at the
+  moment of the call, then grades the call. The page bands those readings (light, moderate,
+  heavy, extreme) with each band's 2x rate, so the feature is tested against real outcomes.
+- **Built on CoinGecko's API**: the on-chain top holders (with average buy price and realized
+  profit) and top traders endpoints for Solana, cached two minutes per coin and rate-limited per
+  caller. The maths is pure and tolerant of missing fields
+  ([`packages/core/src/wallets/overhang.ts`](packages/core/src/wallets/overhang.ts)); the routes
+  are [`apps/api/src/routes/overhang.ts`](apps/api/src/routes/overhang.ts), the recorder is the
+  worker's `overhangJob`, and the page is
+  [`apps/web/src/tabs/HackathonTab.tsx`](apps/web/src/tabs/HackathonTab.tsx).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    PF[Pump.fun + PumpPortal<br/>launches, graduations]
+    DS[DexScreener<br/>prices, profiles]
+    RC[RugCheck + Helius<br/>holders, funding]
+    CG[CoinGecko API<br/>pools, top holders]
+    TS[TokenSage<br/>narrative, X, trend heat]
+  end
+
+  subgraph Render
+    W[trenchscanner-worker<br/>scan loop every minute<br/>rug screen, scoring, alerts]
+    T[trenchscanner-trainer<br/>model training, AI judge,<br/>playbook evolution, sweeps]
+    DB[(PostgreSQL)]
+    A[trenchscanner-api<br/>Fastify, SIWS auth,<br/>SSE, MCP, webhooks]
+  end
+
+  C[Claude<br/>AI reviewer]
+  U1[Dashboard<br/>trenchscanner.app]
+  U2[Chrome side panel]
+  U3[Telegram, webhooks,<br/>MCP agents]
+
+  PF & DS & RC & CG & TS --> W
+  W <--> DB
+  T <--> DB
+  T <--> C
+  W <--> C
+  DB <--> A
+  A --> U1 & U2 & U3
+```
+
+The worker and trainer are one build (`WORKER_ROLE=trainer` splits the heavy learning off the
+alert path). The API never calls an upstream per request except a tightly throttled price
+refresh, and the worker pushes new matches to the API through Postgres `NOTIFY`, so there is no
+broker to run.
+
+### Tech stack
+
+- **TypeScript everywhere**, npm workspaces, strict lint (no floating promises), Vitest against a
+  real Postgres in CI.
+- **API**: Fastify 5, Prisma, Sign-In With Solana (wallet-standard `signIn`, domain-bound).
+- **Worker**: the scan loop, rug screen, a from-scratch ML stack (logistic regression,
+  gradient-boosted trees, random forests, blends, calibration, walk-forward backtests) and the
+  Claude reviewer through the Anthropic SDK and Message Batches API.
+- **Web**: React 19 and Vite; the extension is a Manifest V3 Chrome side panel.
+- **Infra**: Render (one `render.yaml` blueprint), PostgreSQL 18, nightly database dumps to Cloudflare R2.
+- **TokenSage** ([repo](https://github.com/sollama58/tokensage)), a Python sister service, reads
+  each coin's name, narrative, X account and referents and feeds them to the models.
+
+### Repository layout
+
+| Path                               | What lives there                                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/core`](packages/core)   | Shared library: Prisma schema and migrations, config schema, rug screen, scoring, curation and models, data sources, trading |
+| [`apps/api`](apps/api)             | The Fastify API (`trenchscanner-api`)                                                                                        |
+| [`apps/worker`](apps/worker)       | The scanner and trainer; every job is in `src/jobs/`                                                                         |
+| [`apps/web`](apps/web)             | The dashboard, the Asyl site and the TokenSage pages                                                                         |
+| [`apps/extension`](apps/extension) | Trench Overlay, the Chrome side panel ([its README](apps/extension/README.md))                                               |
+| [`scripts`](scripts)               | CI checks, database backup and restore, migration tooling                                                                    |
+| [`render.yaml`](render.yaml)       | Every Render service, cron and the database                                                                                  |
+
+### Quick start
+
+```bash
+npm ci
+cp .env.example .env            # set DATABASE_URL and JWT_SECRET (openssl rand -hex 32)
+npm run prisma:deploy
+npm run build -w @trenchscanner/core
+npm run dev:api                 # http://localhost:4000
+npm run dev:worker              # scans live Pump.fun / DexScreener / RugCheck, read-only
+npm run dev:web                 # the dashboard
+```
+
+The full setup, the checks CI runs and deployment are below under
+[Local development](#local-development) and [Deploying to Render](#deploying-to-render).
+[`CLAUDE.md`](CLAUDE.md) is the contributor guide; [`PLANNING.md`](PLANNING.md) is the original
+2026-08 plan, kept as history.
+
+### Contents of the reference below
+
+- [How it works](#how-it-works) · [Curated Alerts and the AI reviewer](#curated-alerts-and-the-ai-reviewer) · [Hit-rate report](#hit-rate-report) · [Partner access and webhooks](#partner-access-and-alert-webhooks) · [MCP server](#mcp-server-for-trading-agents) · [Telegram](#telegram-alerts) · [Lighthouse](#market-lighthouse-and-its-history)
+- [Trading bot (admin preview)](#trading-bot-admin-only-preview) · [Admin panel](#admin-panel) · [Backups and restore](#backups-and-restore)
+- [Local development](#local-development) · [Deploying to Render](#deploying-to-render) · [Subscription](#trenches-subscription-burn-gate) · [Known limitations](#known-limitations-v1) · [License](#license)
+
+---
 
 ## How it works
-
-```
-Pump.fun (discovery) ──┐
-                        ├─► trenchscanner-worker ──► Postgres ◄── trenchscanner-api ──► trenchscanner.app
-                        └─► trenchscanner-trainer ─┘  (same build, WORKER_ROLE=trainer: model training, AI judge, nightly sweeps)
-DexScreener (pricing) ──┤        (scan loop,                        (SIWS auth,          (dashboard,
-                        │       rug screen,                          filters, matches)     apps/web)
-RugCheck (on-chain) ────┘      scoring, alerts)
-```
 
 - **Discovery**: the worker maintains a persistent watchlist of every mint Pump.fun shows it, re-checking each one's live market cap via DexScreener every cycle - this is what catches a token as it climbs from launch into the target band, not just a point-in-time snapshot. Sources: Pump.fun's newest mints, PumpPortal's live launch/graduation stream, DexScreener's profile and boost feeds, and Pump.fun's recently-traded list and king of the hill. The last two (and graduations) revive mints of any age that start moving again.
 - **Rug screen**: a hard, non-optional gate (mint/freeze authority, LP lock status, Pump.fun Mayhem Mode, a Token-2022 extension that lets the issuer take or freeze holders' coins (permanent delegate, transfer hook, pause, non-transferable), a bonding curve bought out within 5s of launch, a top 10 over 70% fresh wallets, 80%+ empty wallets or 80%+ launch snipers, a top 10 owning 40%+ of supply, a single holder owning over 10%, 20+ of the top 25 holders (pools aside) linked by a shared funder or funding minute, and 17+ of the top 20 funded from an exchange) that a token must pass before it's ever shown to anyone - the signals where "unverifiable or bad" has one universally-correct answer regardless of risk tolerance. Mayhem Mode tokens are excluded outright in both bonding-curve and graduated state: Pump.fun's own AI agents mint an extra 1B supply and trade it for the token's first 24h, so the volume, buy pressure and holder growth this app scores on are manufactured rather than organic. Holder concentration, dev wallet %, RugCheck's own risk score, and its named risk flags (e.g. a creator's history of rugging) are opt-in filter criteria instead, since different users legitimately want different thresholds there.
@@ -338,7 +505,7 @@ A restore drill is worth doing now and then: create a scratch Render Postgres (s
 
 ## Local development
 
-**Prerequisites:** Node.js 20+, a local Postgres instance.
+**Prerequisites:** Node.js 22+, a local Postgres instance (CI and production run PostgreSQL 18).
 
 ```bash
 npm install
