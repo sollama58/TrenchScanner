@@ -746,6 +746,30 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  // "<ISO start>/<ISO end>": called coins the trade tape's Helius lanes gave up on inside this span
+  // get one more read from the launch (worker's tradeTapeJob.ts retryGaveUp). For an outage that
+  // failed every read in it: the 12-12 credits-out left 299 called coins marked given up, and no
+  // lane reads those since Pump.fun's went (Helius credit audit 2026-12-15, owner decision "Re-read
+  // them once": +40-90k credits once). A coin that fails again is marked at that later time, so it
+  // is read once. Unset: no re-reads. Remove it once the coins are read.
+  TRADE_TAPE_RETRY_GAVE_UP_WINDOW: z
+    .string()
+    .optional()
+    .transform((v, ctx): { fromMs: number; toMs: number } | null => {
+      if (v === undefined || v.trim() === "") return null;
+      const [from, to] = v.split("/").map((s) => Date.parse(s.trim()));
+      if (
+        from === undefined ||
+        to === undefined ||
+        !Number.isFinite(from) ||
+        !Number.isFinite(to) ||
+        to <= from
+      ) {
+        ctx.addIssue({ code: "custom", message: "TRADE_TAPE_RETRY_GAVE_UP_WINDOW: <ISO start>/<ISO end>" });
+        return z.NEVER;
+      }
+      return { fromMs: from, toMs: to };
+    }),
   // The share of called coins the trade tape's Helius lane reads from the launch (tradeTapeJob.ts
   // mintShareSlot: a fixed half by mint hash), from 0 to 1. Coins a user traded or a narrow filter
   // matched are read whatever their slot; the rest wait on Pump.fun's free lane. 0.5 since

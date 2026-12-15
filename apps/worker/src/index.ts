@@ -1298,6 +1298,7 @@ async function main() {
             heliusPagesPerRun: heliusShedsFeature("trade-tape") ? 0 : env.TRADE_TAPE_HELIUS_PAGES_PER_RUN,
             heliusSamplesPerDay: HELIUS_SAMPLES_PER_DAY,
             sampleProbe: env.TRADE_TAPE_SAMPLE_PROBE,
+            retryGaveUp: env.TRADE_TAPE_RETRY_GAVE_UP_WINDOW,
             heliusCalledShare: env.TRADE_TAPE_HELIUS_CALLED_SHARE,
             pumpFunCallsPerRun: env.TRADE_TAPE_PUMPFUN_CALLS_PER_RUN,
             closingCreditsPerRun: heliusShedsFeature("trade-tape")
