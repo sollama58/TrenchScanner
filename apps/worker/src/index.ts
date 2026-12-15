@@ -180,6 +180,7 @@ import {
   flushNarrativeRequests,
   narrativeSettled,
   requestNarrativeRead,
+  setLaunchTimeRelay,
   startNarrativePolling,
   tokenSageEnabled,
 } from "./tokensage/prefetch.js";
@@ -450,8 +451,11 @@ async function main() {
   }
   heliusStream?.start();
   if (heliusStream && launchFeedOn) {
-    launchFeed = new HeliusLaunchFeed(heliusStream);
-    launchFeed.start();
+    const feed = new HeliusLaunchFeed(heliusStream);
+    feed.start();
+    launchFeed = feed;
+    // TokenSage's created_at hint from each launch's CreateEvent (TOKENSAGE_LAUNCH_FEED_HINT).
+    setLaunchTimeRelay((mint) => feed.relayedLaunchAt(mint));
   }
   // The relayed Mayhem flag beside the chain's PDA read (MAYHEM_FROM_PUMPPORTAL, mayhemMode.ts):
   // the Helius launch feed's, read off each launch's own CreateEvent, then PumpPortal's. PumpPortal's

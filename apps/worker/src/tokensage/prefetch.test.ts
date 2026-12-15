@@ -17,6 +17,7 @@ import {
   requestNarrativeRead,
   resetTokenSage,
   setFlushDeadlineForTest,
+  setLaunchTimeRelay,
   startNarrativePolling,
   takeTokenSageStats,
 } from "./prefetch.js";
@@ -118,6 +119,49 @@ describe.skipIf(!dbAvailable)("TokenSage prefetch", () => {
     // Switched off, it asks nothing.
     requestNarrativeRead(`${TAG}-off`, { ...env, TOKENSAGE_ENABLED: false }, client);
     expect(narrativeSettled(`${TAG}-off`)).toBe(false);
+  });
+
+  it("adds the launch feed's creation time as the created_at hint only when switched on", async () => {
+    // Helius credit audit 2026-12-15: streamed launches have no launch time on their Token row, so
+    // TokenSage walked the chain for the CreateEvent's timestamp the launch feed already holds.
+    const { client, batch } = fakeClient();
+    const bare = `${TAG}-hint-bare`;
+    const named = `${TAG}-hint-named`;
+    const dated = `${TAG}-hint-dated`;
+    const unseen = `${TAG}-hint-unseen`;
+    const at = Date.parse("2026-12-15T12:00:05Z");
+    setLaunchTimeRelay((mint) => (mint === unseen ? undefined : at));
+    const pendingAll = (mints: string[]) =>
+      ok(mints.map((ca, i) => ({ ca, status: "pending", job_id: i + 1 })));
+
+    // Off (the default): the hints go as given.
+    batch.mockResolvedValueOnce(pendingAll([bare, named]));
+    noteNarrativeWanted(bare, "basic", env);
+    noteNarrativeWanted(named, "basic", env, { name: "Dog" });
+    await flushNarrativeRequests(env, client);
+    expect(batch.mock.calls[0]![0]).toEqual([
+      { ca: bare, priority: "normal" },
+      { ca: named, hints: { name: "Dog" }, priority: "normal" },
+    ]);
+
+    // On: a hint without a launch time gains the feed's; one with a launch time keeps its own; a
+    // mint the feed never saw goes as before.
+    resetTokenSage();
+    setLaunchTimeRelay((mint) => (mint === unseen ? undefined : at));
+    const on: Env = { ...env, TOKENSAGE_LAUNCH_FEED_HINT: true };
+    batch.mockResolvedValueOnce(pendingAll([bare, named, dated, unseen]));
+    noteNarrativeWanted(bare, "basic", on);
+    noteNarrativeWanted(named, "basic", on, { name: "Dog" });
+    noteNarrativeWanted(dated, "basic", on, { created_at: "2026-12-15T11:00:00.000Z" });
+    noteNarrativeWanted(unseen, "basic", on);
+    await flushNarrativeRequests(on, client);
+    const sent = batch.mock.calls[1]![0] as { ca: string; hints?: object }[];
+    expect(Object.fromEntries(sent.map((e) => [e.ca, e.hints]))).toEqual({
+      [bare]: { created_at: "2026-12-15T12:00:05.000Z" },
+      [named]: { name: "Dog", created_at: "2026-12-15T12:00:05.000Z" },
+      [dated]: { created_at: "2026-12-15T11:00:00.000Z" },
+      [unseen]: undefined,
+    });
   });
 
   it("sends hints, stores cached answers, and re-sends queued ones instead of polling", async () => {

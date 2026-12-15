@@ -1404,6 +1404,17 @@ const envSchema = z.object({
   TOKENSAGE_MAX_BATCHES_PER_CYCLE: z.coerce.number().int().min(0).default(4),
   TOKENSAGE_EARLY_FULL_MAX_AGE_MINUTES: z.coerce.number().min(0).default(10),
   TOKENSAGE_POLL_SECONDS: z.coerce.number().min(0).default(8),
+  // Hand TokenSage the Helius launch feed's creation time (the CreateEvent's own clock) as its
+  // created_at hint for a coin whose Token row has no launch time (Helius credit audit 2026-12-15,
+  // owner decision "Yes, after the fix"). Streamed launches are stored without one, so TokenSage
+  // walked the bonding curve's history for the same timestamp, about 4.5k Helius credits a day, and
+  // from 12-02 until it read version 1 transactions about half those walks failed, leaving lineage,
+  // X-reuse and wave inputs null on ~15% of decided coins. Only the hint changes: our Token row,
+  // the screen and our own inputs never read it. Off: TokenSage reads the chain as before.
+  TOKENSAGE_LAUNCH_FEED_HINT: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   // When TokenSage's X-reuse and referent-wave counts were whole again (ISO time). From TokenSage
   // #81 (TOKENSAGE_XREUSE_LOST_FROM in curation/features.ts) our reads stopped feeding them and they
   // read about 0; TokenSage #85 (merged 2026-10-22 20:46 UTC) fixed it. Every reading between #81

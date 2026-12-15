@@ -36,7 +36,10 @@ export const LAUNCH_FEED_KEY = "launches";
 const REWATCH_INTERVAL_MS = 30_000;
 /** Enough for a burst between two scan cycles without letting a stalled scan grow it forever. */
 const MAX_BUFFERED = 5_000;
-/** Launches whose Mayhem flag is kept (relayedMayhem): hours of launches at ~30 a minute, as PumpPortal keeps. */
+/**
+ * Launches whose Mayhem flag and creation time are kept (relayedMayhem, relayedLaunchAt): hours of
+ * launches at ~30 a minute, as PumpPortal keeps.
+ */
 const MAX_MAYHEM_FLAGS = 20_000;
 
 type Stream = Pick<HeliusAccountStream, "watch" | "unwatch" | "coveredSince">;
@@ -49,6 +52,8 @@ export class HeliusLaunchFeed {
    * free feed relays the flag for only a fraction of launches (5 of 43 in a cycle on 2026-12-12).
    */
   private readonly mayhemFlags = new Map<string, boolean>();
+  /** Each recent launch's CreateEvent clock (ms), for TokenSage's created_at hint (relayedLaunchAt). */
+  private readonly launchTimes = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private startedAt = 0;
   private lastLaunchAt = 0;
@@ -87,6 +92,13 @@ export class HeliusLaunchFeed {
           this.mayhemFlags.delete(old);
         }
       }
+      if (launch.atMs > 0 && !this.launchTimes.has(launch.mint)) {
+        this.launchTimes.set(launch.mint, launch.atMs);
+        for (const old of this.launchTimes.keys()) {
+          if (this.launchTimes.size <= MAX_MAYHEM_FLAGS) break;
+          this.launchTimes.delete(old);
+        }
+      }
       if (this.buffer.has(launch.mint)) continue;
       if (this.buffer.size >= MAX_BUFFERED) {
         logger.warn("launch buffer full, dropping", { signature });
@@ -114,6 +126,15 @@ export class HeliusLaunchFeed {
    */
   relayedMayhem(mint: string): boolean | undefined {
     return this.mayhemFlags.get(mint);
+  }
+
+  /**
+   * A recent launch's creation time as its CreateEvent carried it (ms), or undefined when this
+   * feed didn't see it. Kept as long as the Mayhem flags; read only for TokenSage's created_at
+   * hint (prefetch.ts setLaunchTimeRelay, TOKENSAGE_LAUNCH_FEED_HINT).
+   */
+  relayedLaunchAt(mint: string): number | undefined {
+    return this.launchTimes.get(mint);
   }
 
   /** Everything buffered since the last drain, oldest first, and empties the buffer. */
