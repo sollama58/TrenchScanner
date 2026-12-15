@@ -767,9 +767,10 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
       coinOrigin: async () => null,
       coinTrades: async () => null,
     };
+    // 60 pages a run, so a fifth of them (12) reaches the kept pages in this one run.
     await runTradeTapeJob(
       { helius: meeting, pumpFun: origin },
-      { heliusPagesPerRun: 50, pumpFunCallsPerRun: 4, spacingMs: 0, now: () => now },
+      { heliusPagesPerRun: 60, pumpFunCallsPerRun: 4, spacingMs: 0, now: () => now },
     );
     expect(asked).not.toContain(mint); // nothing from the launch again
     expect(newestAsked).toHaveLength(12);
@@ -828,20 +829,20 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
     };
     const none = pumpFunStub("none", []);
     const opts = { heliusPagesPerRun: 50, pumpFunCallsPerRun: 0, now: () => NOW };
-    // A third of the run's pages at most (16 of 50), carried over to the next run.
+    // A fifth of the run's pages at most (10 of 50), carried over to the next run.
     const first = await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
-    expect(first.heliusNewestPages).toBe(16);
+    expect(first.heliusNewestPages).toBe(10);
     expect(await prisma.tokenTradeTape.findUnique({ where: { tokenId: busy.token.id } })).toMatchObject({
       status: "failed",
     });
     await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
-    expect(modes).toHaveLength(30);
+    expect(modes).toHaveLength(20);
     expect(modes.every(Boolean)).toBe(true);
     expect(await prisma.tokenTradeTape.findUnique({ where: { tokenId: busy.token.id } })).toMatchObject({
       status: "partial",
       source: "helius",
-      calls: 30,
-      trades: 30,
+      calls: 20,
+      trades: 20,
     });
   });
 
@@ -936,8 +937,8 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
     await runTradeTapeJob({ helius: newest, pumpFun: origin }, opts);
     const tape = await prisma.tokenTradeTape.findUnique({ where: { tokenId: busy.token.id } });
     expect(tape).toMatchObject({ status: "partial", source: "helius", creator: dev });
-    // The 30 newest-first pages, with the launch side's pages the hand-off kept in front.
-    expect(tape!.trades).toBeGreaterThan(30);
+    // The 20 newest-first pages, with the launch side's pages the hand-off kept in front.
+    expect(tape!.trades).toBeGreaterThan(20);
     const rows = await prisma.tokenWalletActivity.findMany({ where: { tokenId: busy.token.id } });
     // Its first buy is on the record (the wallet book's early-buy credit reads firstBuyAt); launch
     // roles stay unknown on a partial tape, as summarizeTape has it.
@@ -1251,10 +1252,12 @@ describe.skipIf(!dbAvailable)("trade tape job", () => {
 });
 
 describe("heliusNewestPagesPerRun", () => {
-  it("leaves the newest-first reads a third of the run's pages, rounded down", () => {
-    expect(heliusNewestPagesPerRun(30)).toBe(10);
-    expect(heliusNewestPagesPerRun(50)).toBe(16);
-    expect(heliusNewestPagesPerRun(2)).toBe(0);
+  it("leaves the newest-first reads a fifth of the run's pages, rounded down", () => {
+    // Helius credit audit 2026-12-15: 4 of production's 20 (6 at a third before).
+    expect(heliusNewestPagesPerRun(20)).toBe(4);
+    expect(heliusNewestPagesPerRun(30)).toBe(6);
+    expect(heliusNewestPagesPerRun(50)).toBe(10);
+    expect(heliusNewestPagesPerRun(4)).toBe(0);
   });
 });
 
@@ -1493,17 +1496,17 @@ describe.skipIf(!dbAvailable)("trade tape job: newest-first reads", () => {
     });
   });
 
-  it("caps newest-first reads at a third of the run's pages, after the from-launch reads", async () => {
+  it("caps newest-first reads at a fifth of the run's pages, after the from-launch reads", async () => {
     const base = BASE + 30 * 24 * 60 * MIN;
     const busy = await seedCall("c-busy", base - 60 * MIN, true);
     const { helius, asked } = newestHelius(() => undefined);
     const none = pumpFunStub("none", []);
     const opts = { heliusPagesPerRun: 30, pumpFunCallsPerRun: 0, now: () => base };
     const first = await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
-    expect(first).toMatchObject({ heliusPages: 10, heliusNewestPages: 10 });
+    expect(first).toMatchObject({ heliusPages: 6, heliusNewestPages: 6 });
 
     // A new call while the busy coin is part read: read from its launch first, with the run's pages
-    // it needs (25), and the busy coin gets what is left (5), not its third.
+    // it needs (25), and the busy coin gets what is left (5), under its fifth (6).
     const fresh = await seedCall("c-fresh", base - 40 * MIN, false);
     const launchAt = base - 43 * MIN;
     const fromLaunch: TradeTapeDeps["helius"] = {
@@ -1559,15 +1562,16 @@ describe.skipIf(!dbAvailable)("trade tape job: newest-first reads", () => {
       calls: 25,
     });
 
-    // Nothing from the launch left: still a third, until the busy coin's 30 pages are read.
+    // Nothing from the launch left: still a fifth, until the busy coin's 20 pages are read
+    // (6 + 5 + 6, then the last 3).
     const third = await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
-    expect(third).toMatchObject({ heliusPages: 10, heliusNewestPages: 10 });
+    expect(third).toMatchObject({ heliusPages: 6, heliusNewestPages: 6 });
     const fourth = await runTradeTapeJob({ helius, pumpFun: none.stub }, opts);
-    expect(fourth).toMatchObject({ heliusNewestPages: 5, partial: 1 });
+    expect(fourth).toMatchObject({ heliusNewestPages: 3, partial: 1 });
     expect(await prisma.tokenTradeTape.findUnique({ where: { tokenId: busy.id } })).toMatchObject({
       status: "partial",
       source: "helius",
-      calls: 30,
+      calls: 20,
     });
   });
 });

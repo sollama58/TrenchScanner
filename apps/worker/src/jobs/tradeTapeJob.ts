@@ -68,7 +68,7 @@ const logger = createLogger("trade-tape");
  * coins waited on Pump.fun's few calls a minute and mostly aged out unread), up to
  * HELIUS_NEWEST_MAX_PAGES a coin, stored as partial like Pump.fun's capped reads, or as a whole
  * tape when the read meets the launch side the hand-off had already read. These reads take at most
- * a third of the run's pages (HELIUS_NEWEST_SHARE), go to the coins in this order, and have their
+ * a fifth of the run's pages (HELIUS_NEWEST_SHARE), go to the coins in this order, and have their
  * own slot, so a new call is read from its launch first, with the whole budget, while one of them
  * is part read (user decision 2026-10-20, Helius audit):
  *  1. coins a user is trading (a TradingPosition opened within LOOKBACK_MS), anchored at the first
@@ -107,15 +107,19 @@ export const HELIUS_ESTIMATE_AFTER_PAGES = 10;
 const HELIUS_ESTIMATE_SPAN_PAGES = 5;
 export const HELIUS_BUSY_MARGIN = 2;
 /**
- * Pages a newest-first Helius read of a busy coin takes before it is stored as partial: 3,000
- * trades back from the window's end, 300 credits, half what Pump.fun's partial reads hold.
+ * Pages a newest-first Helius read of a busy coin takes before it is stored as partial: 2,000
+ * trades back from the window's end, 200 credits. 30 (3,000 trades) until the Helius credit audit
+ * of 2026-12-15 (owner decision "20 pages a coin, 4 a run"): with HELIUS_NEWEST_SHARE the lane reads
+ * as many coins a day as before (4 / 20 = 6 / 30) for two thirds of the credits, about 22k a day.
  */
-export const HELIUS_NEWEST_MAX_PAGES = 30;
+export const HELIUS_NEWEST_MAX_PAGES = 20;
 /**
  * Newest-first reads take at most one page in this many of the lane's run (rounded down: 20 pages a
- * run, at most 6), user decision 2026-10-20 (Helius audit). The rest stays the from-launch reads'.
+ * run, at most 4). 3 (at most 6) from the user decision of 2026-10-20 (Helius audit) until the
+ * Helius credit audit of 2026-12-15; see HELIUS_NEWEST_MAX_PAGES. The rest stays the from-launch
+ * reads', which take only what is waiting, so the pages this frees are not spent elsewhere.
  */
-export const HELIUS_NEWEST_SHARE = 3;
+export const HELIUS_NEWEST_SHARE = 5;
 /** Pages a run's newest-first reads may take, of the lane's `pagesPerRun`. */
 export const heliusNewestPagesPerRun = (pagesPerRun: number) => Math.floor(pagesPerRun / HELIUS_NEWEST_SHARE);
 /** A filter is narrow when it matched fewer distinct coins over this span... */
@@ -762,7 +766,7 @@ interface RunCounts {
   throttled: number;
   /** Coins left to Pump.fun as too busy for Helius (BUSY_SOURCE), also counted in failed. */
   handedOff: number;
-  /** Of heliusPages, the newest-first reads' (at most a third, HELIUS_NEWEST_SHARE). */
+  /** Of heliusPages, the newest-first reads' (at most a fifth, HELIUS_NEWEST_SHARE). */
   heliusNewestPages: number;
   /** Coins whose from-launch read started on a launch-buyer seed (launchTapeSeed.ts): its hit rate. */
   seeded: number;
@@ -974,7 +978,7 @@ async function runHeliusLane(
     budget -= 1;
     if (!(await readHeliusPage(deps, "helius", counts, now))) return;
   }
-  // Then the spare pages, newest first from the window's end, up to a third of the run's.
+  // Then the spare pages, newest first from the window's end, up to a fifth of the run's.
   let newest = Math.min(budget, heliusNewestPagesPerRun(pagesPerRun));
   while (newest > 0 && deps.helius.gtfaUsable) {
     if (!state.heliusNewest) {
