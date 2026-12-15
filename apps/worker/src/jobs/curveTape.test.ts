@@ -1098,6 +1098,44 @@ describe("curve tape", () => {
       expect(takeCurveTapeStats(NOW + 75_000)).toMatchObject({ pools: 1, poolsStreamed: 0 });
     });
 
+    it("reads every polled pool's account in a round one goes out anyway, so their minutes line up", async () => {
+      // Helius credit audit 2026-12-15: each pool kept its own minute from its first read, so with
+      // ~50 pools nearly every round sent an account read for one or two of them.
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false });
+      stop = s.stop;
+      const OTHER = "BVXVMquVbi7CtKVP3nE6TMYHwtTmRo4sQni6omFPpump";
+      const done = new Set<string>();
+      s.reader.getCurveStatesBatch.mockImplementation(async (curves: string[]) => {
+        s.reads.push(curves);
+        return new Map(
+          curves.map((c) => [c, done.has(c) ? { ...state(0), complete: true } : state(1)] as const),
+        );
+      });
+      const both = [POOL, pumpSwapPoolOf(OTHER)!].sort();
+      const accountReads = () => s.getPoolVaultsBatch.mock.calls.map((c) => [...c[0].keys()].sort());
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      done.add(pumpCurveAddressOf(MINT)!);
+      for (let t = 5_000; t <= 25_000; t += 5_000) await round(NOW + t);
+      expect(accountReads()).toEqual([[POOL]]);
+      // A second coin, already complete when it is followed 30 s later: its pool a few rounds on.
+      done.add(pumpCurveAddressOf(OTHER)!);
+      followYoungCurves(
+        [{ ...young, mintAddress: OTHER, firstSeenAt: new Date(NOW + 30_000) }],
+        NOW + 30_000,
+      );
+      for (let t = 30_000; t <= 45_000; t += 5_000) await round(NOW + t);
+      // The new pool's first account read carries the older one's too.
+      expect(accountReads()).toEqual([[POOL], both]);
+      const firstBoth = s.getPoolVaultsBatch.mock.calls.length;
+      const balances = s.getTokenAmountsBatch.mock.calls.length;
+      // A minute of rounds: one account read for both pools at their shared minute, not one at each
+      // pool's own; the vaults' balances every round as before.
+      for (let t = 50_000; t <= 120_000; t += 5_000) await round(NOW + t);
+      expect(accountReads().slice(firstBoth)).toEqual([both]);
+      expect(s.getTokenAmountsBatch.mock.calls.length - balances).toBe(15);
+    });
+
     it("lets the pools go before the curves when the stream nears its pace", async () => {
       const s = graduated(NOW + 1_000);
       stop = s.stop;

@@ -406,6 +406,8 @@ export const POOL_PACE_SHARE = 0.6;
  * (POOL_READ_MS) reads it too. The vaults' balances, which carry every trade, are read each round.
  */
 export const POOL_ACCOUNT_READ_MS = 60_000;
+/** Keys a getMultipleAccounts call carries (HeliusClient.getMultipleAccounts, GMA_MAX_KEYS). */
+const READ_CHUNK = 100;
 
 /** Whether the pools stay off the stream: paused for the pace, or turned off (owner decision 2026-12-12). */
 const poolsOffStream = (): boolean => poolsPaused || cfg?.poolStream === false;
@@ -1397,10 +1399,31 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
   stats.checked += checking.size;
   sweepChecked += checking.size;
   if (toRead.size === 0 && balancesOnly.size === 0) return;
+  // Polled pools ride along with an account read that goes out anyway (Helius credit audit
+  // 2026-12-15). Each kept its own minute from when it was first read, so with ~50 pools nearly
+  // every round sent an account read for one or two of them (122 of 149 rounds, 12-15 18:00 UTC,
+  // ~14k credits a day). Up to the spare keys of the call's last chunk, oldest read first: never an
+  // extra call, every pool's account still at most POOL_ACCOUNT_READ_MS old (fresher when it rides),
+  // and their minutes line up, so most rounds need no account read at all.
+  const riding = new Set<string>();
+  if (toRead.size > 0 && balancesOnly.size > 0) {
+    let spare = Math.ceil(toRead.size / READ_CHUNK) * READ_CHUNK - toRead.size;
+    const oldestFirst = [...balancesOnly.keys()].sort(
+      (a, b) => (pools.get(a)?.accountReadAt ?? 0) - (pools.get(b)?.accountReadAt ?? 0),
+    );
+    for (const mint of oldestFirst) {
+      const p = pools.get(mint);
+      if (spare <= 0 || !p) break;
+      toRead.set(p.address, { mint, quoteMint: WRAPPED_SOL_MINT });
+      balancesOnly.delete(mint);
+      riding.add(mint);
+      spare -= 1;
+    }
+  }
   // The pool accounts first (their vaults and virtual reserve), then the vaults' balances.
   const accounts: Awaited<ReturnType<NonNullable<CurveReader["getPoolVaultsBatch"]>>> =
     toRead.size > 0 ? await reader.getPoolVaultsBatch(toRead) : new Map();
-  stats.readCalls += Math.ceil(toRead.size / 100);
+  stats.readCalls += Math.ceil(toRead.size / READ_CHUNK);
   const vaultsOf = new Map<string, PoolVaults>(balancesOnly);
   for (const [address, { mint }] of toRead) {
     const p = pools.get(mint);
@@ -1414,6 +1437,11 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
         if (noPool.size >= MAX_DONE) noPool.clear();
         noPool.add(mint);
       }
+      continue;
+    }
+    // A pool that rode along keeps its round's balances whatever its account read did.
+    if (riding.has(mint) && (!vaults || vaults === "failed")) {
+      vaultsOf.set(mint, p.vaults!);
       continue;
     }
     if (!vaults || vaults === "failed") continue;
