@@ -13,6 +13,8 @@ export default tseslint.config(
       "packages/core/prisma/migrations/**",
       // Throwaway verification scripts - see .gitignore.
       ".preview/**",
+      // An audit's analysis scripts, kept as the record behind its numbers (docs/audits/*/scripts).
+      "docs/audits/*/scripts/**",
     ],
   },
   js.configs.recommended,
