@@ -259,13 +259,17 @@ export interface TransferGroup {
  * that feeds display and an input with no measured lift (`transferredSupplyPct` AUC 0.515 on 38%
  * coverage; audit 2026-11-02, Helius cut C, owner decision). A coin's transfer links arrive when it
  * is opened or called, as the 10-24 "full info for a coin a user opens" decision has it.
+ * With `calledToo` false (HOLDER_TRANSFERS_FOR_CALLED=false; owner decision 2026-12-15, Helius
+ * credit audit "Transfers: opened maps only"), only the open maps' coins: a called coin's transfer
+ * links then arrive when someone opens its map.
  */
 export function transferReadGroups<G extends TransferGroup>(
   groups: readonly G[],
   watched: ReadonlySet<string>,
   called: ReadonlySet<string>,
+  calledToo = true,
 ): G[] {
-  return groups.filter((g) => watched.has(g.mintAddress) || called.has(g.mintAddress));
+  return groups.filter((g) => watched.has(g.mintAddress) || (calledToo && called.has(g.mintAddress)));
 }
 
 /**
