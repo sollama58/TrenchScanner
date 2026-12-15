@@ -306,6 +306,34 @@ describe.skipIf(!dbAvailable)("closing read", () => {
     expect(again.closingCredits).toBe(0);
   });
 
+  it("reads a closed seller's account under the mint's own program only, when the holder read names it", async () => {
+    // Helius credit audit 2026-12-15: the other program's associated account never exists.
+    const token = await seedTape(2_500);
+    const mint = token.mintAddress;
+    const sells = [
+      chainTx(mint, WINDOW_END + 2 * 3_600_000, seller, 50_000_000, 20_000_000, 0.4e9),
+      chainTx(mint, WINDOW_END + 5 * 3_600_000, seller, 20_000_000, 0, 0.1e9),
+    ];
+    const asked: string[] = [];
+    const base = heliusFor(mint, sells, asked);
+    const helius: ClosingHelius = {
+      ...base,
+      getTopHoldersBatch: async (mints, n) => {
+        const found = await base.getTopHoldersBatch(mints, n);
+        return new Map([...found].map(([m, r]) => [m, r.status === "found" ? { ...r, program: LEGACY } : r]));
+      },
+    };
+    const c = counts();
+    await runClosingLane({ helius }, { budget: 30, floorUsd: 4_000 }, c, () => NOW);
+    expect(asked).toEqual([associatedTokenAddress(seller, mint, LEGACY)]);
+    // One signature read fewer; the same sells folded in.
+    expect(c).toMatchObject({ closingDone: 1, closingSellers: 1, closingCredits: 5 });
+    const row = await prisma.tokenWalletActivity.findFirstOrThrow({
+      where: { tokenId: token.id, wallet: seller },
+    });
+    expect(row).toMatchObject({ sells: 2, tokensSold: 50_000_000, heldAtAnchor: 50_000_000 });
+  });
+
   it("waits on a coin still over the floor, and judges a coin with no market dead", async () => {
     const alive = await seedTape(50_000);
     const gone = await seedTape(null);
