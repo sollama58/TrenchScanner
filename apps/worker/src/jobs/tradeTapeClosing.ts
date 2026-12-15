@@ -69,7 +69,7 @@ const FRESH_MCAP_MS = 30 * 60_000;
 const MCAP_LOOKUPS_PER_RUN = 30;
 /** Taped coins looked at per run for one to close. */
 const CANDIDATES_PER_RUN = 200;
-/** Both token programs: a closed account's program is not known, so both associated accounts are read. */
+/** Both token programs: when the mint's own is not known, both associated accounts are read. */
 const TOKEN_PROGRAMS = [
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
@@ -346,10 +346,17 @@ async function markFailed(coin: ClosingCoin, credits: number, nowMs: number) {
   });
 }
 
-/** A wallet's associated account of a coin under either program; none for an address that won't derive. */
-function associatedAccountsOf(wallet: string, mint: string): string[] {
+/**
+ * A wallet's associated account of a coin under the mint's own program, or under either when that
+ * is not known; none for an address that won't derive. A coin's token accounts all belong to its
+ * mint's program, so the other program's associated account never exists and its signature list is
+ * empty: reading it cost ~20 of a closed coin's ~72 credits (Helius credit audit 2026-12-15).
+ */
+function associatedAccountsOf(wallet: string, mint: string, program?: string): string[] {
+  const programs =
+    program && (TOKEN_PROGRAMS as readonly string[]).includes(program) ? [program] : TOKEN_PROGRAMS;
   try {
-    return TOKEN_PROGRAMS.map((p) => associatedTokenAddress(wallet, mint, p));
+    return programs.map((p) => associatedTokenAddress(wallet, mint, p));
   } catch {
     return [];
   }
@@ -409,12 +416,15 @@ export async function closeCoin(
   const sellers = sellersOf(rows, nowTokens);
   counts.closingSellers += sellers.length;
 
-  // Each seller's accounts of the coin: the ones it still has, else its associated account under
-  // either program (the history of a closed account can still be read).
+  // Each seller's accounts of the coin: the ones it still has, else its associated account under the
+  // mint's program (the history of a closed account can still be read).
   const accountsOf = new Map(
     sellers.map((r) => {
       const own = accountsNow.get(r.wallet) ?? [];
-      return [r.wallet, own.length > 0 ? own : associatedAccountsOf(r.wallet, coin.mint)] as const;
+      return [
+        r.wallet,
+        own.length > 0 ? own : associatedAccountsOf(r.wallet, coin.mint, holders.program),
+      ] as const;
     }),
   );
   const reads = [...accountsOf.values()].flat().map((address) => ({ address }));

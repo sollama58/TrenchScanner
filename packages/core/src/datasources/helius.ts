@@ -285,6 +285,8 @@ export type TopHoldersResult =
       holders: { owner: string; pct: number; accounts?: string[] }[];
       /** The coin's raw supply (base units), as a decimal string. */
       supply?: string;
+      /** The mint's token program (its account's owner): every token account of the coin is under it. */
+      program?: string;
     }
   /** `reason`: which step failed, for the heartbeat's error (the Pro holder scan). */
   | { status: "failed"; reason?: string };
@@ -1430,7 +1432,7 @@ export class HeliusClient {
       out.set(
         mint,
         holders
-          ? { status: "found", holders, supply: supply.toString() }
+          ? { status: "found", holders, supply: supply.toString(), program: programOf.get(mint)! }
           : { status: "failed", reason: "zero supply" },
       );
     }

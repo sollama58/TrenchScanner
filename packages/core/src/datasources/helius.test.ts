@@ -1019,6 +1019,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect(result.get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     expect(seen.map((c) => c.method)).toEqual(["getMultipleAccounts", "getProgramAccountsV2"]);
@@ -1052,6 +1053,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect(result.get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [
         { owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] },
         { owner: OTHER, pct: 2, accounts: [`acct-${OTHER}`] },
@@ -1089,6 +1091,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     await client.getTopHoldersBatch(["mintA"], 25);
@@ -1113,6 +1116,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")).toEqual({
@@ -1136,6 +1140,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")?.status).toBe("found");
@@ -1156,6 +1161,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     expect((await client.getTopHoldersBatch(["mintA"], 25)).get("mintA")).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     expect(seen).toEqual(["getMultipleAccounts", "getProgramAccounts"]);
@@ -1228,6 +1234,7 @@ describe("HeliusClient.getTopHoldersBatch", () => {
     ).toEqual({
       status: "found",
       supply: "1000",
+      program: TOKEN_2022,
       holders: [{ owner: WALLET, pct: 15, accounts: [`acct-${WALLET}`] }],
     });
     const other = await serve(null);
