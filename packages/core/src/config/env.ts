@@ -489,6 +489,13 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  // With the pools polled: how often a pool whose vault balances have not moved for 5 minutes is
+  // read, instead of every round (owner decision 2026-12-15, Helius credit audit "Idle pools every
+  // 30 s"; 30 is the chosen value). A read that finds them moved puts the pool back on every round.
+  // A dead pool that revives shows on its chart and exit-lab path up to this late. It saves a call
+  // only when the pools' vaults fill more than one getMultipleAccounts (over 50 pools): ~8k credits
+  // a day at the 12-15 count. 0: every round, as before.
+  CURVE_TAPE_IDLE_POOL_SECONDS: z.coerce.number().int().min(0).default(0),
   CURVE_TAPE_POLL_SECONDS: z.coerce.number().min(1).default(5),
   CURVE_TAPE_POLL_MAX_MINTS: z.coerce.number().int().nonnegative().default(100),
   // The price path recorder (worker's jobs/pricePathRecorder.ts, user ask 2026-10-18): when the curve

@@ -73,6 +73,7 @@ function setup(
     newLaunches?: () => string[];
     screenLaunches?: (mints: string[]) => Promise<string[]>;
     poolStream?: boolean;
+    idlePoolSeconds?: number;
   } = {},
 ) {
   const reads: string[][] = [];
@@ -946,7 +947,7 @@ describe("curve tape", () => {
         ),
         getTokenAmountsBatch: vi.fn(
           async (accounts: string[]) =>
-            new Map(accounts.map((a) => [a, a === VAULTS.base ? 1e15 : 2e15] as const)),
+            new Map<string, number>(accounts.map((a) => [a, a === VAULTS.base ? 1e15 : 2e15] as const)),
         ),
       };
       Object.assign(s.reader, pools);
@@ -1134,6 +1135,51 @@ describe("curve tape", () => {
       for (let t = 50_000; t <= 120_000; t += 5_000) await round(NOW + t);
       expect(accountReads().slice(firstBoth)).toEqual([both]);
       expect(s.getTokenAmountsBatch.mock.calls.length - balances).toBe(15);
+    });
+
+    it("with idle pools on, reads a pool unmoved for 5 minutes every 30 s until it moves", async () => {
+      // Owner decision 2026-12-15 (Helius credit audit, "Idle pools every 30 s").
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false, idlePoolSeconds: 30 });
+      stop = s.stop;
+      let quote = 2e15;
+      s.getTokenAmountsBatch.mockImplementation(
+        async (accounts: string[]) =>
+          new Map(accounts.map((a) => [a, a === VAULTS.base ? 1e15 : quote] as const)),
+      );
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      await round(NOW + 10_000); // the pool's first read: balances as of 10 s
+      const balanceReads = (from: number, to: number) => {
+        const before = s.getTokenAmountsBatch.mock.calls.length;
+        return (async () => {
+          for (let t = from; t <= to; t += 5_000) await round(NOW + t);
+          return s.getTokenAmountsBatch.mock.calls.length - before;
+        })();
+      };
+      // Unmoved, but not yet for 5 minutes: every round.
+      expect(await balanceReads(15_000, 305_000)).toBe(59);
+      // Idle from 310 s: the next 2 minutes read it every 30 s (its account minute among them).
+      expect(await balanceReads(310_000, 425_000)).toBe(4);
+      // A trade moves a vault: the next read sees it, and the pool is read every round again.
+      quote = 3e15;
+      expect(await balanceReads(430_000, 455_000)).toBeGreaterThanOrEqual(1);
+      expect(await balanceReads(460_000, 485_000)).toBe(6);
+    });
+
+    it("without idle pools, reads an unmoved pool every round", async () => {
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false });
+      stop = s.stop;
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      await round(NOW + 10_000);
+      for (let t = 15_000; t <= 305_000; t += 5_000) await round(NOW + t);
+      const before = s.getTokenAmountsBatch.mock.calls.length;
+      for (let t = 310_000; t <= 425_000; t += 5_000) await round(NOW + t);
+      expect(s.getTokenAmountsBatch.mock.calls.length - before).toBe(24);
     });
 
     it("lets the pools go before the curves when the stream nears its pace", async () => {
