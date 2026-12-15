@@ -11,6 +11,7 @@ import {
   linkedWallets,
   prisma,
   WALLET_DORMANT_GAP_MS,
+  withApiFeature,
   type HeliusClient,
   type CexFundedReading,
   type KnownFunder,
@@ -19,6 +20,10 @@ import {
 import { Prisma } from "@prisma/client";
 import { FailureBackoff } from "./failureBackoff.js";
 import { SettledAnswers } from "./settledAnswers.js";
+
+/** Meter labels nested under the caller's stage (Helius credit audit 2026-12-15): see readTopHolders. */
+export const TOP_HOLDERS_FEATURE = "topHolders";
+export const HOT_FUNDERS_FEATURE = "hotFunders";
 
 const logger = createLogger("linked-wallets");
 
@@ -300,7 +305,7 @@ export async function resolveLinkedWallets(
     })
     .slice(0, opts.maxNewLookups);
   if (toCheck.length > 0) {
-    const activity = await helius.getFunderActivityBatch(toCheck);
+    const activity = await withApiFeature(HOT_FUNDERS_FEATURE, () => helius.getFunderActivityBatch(toCheck));
     calls.getSignaturesForAddress += toCheck.length;
     const rows: { address: string; fullPageSpanMs: number | null; hot: boolean; checkedAt: Date }[] = [];
     for (const f of toCheck) {
@@ -489,7 +494,7 @@ const MAX_WIDE_LISTS = 1_000;
  * for the set (rememberNativeSol). A quiet keep and a streamed token-balance update do not.
  * Answers how many mints it asked about on each budget.
  */
-export async function readTopHolders(
+async function readTopHoldersUnlabelled(
   groups: LinkedGroup[],
   helius: Pick<HeliusClient, "getTopHoldersBatch"> & {
     /**
@@ -638,6 +643,17 @@ export async function readTopHolders(
   }
   await rememberNativeSol(due, helius, readAt);
   return counts;
+}
+
+/**
+ * readTopHoldersUnlabelled with its reads metered as `<caller's stage>/topHolders` (Helius credit
+ * audit 2026-12-15): the top-25 list reads, the hot-funder checks, holder transfers and the funder
+ * walks all landed on one `scan/linkedWallets` line, 74.7k credits a day the meter couldn't split.
+ */
+export function readTopHolders(
+  ...args: Parameters<typeof readTopHoldersUnlabelled>
+): ReturnType<typeof readTopHoldersUnlabelled> {
+  return withApiFeature(TOP_HOLDERS_FEATURE, () => readTopHoldersUnlabelled(...args));
 }
 
 /**

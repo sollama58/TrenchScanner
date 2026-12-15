@@ -609,7 +609,9 @@ export class LiveCurves {
   private async seed(waitMs: number, asked?: readonly Followed[]): Promise<void> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
-      this.seedRound(asked),
+      // Filed as the loop's reads, not the asking route's (Helius credit audit 2026-12-15: ~4k
+      // credits a day under /live/market, the chart and Pro trades; the governor sheds by label).
+      withOwnApiFeature("live-curves", () => this.seedRound(asked)),
       new Promise((r) => {
         timer = setTimeout(r, waitMs);
       }),

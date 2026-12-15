@@ -2165,10 +2165,12 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
   const mintAuthorities = await resolveMintAuthorities(needsAuthorityLookup, deps.helius, env);
   lap("mintAuthority");
   // Every quote stored with its ticker, never a bare mint (quoteSymbols.ts).
-  await resolveQuoteSymbols(candidates, deps.helius).catch((err) =>
+  // Their own stage label: the backfill finishes later and was filed under whichever stage lap()
+  // named next (Helius credit audit 2026-12-15: DAS getAssetBatch under scan/pumpLaunch).
+  await withApiFeature("quoteSymbols", () => resolveQuoteSymbols(candidates, deps.helius)).catch((err) =>
     logger.warn("quote tickers failed", { error: String(err) }),
   );
-  void backfillQuoteSymbols(deps.helius).catch((err) =>
+  void withApiFeature("quoteSymbols", () => backfillQuoteSymbols(deps.helius)).catch((err) =>
     logger.warn("quote ticker backfill failed", { error: String(err) }),
   );
   // A coin the data in hand fails on LP or authorities is checked for on-chain proof that it is a

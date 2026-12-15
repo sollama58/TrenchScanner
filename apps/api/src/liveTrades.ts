@@ -374,7 +374,9 @@ export class LiveTrades {
       };
       this.followed.set(mint, f);
       this.ensureRunning();
-      void this.readPools(now);
+      // The loop's own label, not the route that happened to follow the coin first (Helius credit
+      // audit 2026-12-15: ~1k credits a day filed under a route; the governor sheds by label).
+      void withOwnApiFeature("live-trades", () => this.readPools(now));
     }
     f.askedAt = now;
     this.stream?.watch(CURVE_PREFIX + mint, [f.curve], now, "logs");

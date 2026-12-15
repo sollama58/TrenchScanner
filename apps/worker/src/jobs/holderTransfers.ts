@@ -7,6 +7,7 @@ import {
   prisma,
   sharedSignatures,
   transferMovesOf,
+  withApiFeature,
   type ChainTx,
   type HeliusClient,
   type HolderTransfersReading,
@@ -301,7 +302,7 @@ function holdersOf(
  * to cover waits for it (streamWaits) and leaves the budget to the next coin. Answers how many of
  * each it sent, so a caller reading in several passes can hold them all to one budget. Never rejects.
  */
-export async function resolveHolderTransfers(
+async function resolveHolderTransfersUnlabelled(
   groups: readonly TransferGroup[],
   helius: Pick<HeliusClient, "getAccountSignaturesBatch" | "getTransactionsBatch">,
   opts: { maxSignatureReads: number; maxTxReads: number; nowMs?: number },
@@ -402,6 +403,16 @@ export async function resolveHolderTransfers(
     logger.warn("holder transfer transaction reads failed", { txs: wanted.size, error: String(err) });
   }
   return spent;
+}
+
+/** Meter label for the transfer reads, nested under the caller's stage (linkedWallets.ts readTopHolders). */
+export const HOLDER_TRANSFERS_FEATURE = "holderTransfers";
+
+/** resolveHolderTransfersUnlabelled with its reads metered as `<caller's stage>/holderTransfers`. */
+export function resolveHolderTransfers(
+  ...args: Parameters<typeof resolveHolderTransfersUnlabelled>
+): ReturnType<typeof resolveHolderTransfersUnlabelled> {
+  return withApiFeature(HOLDER_TRANSFERS_FEATURE, () => resolveHolderTransfersUnlabelled(...args));
 }
 
 /**

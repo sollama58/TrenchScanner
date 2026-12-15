@@ -5,6 +5,7 @@ import {
   createLogger,
   CURVE_GAP_MS,
   saveCandleChunks,
+  withOwnApiFeature,
   type CandleChunkRow,
   type CandleStoreSource,
   type CurveTape,
@@ -247,7 +248,8 @@ const UNPRICED_LOG_EVERY_MS = 5 * 60_000;
  */
 export function startCurveCandles(config: WriterConfig) {
   cfg = config;
-  timer = setInterval(() => void flushCurveCandles(), FLUSH_MS);
+  // Its own meter label: on a bare timer its decimals reads were filed under `worker-scanner`.
+  timer = setInterval(() => void withOwnApiFeature("curve-candles", () => flushCurveCandles()), FLUSH_MS);
   timer.unref?.();
   return async () => {
     if (timer) clearInterval(timer);
