@@ -213,8 +213,33 @@ const NO_STATS: Stats = {
 };
 let stats: Stats = { ...NO_STATS };
 
+/** Where a recent launch's creation time comes from (the Helius launch feed), or null. */
+let launchTimeRelay: ((mint: string) => number | undefined) | null = null;
+
+/**
+ * Sets where TOKENSAGE_LAUNCH_FEED_HINT reads a launch's creation time from: the Helius launch
+ * feed's CreateEvent clock (index.ts). Null: no hint is added.
+ */
+export function setLaunchTimeRelay(relay: ((mint: string) => number | undefined) | null): void {
+  launchTimeRelay = relay;
+}
+
+/**
+ * The hints with the launch feed's creation time as created_at when they carry none and
+ * TOKENSAGE_LAUNCH_FEED_HINT is on (Helius credit audit 2026-12-15): TokenSage otherwise walks the
+ * coin's on-chain history for the same timestamp. A hint already holding a launch time (the Token
+ * row's launchedAt, tokenSageHints) keeps it.
+ */
+function withLaunchHint(mintAddress: string, env: Env, hints?: TokenSageHints): TokenSageHints | undefined {
+  if (!env.TOKENSAGE_LAUNCH_FEED_HINT || hints?.created_at || !launchTimeRelay) return hints;
+  const atMs = launchTimeRelay(mintAddress);
+  if (atMs === undefined || !Number.isFinite(atMs) || atMs <= 0) return hints;
+  return { ...hints, created_at: new Date(atMs).toISOString() };
+}
+
 /** Test hook. */
 export function resetTokenSage(): void {
+  launchTimeRelay = null;
   wanted.clear();
   pending.clear();
   settled.clear();
@@ -287,6 +312,7 @@ export function noteNarrativeWanted(
   if (!tokenSageEnabled(env)) return;
   const now = Date.now();
   if (settledCovers(mintAddress, depth, now)) return;
+  hints = withLaunchHint(mintAddress, env, hints);
   const cooling = notFoundUntil.get(mintAddress);
   if (cooling !== undefined) {
     if (now < cooling) return;

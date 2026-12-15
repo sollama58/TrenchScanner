@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PUMP_FUN_MINT_AUTHORITY } from "@trenchscanner/core";
+import { PUMP_FUN_MINT_AUTHORITY, launchesFromLogs } from "@trenchscanner/core";
 import { HeliusLaunchFeed, LAUNCH_FEED_KEY } from "./heliusLaunchFeed.js";
 
 const PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
@@ -77,6 +77,12 @@ describe("HeliusLaunchFeed", () => {
     // Its Mayhem flag, off the CreateEvent, outlives the drain for the relay; an unseen mint has none.
     expect(feed.relayedMayhem(MINT)).toBe(true);
     expect(feed.relayedMayhem("55C6RnbP2HjM6VVC5TDqnkyDJg7efsoD9zi16RzWpump")).toBeUndefined();
+    // So does its creation time, the CreateEvent's own clock (not the delivery time), for
+    // TokenSage's created_at hint.
+    const createdAtMs = launchesFromLogs(CREATE)[0]!.atMs;
+    expect(createdAtMs).toBeGreaterThan(1_700_000_000_000);
+    expect(feed.relayedLaunchAt(MINT)).toBe(createdAtMs);
+    expect(feed.relayedLaunchAt("55C6RnbP2HjM6VVC5TDqnkyDJg7efsoD9zi16RzWpump")).toBeUndefined();
     // Counters reset; the age counts on, and an uncovered key reads 0.
     const quiet = new HeliusLaunchFeed(fakeStream(false));
     quiet.start(1_000);
