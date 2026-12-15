@@ -1295,6 +1295,7 @@ async function main() {
             // as a failed read and push its coin to Pump.fun for good.
             heliusPagesPerRun: heliusShedsFeature("trade-tape") ? 0 : env.TRADE_TAPE_HELIUS_PAGES_PER_RUN,
             heliusSamplesPerDay: HELIUS_SAMPLES_PER_DAY,
+            sampleProbe: env.TRADE_TAPE_SAMPLE_PROBE,
             heliusCalledShare: env.TRADE_TAPE_HELIUS_CALLED_SHARE,
             pumpFunCallsPerRun: env.TRADE_TAPE_PUMPFUN_CALLS_PER_RUN,
             closingCreditsPerRun: heliusShedsFeature("trade-tape")
