@@ -721,6 +721,15 @@ const envSchema = z.object({
   // audit, owner decision "Closing cap and half the tapes"): ~21k a day; the later sells fold in
   // more slowly. 0 turns it off.
   TRADE_TAPE_CLOSING_CREDITS_PER_RUN: z.coerce.number().int().nonnegative().default(15),
+  // An uncalled sample's Helius read starts with one 10-credit signatures page, and a sample it
+  // shows busy is marked busy without reading its launch side (worker's tradeTapeJob.ts
+  // probeLooksBusy: the same rule the read applies at its tenth page). Owner decision 2026-12-15
+  // (Helius credit audit, "Busy samples probe"): ~2.3k credits a day; ~27 uncalled coins a day lose
+  // their launch-side 1-s candles. Off: read as before.
+  TRADE_TAPE_SAMPLE_PROBE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   // The share of called coins the trade tape's Helius lane reads from the launch (tradeTapeJob.ts
   // mintShareSlot: a fixed half by mint hash), from 0 to 1. Coins a user traded or a narrow filter
   // matched are read whatever their slot; the rest wait on Pump.fun's free lane. 0.5 since
@@ -1421,6 +1430,13 @@ const envSchema = z.object({
   // from 12-02 until it read version 1 transactions about half those walks failed, leaving lineage,
   // X-reuse and wave inputs null on ~15% of decided coins. Only the hint changes: our Token row,
   // the screen and our own inputs never read it. Off: TokenSage reads the chain as before.
+  // The api's wallet names (Helius's identity API, 100 credits a call however many wallets it
+  // carries): a list bringing this many unnamed wallets at once (a holder list, a bubble map) is
+  // read straight away; fewer wait up to a minute to share a call (walletIdentity.ts askNowAt).
+  // 100, one full call, is the owner's choice of 2026-12-15 (Helius credit audit, "Wallet-name
+  // batching": up to ~2.6k credits a day; a new holder list's names can then take up to a minute).
+  // 20: as before.
+  WALLET_NAMES_ASK_NOW_AT: z.coerce.number().int().min(1).max(100).default(20),
   TOKENSAGE_LAUNCH_FEED_HINT: z
     .enum(["true", "false"])
     .default("false")

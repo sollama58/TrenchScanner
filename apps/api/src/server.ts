@@ -864,7 +864,11 @@ export async function buildServer(
   const walletLive = walletHelius ? new WalletLiveReader(walletHelius) : null;
   // Helius's name for it (exchanges, protocols, services): its identity API, on paid plans.
   const walletIdentity = env.HELIUS_API_KEY
-    ? new WalletIdentityReader(new HeliusIdentityClient(env.HELIUS_API_KEY), {}, prismaIdentityStore())
+    ? new WalletIdentityReader(
+        new HeliusIdentityClient(env.HELIUS_API_KEY),
+        { askNowAt: env.WALLET_NAMES_ASK_NOW_AT },
+        prismaIdentityStore(),
+      )
     : null;
   app.addHook("onClose", async () => walletIdentity?.stop());
   await app.register(registerWalletRoutes, {

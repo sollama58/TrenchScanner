@@ -2816,6 +2816,60 @@ export class HeliusClient {
   }
 
   /**
+   * The block times (ms) of a mint's first WALLET_SIGNATURES_PAGE (1,000) succeeded transactions,
+   * oldest first, up to `untilBlockTime` (unix seconds): one 10-credit getTransactionsForAddress
+   * signatures page holding the same transactions, in the same order, as the first ten pages of
+   * getMintTransactionsPage. `more` when there are more before `untilBlockTime`. The trade tape's
+   * busy probe for uncalled samples (tradeTapeJob.ts probeLooksBusy). Helius-only: "unsupported"
+   * elsewhere.
+   */
+  async getMintSignatureTimes(
+    mint: string,
+    opts: { untilBlockTime?: number } = {},
+  ): Promise<
+    { status: "ok"; timesMs: number[]; more: boolean } | { status: "unsupported" } | { status: "failed" }
+  > {
+    if (!this.gtfaUsable) return { status: "unsupported" };
+    const responses = await this.sendBatch<TransactionsForAddressResult>(
+      [
+        {
+          id: mint,
+          method: "getTransactionsForAddress",
+          params: [
+            mint,
+            {
+              transactionDetails: "signatures",
+              sortOrder: "asc",
+              limit: WALLET_SIGNATURES_PAGE,
+              filters: {
+                status: "succeeded",
+                ...(opts.untilBlockTime !== undefined ? { blockTime: { lte: opts.untilBlockTime } } : {}),
+              },
+            },
+          ],
+        },
+      ],
+      20_000,
+    );
+    const res = responses.get(mint);
+    if (res?.error?.code === RPC_METHOD_NOT_FOUND) {
+      this.gtfaUnavailable = true;
+      return { status: "unsupported" };
+    }
+    if (!res || res.error || !Array.isArray(res.result?.data)) {
+      if (res?.error) logger.warn("rpc error on mint signatures page", { mint, error: res.error });
+      return { status: "failed" };
+    }
+    const data = res.result.data;
+    const timesMs = data.map((d) => (typeof d.blockTime === "number" ? d.blockTime * 1000 : 0));
+    return {
+      status: "ok",
+      timesMs,
+      more: data.length >= WALLET_SIGNATURES_PAGE && Boolean(res.result.paginationToken),
+    };
+  }
+
+  /**
    * One page of any address's transactions, oldest first, with full details: New Pairs'
    * graduation detectors read a launchpad's migration marker account this way
    * (newPairs/discover.ts). getTransactionsForAddress, failed ones filtered out, up to 100 a page
