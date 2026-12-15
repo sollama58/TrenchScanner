@@ -1074,7 +1074,7 @@ function startLinkedWalletStage(
     // (holderTransfers.ts; never rejects), for the coins whose bubble map is open and the coins a
     // model called, so their transfer links follow their new holders too. Not for every coin about
     // to be decided on (Helius cut C, owner decision 2026-11-02: see transferReadGroups).
-    const transferGroups = transferReadGroups(part, watched, wideMints);
+    const transferGroups = transferReadGroups(part, watched, wideMints, env.HOLDER_TRANSFERS_FOR_CALLED);
     const transfers =
       transferGroups.length > 0
         ? resolveHolderTransfers(transferGroups, helius, {

@@ -574,4 +574,9 @@ describe("transferReadGroups (Helius cut C, 2026-11-02)", () => {
   it("reads nothing when no coin is open or called", () => {
     expect(transferReadGroups(groups, new Set(), new Set())).toEqual([]);
   });
+
+  it("reads only the open maps' coins when called coins are left out (Helius audit 2026-12-15)", () => {
+    const read = transferReadGroups(groups, new Set(["opened"]), new Set(["called"]), false);
+    expect(read.map((g) => g.mintAddress)).toEqual(["opened"]);
+  });
 });
