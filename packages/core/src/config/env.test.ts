@@ -99,9 +99,9 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
-  it("reads a list of 20 unnamed wallets at once unless WALLET_NAMES_ASK_NOW_AT says more (Helius audit 2026-12-15)", () => {
+  it("waits for a full call of unnamed wallets unless WALLET_NAMES_ASK_NOW_AT says fewer (Helius audit 2026-12-15)", () => {
     resetEnvCacheForTests();
-    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WALLET_NAMES_ASK_NOW_AT).toBe(20);
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WALLET_NAMES_ASK_NOW_AT).toBe(100);
     resetEnvCacheForTests();
     expect(
       loadEnv({ DATABASE_URL: "postgres://x", WALLET_NAMES_ASK_NOW_AT: "100" }).WALLET_NAMES_ASK_NOW_AT,
@@ -112,9 +112,9 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
-  it("keeps the worker's supply readings 60 s unless WORKER_MINT_SUPPLY_TTL_SECONDS says (Helius audit 2026-12-15)", () => {
+  it("keeps the worker's supply readings 15 minutes unless WORKER_MINT_SUPPLY_TTL_SECONDS says (Helius audit 2026-12-15)", () => {
     resetEnvCacheForTests();
-    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WORKER_MINT_SUPPLY_TTL_SECONDS).toBe(60);
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WORKER_MINT_SUPPLY_TTL_SECONDS).toBe(900);
     resetEnvCacheForTests();
     expect(
       loadEnv({ DATABASE_URL: "postgres://x", WORKER_MINT_SUPPLY_TTL_SECONDS: "900" })
@@ -122,6 +122,24 @@ describe("loadEnv", () => {
     ).toBe(900);
     resetEnvCacheForTests();
     expect(() => loadEnv({ DATABASE_URL: "postgres://x", WORKER_MINT_SUPPLY_TTL_SECONDS: "0" })).toThrow();
+    resetEnvCacheForTests();
+  });
+
+  it("re-reads the 12-12 outage's give-ups by default, and none when told off (Helius audit 2026-12-15)", () => {
+    resetEnvCacheForTests();
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).TRADE_TAPE_RETRY_GAVE_UP_WINDOW).toEqual({
+      fromMs: Date.parse("2026-12-12T04:00:00Z"),
+      toMs: Date.parse("2026-12-12T16:00:00Z"),
+    });
+    resetEnvCacheForTests();
+    expect(
+      loadEnv({ DATABASE_URL: "postgres://x", TRADE_TAPE_RETRY_GAVE_UP_WINDOW: "off" })
+        .TRADE_TAPE_RETRY_GAVE_UP_WINDOW,
+    ).toBeNull();
+    resetEnvCacheForTests();
+    expect(() =>
+      loadEnv({ DATABASE_URL: "postgres://x", TRADE_TAPE_RETRY_GAVE_UP_WINDOW: "later/sooner" }),
+    ).toThrow();
     resetEnvCacheForTests();
   });
 

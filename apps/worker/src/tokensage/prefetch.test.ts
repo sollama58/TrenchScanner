@@ -134,11 +134,12 @@ describe.skipIf(!dbAvailable)("TokenSage prefetch", () => {
     const pendingAll = (mints: string[]) =>
       ok(mints.map((ca, i) => ({ ca, status: "pending", job_id: i + 1 })));
 
-    // Off (the default): the hints go as given.
+    // Off: the hints go as given.
+    const off: Env = { ...env, TOKENSAGE_LAUNCH_FEED_HINT: false };
     batch.mockResolvedValueOnce(pendingAll([bare, named]));
-    noteNarrativeWanted(bare, "basic", env);
-    noteNarrativeWanted(named, "basic", env, { name: "Dog" });
-    await flushNarrativeRequests(env, client);
+    noteNarrativeWanted(bare, "basic", off);
+    noteNarrativeWanted(named, "basic", off, { name: "Dog" });
+    await flushNarrativeRequests(off, client);
     expect(batch.mock.calls[0]![0]).toEqual([
       { ca: bare, priority: "normal" },
       { ca: named, hints: { name: "Dog" }, priority: "normal" },

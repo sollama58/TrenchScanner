@@ -411,10 +411,10 @@ const envSchema = z.object({
   // owner's choice of 2026-12-15 (Helius credit audit, "Transfers: opened maps only": ~10-25k credits
   // a day, sized by the scan/linkedWallets/holderTransfers label): a called coin's transfer links
   // then arrive when its map is opened, and its outcome rows' transferredSupplyPct (no learner reads
-  // it) goes null. "true": as before.
+  // it) goes null; the default since then. "true": as before.
   HOLDER_TRANSFERS_FOR_CALLED: z
     .enum(["true", "false"])
-    .default("true")
+    .default("false")
     .transform((v) => v === "true"),
   // A coin whose bubble map someone has open right now (Token.holdersViewedAt, user ask
   // 2026-10-19) has its top holders re-read every WATCHED_HOLDERS_REFRESH_SECONDS instead of every
@@ -515,14 +515,14 @@ const envSchema = z.object({
   // 30 s"; 30 is the chosen value). A read that finds them moved puts the pool back on every round.
   // A dead pool that revives shows on its chart and exit-lab path up to this late. It saves a call
   // only when the pools' vaults fill more than one getMultipleAccounts (over 50 pools): ~8k credits
-  // a day at the 12-15 count. 0: every round, as before.
-  CURVE_TAPE_IDLE_POOL_SECONDS: z.coerce.number().int().min(0).default(0),
+  // a day at the 12-15 count. 30 is the default since then; 0: every round, as before.
+  CURVE_TAPE_IDLE_POOL_SECONDS: z.coerce.number().int().min(0).default(30),
   // With the pools polled: how often any pool's vault balances are read, instead of every
   // CURVE_TAPE_POLL_SECONDS round (curves keep the round). 10 is the owner's choice of 2026-12-15
   // (Helius credit audit, "Active pools every 10 s": ~8.6k credits a day): a graduated coin's chart
   // and the exit lab's pool path step every 10 s instead of 5. No model input or label reads pools.
-  // 0: every round, as before.
-  CURVE_TAPE_POOL_READ_SECONDS: z.coerce.number().int().min(0).default(0),
+  // The default since then; 0: every round, as before.
+  CURVE_TAPE_POOL_READ_SECONDS: z.coerce.number().int().min(0).default(10),
   CURVE_TAPE_POLL_SECONDS: z.coerce.number().min(1).default(5),
   CURVE_TAPE_POLL_MAX_MINTS: z.coerce.number().int().nonnegative().default(100),
   // The price path recorder (worker's jobs/pricePathRecorder.ts, user ask 2026-10-18): when the curve
@@ -572,7 +572,9 @@ const envSchema = z.object({
   // 2026-11-02, spent to the cap every day on coins nobody may open; 10,000 since (audit DA-12,
   // owner decision): a chart someone opens still fills first (the newest ask's coin).
   // 5,000 since 2026-12-12 (owner decision "Display-only cuts": display reads give way first).
-  CANDLE_CHAIN_FILL_CREDITS_PER_DAY: z.coerce.number().int().nonnegative().default(5_000),
+  // 0 (off) since 2026-12-15 (Helius credit audit, owner decision "Chart chain fill off": the cap
+  // was spent by ~01:40 UTC every day; older coins' charts no longer get 1-s history from the chain).
+  CANDLE_CHAIN_FILL_CREDITS_PER_DAY: z.coerce.number().int().nonnegative().default(0),
   CANDLE_CHAIN_FILL_PAGES_PER_RUN: z.coerce.number().int().positive().default(5),
   CANDLE_CHAIN_FILL_MAX_PAGES_PER_COIN: z.coerce.number().int().positive().default(60),
   CANDLE_CHAIN_FILL_BURST_PAGES: z.coerce.number().int().positive().default(3),
@@ -614,8 +616,11 @@ const envSchema = z.object({
   // about 35 s to about 70 s. That 5 never ran: the scanner kept render.yaml's 10 on Render (its
   // 11-24 spend, 143k, is a 10-page budget). 10 here since 2026-11-27 (Helius cuts impact audit,
   // owner decision "Free fixes plus D and E": keep what production runs; the tape's readings were
-  // already missing on about a quarter of entries at 10).
-  LIVE_TAPE_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(10),
+  // already missing on about a quarter of entries at 10). 7 since 2026-12-15, with the logs feed
+  // below off (Helius credit audit, owner decision "7 pages, logs off"): pages replace the feed at
+  // the same freshness, 87.9% of decisions with a page under 3 minutes against 87.2% at 10 with the
+  // feed (findings/study_live_tape.md), ~44k credits a day.
+  LIVE_TAPE_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(7),
   // First pages for coins about to be decided on that the budget above did not reach, a minute, on
   // top of it (worker's liveTape.ts firstBudget). The logs feed below is charged to that budget
   // and takes about nine tenths of it, so a new contender waited cycles for its first page: the
@@ -651,8 +656,10 @@ const envSchema = z.object({
   // coins at once; 0 turns it off. The budget is enforced on the feed itself (audit 2026-11-02,
   // DS-2): a busy curve's messages are mostly failed swaps, billed all the same, and the feed's
   // first hours ran 4-6x the budget, so a coin whose logs take the last minute over it is let go
-  // (back to pages) and held off for ten minutes (worker's tapeLogsFeed.ts).
-  LIVE_TAPE_LOGS_MAX_COINS: z.coerce.number().int().nonnegative().default(10),
+  // (back to pages) and held off for ten minutes (worker's tapeLogsFeed.ts). 0 (off) since
+  // 2026-12-15 (Helius credit audit, owner decision "7 pages, logs off"; see LIVE_TAPE_PAGES_PER_CYCLE);
+  // 10 before.
+  LIVE_TAPE_LOGS_MAX_COINS: z.coerce.number().int().nonnegative().default(0),
 
   // The empty-top-10-wallet signal (apps/worker/src/jobs/walletHoldings.ts): how much a top-10
   // holder must hold in tokens that are neither cash (USDC/USDT) nor gas (SOL) before it counts
@@ -746,28 +753,31 @@ const envSchema = z.object({
   // (1-credit calls, about 150 for the busiest coin, a few for most): 30 capped it at ~43k a day
   // (43,300 calls a day 11-14 to 11-16: the cap bound). 15 since 2026-11-21 (Helius efficiency
   // audit, owner decision "Closing cap and half the tapes"): ~21k a day; the later sells fold in
-  // more slowly. 0 turns it off.
-  TRADE_TAPE_CLOSING_CREDITS_PER_RUN: z.coerce.number().int().nonnegative().default(15),
+  // more slowly. 11 since 2026-12-15 (Helius credit audit, owner decision "11 a run"): reading a
+  // seller's account under the mint's own program only, 11 closes as many coins as 15 did (~5.8k
+  // credits a day). 0 turns it off.
+  TRADE_TAPE_CLOSING_CREDITS_PER_RUN: z.coerce.number().int().nonnegative().default(11),
   // An uncalled sample's Helius read starts with one 10-credit signatures page, and a sample it
   // shows busy is marked busy without reading its launch side (worker's tradeTapeJob.ts
   // probeLooksBusy: the same rule the read applies at its tenth page). Owner decision 2026-12-15
   // (Helius credit audit, "Busy samples probe"): ~2.3k credits a day; ~27 uncalled coins a day lose
-  // their launch-side 1-s candles. Off: read as before.
+  // their launch-side 1-s candles. On by default since then. Off: read as before.
   TRADE_TAPE_SAMPLE_PROBE: z
     .enum(["true", "false"])
-    .default("false")
+    .default("true")
     .transform((v) => v === "true"),
   // "<ISO start>/<ISO end>": called coins the trade tape's Helius lanes gave up on inside this span
   // get one more read from the launch (worker's tradeTapeJob.ts retryGaveUp). For an outage that
   // failed every read in it: the 12-12 credits-out left 299 called coins marked given up, and no
   // lane reads those since Pump.fun's went (Helius credit audit 2026-12-15, owner decision "Re-read
   // them once": +40-90k credits once). A coin that fails again is marked at that later time, so it
-  // is read once. Unset: no re-reads. Remove it once the coins are read.
+  // is read once. Defaults to the 12-12 credits-out (owner decision, defaults in code) until those
+  // coins are read; "off": no re-reads. Remove the default once the coins are read.
   TRADE_TAPE_RETRY_GAVE_UP_WINDOW: z
     .string()
-    .optional()
+    .default("2026-12-12T04:00:00Z/2026-12-12T16:00:00Z")
     .transform((v, ctx): { fromMs: number; toMs: number } | null => {
-      if (v === undefined || v.trim() === "") return null;
+      if (v.trim() === "" || v.trim() === "off") return null;
       const [from, to] = v.split("/").map((s) => Date.parse(s.trim()));
       if (
         from === undefined ||
@@ -794,8 +804,10 @@ const envSchema = z.object({
   // How often whether they still hold is re-read (getMultipleAccounts, 1 credit per 4 tokens):
   // every 15 minutes for the band (5 until 2026-11-02; audit, Helius cut F, owner decision: the
   // Block 0 held share is read at the decision for contenders every minute as before), every
-  // minute for a token about to be decided on or held on Block 0.
-  SNIPER_HOLDING_REFRESH_SECONDS: z.coerce.number().positive().default(900),
+  // minute for a token about to be decided on or held on Block 0. 1,740 (29 minutes) for the band
+  // since 2026-12-15 (Helius credit audit, owner decision "Sniper holdings 900 -> 1,740 s"; a reading
+  // past 30 minutes is dropped, so it stays under that): "still holding" ~14.5 min old at the median.
+  SNIPER_HOLDING_REFRESH_SECONDS: z.coerce.number().positive().default(1_740),
   SNIPER_CONTENDER_REFRESH_SECONDS: z.coerce.number().positive().default(60),
   // Most buyer token accounts re-read per cycle; each 100 is one credit, so this caps the refresh
   // at 5 credits a cycle.
@@ -1480,33 +1492,34 @@ const envSchema = z.object({
   // walked the bonding curve's history for the same timestamp, about 4.5k Helius credits a day, and
   // from 12-02 until it read version 1 transactions about half those walks failed, leaving lineage,
   // X-reuse and wave inputs null on ~15% of decided coins. Only the hint changes: our Token row,
-  // the screen and our own inputs never read it. Off: TokenSage reads the chain as before.
+  // the screen and our own inputs never read it. On by default since 2026-12-15 (owner decision,
+  // defaults in code). Off: TokenSage reads the chain as before.
   // The api's wallet names (Helius's identity API, 100 credits a call however many wallets it
   // carries): a list bringing this many unnamed wallets at once (a holder list, a bubble map) is
   // read straight away; fewer wait up to a minute to share a call (walletIdentity.ts askNowAt).
   // 100, one full call, is the owner's choice of 2026-12-15 (Helius credit audit, "Wallet-name
-  // batching": up to ~2.6k credits a day; a new holder list's names can then take up to a minute).
-  // 20: as before.
-  WALLET_NAMES_ASK_NOW_AT: z.coerce.number().int().min(1).max(100).default(20),
+  // batching": up to ~2.6k credits a day; a new holder list's names can then take up to a minute),
+  // the default since then. 20: as before.
+  WALLET_NAMES_ASK_NOW_AT: z.coerce.number().int().min(1).max(100).default(100),
   // How long the worker uses a coin's token supply before reading it again (mintSupply.ts; every market
   // cap on Pump.fun's launch billion is put on the supply now). A supply moves only on a burn: 0.21%
   // of a coin's readings changed within 5 minutes, 1.03% within 5-15 (Helius credit audit
   // 2026-12-15). 900 (15 minutes) is the owner's choice of 2026-12-15 ("Every 15 minutes": the
   // scan's, fast match's and watch's re-reads, ~11-14.5k credits a day); a burn then shows in a
-  // quote-priced coin's market cap up to 15 minutes later. 60: as before.
-  WORKER_MINT_SUPPLY_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
+  // quote-priced coin's market cap up to 15 minutes later; the default since then. 60 before.
+  WORKER_MINT_SUPPLY_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(900),
   // Whether the browser extension's bubble map gets live trades (api extensionSite.ts
   // heldBackSiteCall). ~99% of the api's live-trades follows came from it (780 a day against 7 from
   // the site; ~14-20k Helius credits a day of logsSubscribe). "false" is the owner's choice of
   // 2026-12-15 (Helius credit audit, "Map without live trades"): the map keeps its holder reads and
-  // loses the trade-by-trade share moves between them. "true": as before.
+  // loses the trade-by-trade share moves between them; the default since then. "true": as before.
   EXTENSION_MAP_LIVE_TRADES: z
     .enum(["true", "false"])
-    .default("true")
+    .default("false")
     .transform((v) => v === "true"),
   TOKENSAGE_LAUNCH_FEED_HINT: z
     .enum(["true", "false"])
-    .default("false")
+    .default("true")
     .transform((v) => v === "true"),
   // When TokenSage's X-reuse and referent-wave counts were whole again (ISO time). From TokenSage
   // #81 (TOKENSAGE_XREUSE_LOST_FROM in curation/features.ts) our reads stopped feeding them and they
