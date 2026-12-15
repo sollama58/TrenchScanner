@@ -1444,6 +1444,15 @@ const envSchema = z.object({
   // scan's, fast match's and watch's re-reads, ~11-14.5k credits a day); a burn then shows in a
   // quote-priced coin's market cap up to 15 minutes later. 60: as before.
   WORKER_MINT_SUPPLY_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(60),
+  // Whether the browser extension's bubble map gets live trades (api extensionSite.ts
+  // heldBackSiteCall). ~99% of the api's live-trades follows came from it (780 a day against 7 from
+  // the site; ~14-20k Helius credits a day of logsSubscribe). "false" is the owner's choice of
+  // 2026-12-15 (Helius credit audit, "Map without live trades"): the map keeps its holder reads and
+  // loses the trade-by-trade share moves between them. "true": as before.
+  EXTENSION_MAP_LIVE_TRADES: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
   TOKENSAGE_LAUNCH_FEED_HINT: z
     .enum(["true", "false"])
     .default("false")
