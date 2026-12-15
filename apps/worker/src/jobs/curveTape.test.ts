@@ -74,6 +74,7 @@ function setup(
     screenLaunches?: (mints: string[]) => Promise<string[]>;
     poolStream?: boolean;
     idlePoolSeconds?: number;
+    poolReadSeconds?: number;
   } = {},
 ) {
   const reads: string[][] = [];
@@ -1166,6 +1167,29 @@ describe("curve tape", () => {
       quote = 3e15;
       expect(await balanceReads(430_000, 455_000)).toBeGreaterThanOrEqual(1);
       expect(await balanceReads(460_000, 485_000)).toBe(6);
+    });
+
+    it("with pools read every 10 s, reads a pool's balances every other round", async () => {
+      // Owner decision 2026-12-15 (Helius credit audit, "Active pools every 10 s").
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false, poolReadSeconds: 10 });
+      stop = s.stop;
+      let quote = 2e15;
+      s.getTokenAmountsBatch.mockImplementation(
+        async (accounts: string[]) =>
+          new Map<string, number>(
+            accounts.map((a) => [a, a === VAULTS.base ? 1e15 : (quote += 1e9)] as const),
+          ),
+      );
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      await round(NOW + 10_000); // the pool's first read
+      const before = s.getTokenAmountsBatch.mock.calls.length;
+      // A minute of rounds on a pool that trades all the while: 6 reads, not 12 (its account minute
+      // falls on one of them).
+      for (let t = 15_000; t <= 70_000; t += 5_000) await round(NOW + t);
+      expect(s.getTokenAmountsBatch.mock.calls.length - before).toBe(6);
     });
 
     it("without idle pools, reads an unmoved pool every round", async () => {

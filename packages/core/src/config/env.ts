@@ -506,6 +506,12 @@ const envSchema = z.object({
   // only when the pools' vaults fill more than one getMultipleAccounts (over 50 pools): ~8k credits
   // a day at the 12-15 count. 0: every round, as before.
   CURVE_TAPE_IDLE_POOL_SECONDS: z.coerce.number().int().min(0).default(0),
+  // With the pools polled: how often any pool's vault balances are read, instead of every
+  // CURVE_TAPE_POLL_SECONDS round (curves keep the round). 10 is the owner's choice of 2026-12-15
+  // (Helius credit audit, "Active pools every 10 s": ~8.6k credits a day): a graduated coin's chart
+  // and the exit lab's pool path step every 10 s instead of 5. No model input or label reads pools.
+  // 0: every round, as before.
+  CURVE_TAPE_POOL_READ_SECONDS: z.coerce.number().int().min(0).default(0),
   CURVE_TAPE_POLL_SECONDS: z.coerce.number().min(1).default(5),
   CURVE_TAPE_POLL_MAX_MINTS: z.coerce.number().int().nonnegative().default(100),
   // The price path recorder (worker's jobs/pricePathRecorder.ts, user ask 2026-10-18): when the curve
