@@ -112,6 +112,19 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
+  it("keeps the worker's supply readings 60 s unless WORKER_MINT_SUPPLY_TTL_SECONDS says (Helius audit 2026-12-15)", () => {
+    resetEnvCacheForTests();
+    expect(loadEnv({ DATABASE_URL: "postgres://x" }).WORKER_MINT_SUPPLY_TTL_SECONDS).toBe(60);
+    resetEnvCacheForTests();
+    expect(
+      loadEnv({ DATABASE_URL: "postgres://x", WORKER_MINT_SUPPLY_TTL_SECONDS: "900" })
+        .WORKER_MINT_SUPPLY_TTL_SECONDS,
+    ).toBe(900);
+    resetEnvCacheForTests();
+    expect(() => loadEnv({ DATABASE_URL: "postgres://x", WORKER_MINT_SUPPLY_TTL_SECONDS: "0" })).toThrow();
+    resetEnvCacheForTests();
+  });
+
   it("takes HELIUS_SENDER_URL only on a Helius host (the api key goes with it)", () => {
     resetEnvCacheForTests();
     expect(loadEnv({ DATABASE_URL: "postgres://x" }).HELIUS_SENDER_URL).toBe("");
