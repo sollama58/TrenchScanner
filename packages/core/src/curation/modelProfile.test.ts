@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACTIVE_CONTESTANT_IDS, contestantSpec } from "./contestants.js";
-import { modelProfile, modelStyleOf } from "./modelProfile.js";
+import { modelProfile } from "./modelProfile.js";
 
 const profile = (id: string) => modelProfile(contestantSpec(id)!, 14);
 
@@ -57,21 +57,5 @@ describe("Wide Net's profile", () => {
     expect(p.decides).toBe("Alerts when any of them alerts");
     // Sharp Agreement keeps the team profile.
     expect(modelProfile(contestantSpec("sharp-agreement")!, 14).goal).toBe("team");
-  });
-});
-
-describe("modelStyleOf", () => {
-  it("names each call's style from its model, as the site's styleKind does", () => {
-    expect(modelStyleOf("catcher")).toBe("net");
-    expect(modelStyleOf("sharp-survivor")).toBe("sniper");
-    expect(modelStyleOf("runner")).toBe("rocket");
-    expect(modelStyleOf("narrative")).toBe("hype");
-    expect(modelStyleOf("trader")).toBe("team");
-    expect(modelStyleOf(null)).toBe("rules");
-    expect(modelStyleOf("no-such-seat")).toBe("pattern");
-  });
-
-  it("gives every active seat a style", () => {
-    for (const id of ACTIVE_CONTESTANT_IDS) expect(modelStyleOf(id), id).toMatch(/^[a-z]+$/);
   });
 });

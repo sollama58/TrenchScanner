@@ -1,6 +1,6 @@
 import bs58 from "bs58";
 import { Prisma } from "@prisma/client";
-import { isFeedCall, modelStyleOf, prisma, type FeedCalls, type ModelStyleKind } from "@trenchscanner/core";
+import { isFeedCall, prisma, type FeedCalls } from "@trenchscanner/core";
 
 /**
  * What the browser extension's side panel lists: the reader's recent filter matches and followed
@@ -109,11 +109,6 @@ export interface OverlayModelCall {
   mcapUsd: number;
   /** The highest market cap seen since the call (the track record's peak); null before one. */
   peakMcapUsd: number | null;
-  /**
-   * The model's trading style (core modelStyleOf), so the extension draws its pixel bot as the
-   * site does (extension redesign, user ask 2026-12-16).
-   */
-  style: ModelStyleKind;
 }
 
 export interface OverlayFilterMatch {
@@ -354,7 +349,6 @@ async function loadShared(mints: string[], now: number): Promise<Map<string, Sha
       // anchor runs 45-60 s behind the market (audit 2026-10-27, EX-7). Grades still use the anchor.
       mcapUsd: c.liveMcapUsd ?? c.anchorMcapUsd,
       peakMcapUsd: c.peakMcapUsd,
-      style: modelStyleOf(c.model),
     });
     callsByToken.set(c.tokenId, list);
   }

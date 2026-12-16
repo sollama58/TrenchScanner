@@ -19,13 +19,3 @@ declare module "@site/tokenMapEmbed" {
     request: (call: SiteCall) => Promise<SiteAnswer>,
   ): () => void;
 }
-
-/**
- * The site's pixel bots (apps/web/src/embed/pixelBot.ts), bundled in by build.mjs's alias and
- * typed here for the same reason.
- */
-declare module "@site/pixelBot" {
-  export function styleName(kind: string | null | undefined): string;
-  export function botHue(name: string): number;
-  export function pixelBot(kind: string | null | undefined, name: string): SVGSVGElement;
-}

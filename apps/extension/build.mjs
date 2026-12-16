@@ -39,10 +39,7 @@ const web = join(root, "../web/src/");
 const site = {
   jsx: "automatic",
   conditions: ["trenchscanner-web"],
-  alias: {
-    "@site/tokenMapEmbed": join(web, "embed/tokenMapEmbed.tsx"),
-    "@site/pixelBot": join(web, "embed/pixelBot.ts"),
-  },
+  alias: { "@site/tokenMapEmbed": join(web, "embed/tokenMapEmbed.tsx") },
   define: {
     "import.meta.env.VITE_API_URL": JSON.stringify("https://api.trenchscanner.app"),
     "import.meta.env.VITE_EXTENSION_IDS": JSON.stringify(""),
