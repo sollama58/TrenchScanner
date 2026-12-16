@@ -49,7 +49,11 @@ let onBounds: (w: chrome.windows.Window) => void = () => undefined;
     onMessageExternal: { addListener: (l: Listener) => (onMessageExternal = l) },
   },
   storage: { local: area(local), session: area(new Map()) },
-  action: { setBadgeText: async () => undefined, setBadgeBackgroundColor: async () => undefined },
+  action: {
+    setBadgeText: async () => undefined,
+    setBadgeBackgroundColor: async () => undefined,
+    onClicked: { addListener: () => undefined },
+  },
   alarms: {
     create: (name: string) => void alarms.push(`create ${name}`),
     clear: async (name: string) => void alarms.push(`clear ${name}`),
@@ -467,5 +471,31 @@ describe("Second Chance", () => {
     await send(onMessage, { type: "viewing", mint: B }, ringPage);
     expect(api.stats).not.toHaveBeenCalled();
     expect(local.has("chance")).toBe(false);
+  });
+});
+
+describe("sidebar or popout", () => {
+  it("opens the panel in its own window once the reader picks it, and brings that one forward", async () => {
+    const behavior = vi.spyOn(
+      (globalThis as unknown as { chrome: { sidePanel: { setPanelBehavior: () => Promise<void> } } }).chrome
+        .sidePanel,
+      "setPanelBehavior",
+    );
+    expect(await send(onMessage, { type: "openAs" }, panel)).toBe("sidebar");
+    expect(await send(onMessage, { type: "openAs", mode: "popout" }, panel)).toBe("popout");
+    expect(local.get("openAs")).toBe("popout");
+    expect(behavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: false });
+    chromeMock.windows.create.mockClear();
+    chromeMock.windows.update.mockClear();
+    await send(onMessage, { type: "popout" }, panel);
+    expect(chromeMock.windows.create).toHaveBeenCalledWith(
+      expect.objectContaining({ url: `${EXT_URL}panel.html?popout=1`, type: "popup" }),
+    );
+    // Still open: brought forward, not opened twice.
+    await send(onMessage, { type: "popout" }, panel);
+    expect(chromeMock.windows.create).toHaveBeenCalledTimes(1);
+    expect(chromeMock.windows.update).toHaveBeenCalledWith(50, { focused: true });
+    expect(await send(onMessage, { type: "openAs", mode: "sidebar" }, panel)).toBe("sidebar");
+    expect(behavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: true });
   });
 });
