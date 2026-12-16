@@ -164,6 +164,7 @@ import {
   holderListStreamed,
   resolveHolderTransfers,
   transferReadGroups,
+  transfersCountInLinked,
   takeHolderStreamStats,
   takeHolderTransferStats,
 } from "./holderTransfers.js";
@@ -1018,6 +1019,8 @@ function startLinkedWalletStage(
   oldMints: ReadonlySet<string> = new Set(),
   /** The cycle's, not a fast scan's - see startLaunchBuyerFreshness. */
   shared = true,
+  /** Coins about to be decided on: their holder transfers are read once each (transferReadGroups). */
+  contenderMints: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   if (env.LINKED_WALLET_LOOKUPS_PER_CYCLE <= 0 || groups.length === 0 || (shared && linkedStageInFlight)) {
     return Promise.resolve();
@@ -1074,7 +1077,14 @@ function startLinkedWalletStage(
     // (holderTransfers.ts; never rejects), for the coins whose bubble map is open and the coins a
     // model called, so their transfer links follow their new holders too. Not for every coin about
     // to be decided on (Helius cut C, owner decision 2026-11-02: see transferReadGroups).
-    const transferGroups = transferReadGroups(part, watched, wideMints, env.HOLDER_TRANSFERS_FOR_CALLED);
+    // The contenders too, once each, for their transferredSupplyPct (owner decision 2026-12-16).
+    const transferGroups = transferReadGroups(
+      part,
+      watched,
+      wideMints,
+      env.HOLDER_TRANSFERS_FOR_CALLED,
+      contenders ? contenderMints : undefined,
+    );
     const transfers =
       transferGroups.length > 0
         ? resolveHolderTransfers(transferGroups, helius, {
@@ -2593,6 +2603,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
       deps.stream?.quietSince ? (mint, sinceMs) => deps.stream!.quietSince!(mint, sinceMs) : undefined,
       oldMints,
       cycle,
+      new Set(walletGroups.filter((g) => g.contender).map((g) => g.mintAddress)),
     ),
   );
   // The live tape: the newest trades of each coin close to a call (contenders, then alerts held
@@ -2709,6 +2720,12 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
     // Holder-to-holder transfers among the top 25, from the caches the stage above filled: every coin
     // whose holders' reads stand gets them, not only the ones read this cycle.
     const transfersByMint = new Map(groups.map((g) => [g.mintAddress, holderTransfersOf(g)] as const));
+    // The ones counted in Linked, the KOL and bundle readings and the cross-coin flags: not a
+    // contender's from its one read (transfersCountInLinked), which records transferredSupplyPct
+    // and leaves those inputs as they were (owner decision 2026-12-16).
+    const countedTransfersByMint = new Map(
+      [...transfersByMint].map(([mint, r]) => [mint, r && transfersCountInLinked(mint) ? r : null] as const),
+    );
     // Linked without transfers, kept recorded (user ask 2026-10-16), and Linked with them: a transfer
     // past dust and clear of exchanges links its two holders (user decision 2026-10-16). Only a coin
     // whose transfer reading is complete gets them; the rest read on funding alone.
@@ -2722,7 +2739,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
       linkedLookups
         ? groups.map((g) => {
             const base = linkedBaseByMint.get(g.mintAddress) ?? null;
-            const transfers = transfersByMint.get(g.mintAddress)?.transfers;
+            const transfers = countedTransfersByMint.get(g.mintAddress)?.transfers;
             const counted = base && transfers?.length ? linkedReadingOf(g, linkedLookups!, transfers) : base;
             const chosen = counted && sameLinked(counted, base) ? base : counted;
             const clock = holderClocks.get(g.mintAddress);
@@ -2750,7 +2767,8 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
     const EX = "ex:";
     const changedByTransfers = [...linkedBaseByMint].filter(
       ([mint, base]) =>
-        base && (linkedByMint.get(mint) !== base || (transfersByMint.get(mint)?.transfers.length ?? 0) > 0),
+        base &&
+        (linkedByMint.get(mint) !== base || (countedTransfersByMint.get(mint)?.transfers.length ?? 0) > 0),
     );
     const kolBundledAll =
       (linkedLookups
@@ -2763,7 +2781,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
                       mint,
                       r && {
                         ...r,
-                        transfers: transfersByMint.get(mint)?.transfers,
+                        transfers: countedTransfersByMint.get(mint)?.transfers,
                         // A send into a KOL's bundle doesn't pull the sender in (user decision 2026-10-16).
                         kolClusters: linkedBaseByMint.get(mint)?.clusters,
                       },
@@ -2786,6 +2804,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
     return {
       linkedLookups,
       transfersByMint,
+      countedTransfersByMint,
       linkedBaseByMint,
       linkedByMint,
       cexByMint,
@@ -3196,9 +3215,9 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
   lap("snipers");
   await withinBudget(linkedWork, Math.max(0, WALLET_STAGE_BUDGET_MS - (Date.now() - sniperStageStartedAt)));
   const linked = await linkedReadingsOf(linkedGroups);
-  const { linkedLookups, transfersByMint, linkedBaseByMint, linkedByMint, cexByMint } = linked;
+  const { linkedLookups, countedTransfersByMint, linkedBaseByMint, linkedByMint, cexByMint } = linked;
   // Each linking transfer kept for the flags read across coins (KOL Possible Side, Multi-Wallet-Bundle).
-  if (linkedLookups) recordTransferEvents(transfersByMint, linkedBaseByMint, linkedLookups.hot);
+  if (linkedLookups) recordTransferEvents(countedTransfersByMint, linkedBaseByMint, linkedLookups.hot);
   // The coins whose reading was left for behind the cycle and has not landed: their filter
   // matches wait for it (see holdForLinked), which also puts them in next cycle's waited set.
   holdForLinked(
@@ -3209,7 +3228,9 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
   );
   // The alerted coins' wider bubble maps, saved behind the cycle: nothing here waits on them.
   if (linkedLookups && wideMints.size > 0) {
-    const transfersOf = new Map([...transfersByMint].map(([mint, r]) => [mint, r?.transfers] as const));
+    const transfersOf = new Map(
+      [...countedTransfersByMint].map(([mint, r]) => [mint, r?.transfers] as const),
+    );
     void wideMapReadings(linkedGroups, linkedLookups, wideMints, transfersOf)
       // A watched coin's new top 50 is announced like its holder reading, so the open maps (the
       // site's and the extension's) redraw it now instead of on their next poll.

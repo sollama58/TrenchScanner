@@ -21,6 +21,7 @@ import {
   STREAM_READ_WAIT_MS,
   takeHolderTransferStats,
   transferReadGroups,
+  transfersCountInLinked,
 } from "./holderTransfers.js";
 import { STREAM_SETTLE_MS } from "../discovery/heliusAccountStream.js";
 
@@ -187,6 +188,40 @@ describe("holder transfers", () => {
       { address: "acc-b", until: "y" },
       { address: "acc-c", until: "z" },
     ]);
+  });
+
+  it("reads a contender's holders once: no re-read, no stream, and its transfers not counted in Linked", async () => {
+    // Owner decision 2026-12-16 ("One read per contender").
+    const watch = vi.fn();
+    setHolderTransferStream({
+      watch,
+      coveredSince: () => null,
+      awaitingCover: () => true,
+      takeStats: () => null as never,
+    } as never);
+    const helius = fakeHelius({ "acc-a": ["send"], "acc-b": ["send"], "acc-c": ["z"] }, { send: transfer });
+    const group = { mintAddress: MINT, holders: [], creator: null, once: true };
+    await readTopHolders([group], helius, { maxReads: 1, nowMs: NOW });
+    // Read at once, though the stream would have it wait to settle.
+    await resolveHolderTransfers([group], helius, { maxSignatureReads: 3, maxTxReads: 10, nowMs: NOW });
+    expect(watch).not.toHaveBeenCalled();
+    expect(helius.getAccountSignaturesBatch).toHaveBeenCalledTimes(1);
+    expect(holderTransfersOf(group, NOW)?.transferredSupplyPct).toBe(3);
+    expect(transfersCountInLinked(MINT)).toBe(false);
+    // Past the re-read gap it is not read again; its reading stands from the caches.
+    const later = NOW + ACCOUNT_REREAD_MS * 3;
+    await readTopHolders([group], helius, { maxReads: 1, nowMs: later });
+    await resolveHolderTransfers([group], helius, { maxSignatureReads: 3, maxTxReads: 10, nowMs: later });
+    expect(helius.getAccountSignaturesBatch).toHaveBeenCalledTimes(1);
+    expect(holderTransfersOf(group, later)?.transferredSupplyPct).toBe(3);
+    // Its map opened: read as before, followed on the stream, and counted again.
+    await resolveHolderTransfers([{ ...group, once: false }], helius, {
+      maxSignatureReads: 3,
+      maxTxReads: 10,
+      nowMs: later,
+    });
+    expect(watch).toHaveBeenCalledTimes(1);
+    expect(transfersCountInLinked(MINT)).toBe(true);
   });
 
   it("gives no reading while a shared transaction is still unread", async () => {
@@ -573,6 +608,17 @@ describe("transferReadGroups (Helius cut C, 2026-11-02)", () => {
 
   it("reads nothing when no coin is open or called", () => {
     expect(transferReadGroups(groups, new Set(), new Set())).toEqual([]);
+  });
+
+  it("reads contenders once each, unless opened or called (owner decision 2026-12-16)", () => {
+    const read = transferReadGroups(
+      groups,
+      new Set(["opened"]),
+      new Set(["called"]),
+      false,
+      new Set(["contender", "opened"]),
+    );
+    expect(read).toEqual([{ mintAddress: "contender", once: true }, { mintAddress: "opened" }]);
   });
 
   it("reads only the open maps' coins when called coins are left out (Helius audit 2026-12-15)", () => {

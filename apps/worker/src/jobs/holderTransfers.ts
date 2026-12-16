@@ -243,6 +243,7 @@ export function resetHolderTransfers(): void {
   stream = null;
   accountSigs.clear();
   txMoves.clear();
+  contenderOnly.clear();
   waiting.clear();
   takeHolderTransferStats();
 }
@@ -250,6 +251,27 @@ export function resetHolderTransfers(): void {
 export interface TransferGroup {
   mintAddress: string;
   creator?: string | null;
+  /**
+   * Read for its decision only (a contender no map has open and, as configured, no model called):
+   * each holder account once, with no ACCOUNT_REREAD_MS re-read and no stream (owner decision
+   * 2026-12-16, "One read per contender"). See transferReadGroups.
+   */
+  once?: boolean;
+}
+
+/**
+ * Coins whose transfer reading comes from contender-only reads (TransferGroup.once): their
+ * transferredSupplyPct is recorded, but their transfers are not counted in Linked, the KOL and
+ * bundle readings or the cross-coin flags, which stay as they were before contenders were read
+ * (owner decision 2026-12-16: the figure, not a change to the model's other inputs). A coin read
+ * with the full scope since (opened or called) counts them again.
+ */
+const contenderOnly = new Set<string>();
+const MAX_CONTENDER_ONLY = 5_000;
+
+/** Whether `mint`'s transfers count in its Linked and bundle readings (not contender-only). */
+export function transfersCountInLinked(mint: string): boolean {
+  return !contenderOnly.has(mint);
 }
 
 /**
@@ -268,8 +290,17 @@ export function transferReadGroups<G extends TransferGroup>(
   watched: ReadonlySet<string>,
   called: ReadonlySet<string>,
   calledToo = true,
+  /**
+   * Coins about to be decided on: read once each (TransferGroup.once) for their
+   * transferredSupplyPct (owner decision 2026-12-16, Helius audit follow-up "One read per
+   * contender", ~18-20k credits a day estimated), unless opened or called, which read as above.
+   */
+  contenders: ReadonlySet<string> = new Set(),
 ): G[] {
-  return groups.filter((g) => watched.has(g.mintAddress) || (calledToo && called.has(g.mintAddress)));
+  return groups.flatMap((g) => {
+    if (watched.has(g.mintAddress) || (calledToo && called.has(g.mintAddress))) return [g];
+    return contenders.has(g.mintAddress) ? [{ ...g, once: true }] : [];
+  });
 }
 
 /**
@@ -323,10 +354,23 @@ async function resolveHolderTransfersUnlabelled(
   const queued = new Set<string>();
   for (const { g, h } of read) {
     const all = [...new Set([...h.accountsOf.values()].flat())];
-    stream?.watch(g.mintAddress, all, now);
+    if (g.once) {
+      contenderOnly.delete(g.mintAddress);
+      contenderOnly.add(g.mintAddress);
+      if (contenderOnly.size > MAX_CONTENDER_ONLY) {
+        const oldest = contenderOnly.values().next().value;
+        if (oldest !== undefined) contenderOnly.delete(oldest);
+      }
+    } else {
+      contenderOnly.delete(g.mintAddress);
+      stream?.watch(g.mintAddress, all, now);
+    }
     const accounts = all.filter((a) => {
       if (queued.has(a)) return false;
       const e = accountSigs.get(a);
+      // A contender's one read: an account read before stands until its reading would lapse
+      // (ACCOUNT_MAX_AGE_MS); a holder new to the list is read, or the reading would stay null.
+      if (g.once) return !e || now - e.atMs > ACCOUNT_MAX_AGE_MS;
       if (e && streamCovers(g.mintAddress, a, e)) {
         e.atMs = now;
         if (now - e.dueAtMs >= ACCOUNT_REREAD_MS) {

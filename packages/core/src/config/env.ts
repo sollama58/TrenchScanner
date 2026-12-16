@@ -403,8 +403,9 @@ const envSchema = z.object({
   // so at a time; a re-read after 10 minutes asks only for newer ones), and full reads of the
   // transactions two holders share (1 credit each). Read for the coins whose bubble map is open and,
   // with HOLDER_TRANSFERS_FOR_CALLED, the coins a model called in the last 3 days (contenders only
-  // until 11-02, holderTransfers.ts transferReadGroups). 0 turns the reads off (coins then show no
-  // transfer links).
+  // until 11-02, holderTransfers.ts transferReadGroups), and since 2026-12-16 each contender once
+  // for its transferredSupplyPct (owner decision, "One read per contender": no re-read, no stream,
+  // contenders first in the cycle's budget). 0 turns the reads off (coins then show no transfer links).
   HOLDER_TRANSFER_SIGNATURE_READS_PER_CYCLE: z.coerce.number().int().nonnegative().default(60),
   HOLDER_TRANSFER_TX_READS_PER_CYCLE: z.coerce.number().int().nonnegative().default(30),
   // Whether called coins' holder transfers are read as well as open maps' (above). "false" is the
