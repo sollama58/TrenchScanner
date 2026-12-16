@@ -410,3 +410,28 @@ describe("the once-a-minute alarm (audit 2026-11-28, EX-25)", () => {
     expect(alarms.at(-1)).toBe("create alerts");
   });
 });
+
+describe("bug scan 2026-12-16", () => {
+  it("a failed Trade Buddy read doesn't tell the ring pages the feed is offline", async () => {
+    local.set("key", KEY);
+    api.feed.mockResolvedValue({ tokens: [] });
+    expect(await send(onMessage, { type: "feed" }, panel)).toMatchObject({ problem: null });
+    api.buddy.mockRejectedValue(new TypeError("network"));
+    expect(await send(onMessage, { type: "buddy" }, panel)).toMatchObject({ problem: "offline" });
+    expect(await send(onMessage, { type: "lookup", mints: [A] }, ringPage)).toMatchObject({ problem: null });
+  });
+
+  it("a key handed over in place of another drops the old account's run marks", async () => {
+    local.set("key", KEY);
+    local.set("runsNotified", { [A]: { level: 2, dropped: false } });
+    api.me.mockResolvedValue({ wallet: "9zZ9…k2Ab", settings: {}, look: null });
+    const site = {
+      id: undefined,
+      origin: "https://trenchscanner.app",
+    } as unknown as chrome.runtime.MessageSender;
+    expect(await send(onMessageExternal, { type: "connect", key: `tsx_${"b".repeat(43)}` }, site)).toEqual({
+      ok: true,
+    });
+    expect(local.has("runsNotified")).toBe(false);
+  });
+});

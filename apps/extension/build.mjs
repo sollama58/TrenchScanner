@@ -74,7 +74,11 @@ await Promise.all([
   build({
     ...common,
     sourcemap: false,
-    entryPoints: { map: join(web, "styles.css"), "map-fonts": join(web, "fonts.css") },
+    entryPoints: {
+      map: join(web, "styles.css"),
+      "map-fonts": join(web, "fonts.css"),
+      "panel-fonts": join(root, "src/panel/fonts.css"),
+    },
     outdir: out,
     loader: { ".woff2": "file", ".woff": "file" },
     assetNames: "fonts/[name]-[hash]",

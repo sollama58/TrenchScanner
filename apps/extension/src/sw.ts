@@ -1,3 +1,4 @@
+import { usdShort } from "./shared/format";
 import { alertNotice, panelAlerts } from "./shared/alerts";
 import { api, ApiError, type SavedLook } from "./shared/api";
 import { isMintAddress } from "./shared/mint";
@@ -25,6 +26,7 @@ import type {
   PanelRequest,
   Problem,
   OverlayBubbleTotals,
+  OverlayMiniMap,
   OverlaySafety,
   SafetyAnswer,
   StatsAnswer,
@@ -67,6 +69,12 @@ interface Stored {
 }
 
 let problem: Problem = null;
+/**
+ * The feed's own last outcome (extension bug scan 2026-12-16). `problem` is shared by every read,
+ * so a Trade Buddy or bubble map read that failed told the ring pages and the on-page alerts the
+ * feed was offline, and the alerts went quiet until the next feed read, though the feed was fine.
+ */
+let feedProblem: Problem = null;
 let settingsReadAt = 0;
 let lastTokens: OverlayToken[] = [];
 let lastBuddy: BuddyAnswer | null = null;
@@ -85,9 +93,9 @@ let feedInFlight: Promise<FeedAnswer> | null = null;
 /** The feed for a ring page: the last read while fresh, or stale with a read started behind it. */
 async function ringFeed(): Promise<FeedAnswer> {
   const age = Date.now() - feedReadAt;
-  if (age < RING_FEED_MS) return { tokens: lastTokens, problem };
+  if (age < RING_FEED_MS) return { tokens: lastTokens, problem: feedProblem };
   feedInFlight ??= feed().finally(() => (feedInFlight = null));
-  if (feedReadAt > 0 && age < RING_STALE_MS) return { tokens: lastTokens, problem };
+  if (feedReadAt > 0 && age < RING_STALE_MS) return { tokens: lastTokens, problem: feedProblem };
   return feedInFlight;
 }
 /** A tooltip's map totals are reused this long (a scan lands every few minutes at most). */
@@ -211,12 +219,14 @@ async function feed(): Promise<FeedAnswer> {
     lastTokens = (await api.feed(key)).tokens;
     feedReadAt = Date.now();
     problem = null;
+    feedProblem = null;
     void chrome.storage.local.remove("refused");
     void noteAlerts(lastTokens);
   } catch (e) {
     noteFailure(e);
+    feedProblem = problem;
   }
-  return { tokens: lastTokens, problem };
+  return { tokens: lastTokens, problem: feedProblem };
 }
 
 /**
@@ -354,12 +364,6 @@ async function checkRuns(tokens: readonly OverlayToken[], prefs: TooltipPrefs): 
   }
   const kept = Object.entries(marks).slice(-RUNS_MAX);
   await chrome.storage.local.set({ runsNotified: Object.fromEntries(kept) });
-}
-
-function usdShort(value: number): string {
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
-  return `$${Math.round(value)}`;
 }
 
 /**
@@ -621,6 +625,48 @@ function cancelSite(id: unknown): { ok: boolean } {
   return { ok: abort !== undefined };
 }
 
+/**
+ * The alert cards' mini bubble maps (extension redesign, user pick 2026-12-16). The open panel asks
+ * on every poll for the coins it lists; each coin's map is kept MINI_MS, so the API is asked about
+ * a coin once a minute at most, and only for the ones not kept. A failed ask answers what is kept.
+ */
+const MINI_MS = 60_000;
+const MINI_MAX = 20;
+const miniCache = new Map<string, { at: number; map: OverlayMiniMap | null }>();
+
+async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap | null>> {
+  const { key, refused } = await stored();
+  if (!key || refused) return {};
+  const asked = [...new Set(Array.isArray(mints) ? mints : [])]
+    .filter((m): m is string => typeof m === "string" && isMintAddress(m))
+    .slice(0, MINI_MAX);
+  const now = Date.now();
+  const out: Record<string, OverlayMiniMap | null> = {};
+  const missing: string[] = [];
+  for (const mint of asked) {
+    const hit = miniCache.get(mint);
+    if (hit) out[mint] = hit.map;
+    if (!hit || now - hit.at >= MINI_MS) missing.push(mint);
+  }
+  if (missing.length === 0) return out;
+  try {
+    const { maps } = await api.minimaps(key, missing);
+    if (miniCache.size > 500) miniCache.clear();
+    for (const mint of missing) {
+      const map = maps[mint] ?? null;
+      miniCache.set(mint, { at: now, map });
+      out[mint] = map;
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) noteFailure(e);
+    // Asked again in 15 s (a minute when the API has no such route yet), not on every poll; what
+    // was kept is still shown.
+    const at = e instanceof ApiError && e.status === 404 ? now : now - MINI_MS + 15_000;
+    for (const mint of missing) miniCache.set(mint, { at, map: miniCache.get(mint)?.map ?? null });
+  }
+  return out;
+}
+
 /** A coin's latest bubble map. Only a valid mint is asked for, so nothing else reaches the URL. */
 async function bubble(mint: unknown): Promise<BubbleAnswer> {
   const { key } = await stored();
@@ -676,6 +722,25 @@ async function status(): Promise<Status> {
   };
 }
 
+/**
+ * Forgets what the worker holds in memory for the account (extension bug scan 2026-12-16): the
+ * maps' totals of its alerted coins, the boards' stats and safety verdicts, and the coins its
+ * boards follow live. They used to outlive a disconnect, and a new account's tooltip read the
+ * last one's map totals for up to a minute.
+ */
+function forgetAccount(): void {
+  lastTokens = [];
+  feedReadAt = 0;
+  feedProblem = null;
+  lastBuddy = null;
+  totalsCache.clear();
+  miniCache.clear();
+  statsCache.clear();
+  safetyCache.clear();
+  boardMints.clear();
+  void chrome.storage.session.remove(["buddy", "pendingCoin"]).catch(() => undefined);
+}
+
 /** Checks a key TrenchScanner's Settings handed over with the API, and keeps it. */
 async function connect(raw: unknown): Promise<{ ok: boolean; error?: string }> {
   const key = typeof raw === "string" ? raw.trim() : "";
@@ -690,15 +755,14 @@ async function connect(raw: unknown): Promise<{ ok: boolean; error?: string }> {
       aiReviews: me.aiReviews === true,
       pro: me.pro === true,
     });
-    // Another account's alerts were notified and read, not this one's.
-    await chrome.storage.local.remove(["refused", "alertsNotified", "alertsRead"]);
+    // Another account's alerts were notified and read, and its runs marked, not this one's. The
+    // run marks stayed until 2026-12-16 (bug scan): a key handed over in place of another's kept
+    // the old account's marks, and the new one's coins were judged against them.
+    await chrome.storage.local.remove(["refused", "alertsNotified", "alertsRead", "runsNotified"]);
     await syncLook(key, me.look);
     settingsReadAt = Date.now();
     problem = null;
-    lastTokens = [];
-    feedReadAt = 0;
-    lastBuddy = null;
-    void chrome.storage.session.remove("buddy").catch(() => undefined);
+    forgetAccount();
     // An open panel redraws connected.
     void chrome.runtime.sendMessage({ type: "connected" }).catch(() => undefined);
     return { ok: true };
@@ -725,6 +789,8 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return buddy(request.cached === true);
     case "coin":
       return coin(request.mint);
+    case "minimaps":
+      return minimaps(request.mints);
     case "windowSetup":
       return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
     case "alertsSeen":
@@ -758,10 +824,7 @@ async function handle(request: PanelRequest): Promise<unknown> {
       setAlertsAlarm(defaults);
       tellRingTabs({ type: "tooltipChanged", prefs: defaults });
       void chrome.action.setBadgeText({ text: "" });
-      lastTokens = [];
-      feedReadAt = 0;
-      lastBuddy = null;
-      void chrome.storage.session.remove("buddy").catch(() => undefined);
+      forgetAccount();
       problem = "disconnected";
       return { ok: true };
     }

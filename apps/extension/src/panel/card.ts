@@ -1,7 +1,9 @@
+import { usdShort } from "../shared/format";
 import { namedRate } from "../shared/rate";
 import { isMintAddress } from "../shared/mint";
-import type { OverlaySafety, OverlaySettings, OverlayToken, Site } from "../shared/types";
+import type { OverlayMiniMap, OverlaySafety, OverlaySettings, OverlayToken, Site } from "../shared/types";
 import { devReading, firstAlert, type RowVerdict } from "../shared/verdict";
+import { miniMapBox } from "./miniMap";
 
 /**
  * One alerted token in the panel. Text from the token (names, filter names, the AI's reasoning)
@@ -72,10 +74,7 @@ function line(left: string | Node, right: string, rightClass = ""): HTMLDivEleme
 }
 
 export function usd(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "–";
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
-  return `$${Math.round(value)}`;
+  return value === null || value === undefined ? "–" : usdShort(value);
 }
 
 export function ago(iso: string, now: number): string {
@@ -124,10 +123,13 @@ export function imageSources(token: OverlayToken, size: number): string[] {
   return [...new Set(out)];
 }
 
-/** The token's image, moving to the next source on error, and its initials when none loads. */
-function avatar(token: OverlayToken): HTMLElement {
-  const box = el("span", "avatar", (token.symbol ?? "?").slice(0, 2).toUpperCase());
-  const sources = imageSources(token, 64);
+/**
+ * The token's image, moving to the next source on error, and its initials when none loads. `size`
+ * is the box's CSS size; the image asked for is twice that, for sharp screens.
+ */
+function avatar(token: OverlayToken, size = 32, className = "avatar"): HTMLElement {
+  const box = el("span", className, (token.symbol ?? "?").slice(0, 2).toUpperCase());
+  const sources = imageSources(token, size * 2);
   if (sources.length === 0) return box;
   const img = el("img");
   img.alt = "";
@@ -184,6 +186,53 @@ export function alertedAt(token: OverlayToken): string | null {
   return firstAlert(token)?.at ?? null;
 }
 
+/** Where a card's 2x bar stands: now and the peak, as multiples of the alert's (or entry's) cap. */
+export function runOf(
+  token: OverlayToken,
+  first: number | null,
+  nowMcap: number | null,
+  withPeak: boolean,
+): { x: number | null; peak: number | null } {
+  if (first === null || first <= 0 || nowMcap === null) return { x: null, peak: null };
+  const x = nowMcap / first;
+  if (!withPeak) return { x, peak: null };
+  const peaks = [...token.modelCalls, ...token.filterMatches].map((a) => a.peakMcapUsd ?? 0);
+  return { x, peak: Math.max(nowMcap, ...peaks) / first };
+}
+
+/** The goal metric's bar (CLAUDE.md: 2x from the alert): filled to now, the peak marked, 2x at the end. */
+function goalBar(x: number, peak: number | null): HTMLElement {
+  const track = el("div", "track");
+  track.setAttribute("role", "img");
+  track.setAttribute(
+    "aria-label",
+    `${x.toFixed(2)}x of the 2x goal${peak === null ? "" : `, peaked ${peak.toFixed(2)}x`}`,
+  );
+  const fill = el("i", x >= 1 ? "up" : "down");
+  fill.style.width = `${Math.min(100, Math.max(0, (x / 2) * 100)).toFixed(1)}%`;
+  track.append(fill);
+  if (peak !== null && peak > x) {
+    const mark = el("span", "pk");
+    mark.style.left = `${Math.min(100, (peak / 2) * 100).toFixed(1)}%`;
+    mark.title = `Peaked ${peak.toFixed(2)}x`;
+    track.append(mark);
+  }
+  return track;
+}
+
+/** The portrait's caption: what alerted the coin (its first model, else its first filter). */
+function sourceOf(token: OverlayToken): string | null {
+  const call = token.modelCalls[0];
+  if (call) return call.name ?? call.model;
+  return token.filterMatches[0]?.filterName ?? null;
+}
+
+/**
+ * One coin as a HUD card (extension redesign, user pick 2026-12-16, "D", with the token's image in
+ * the portrait and a mini bubble map where the mockup had the AI's verdict): the image, the move
+ * since the alert as a multiple with its bar to the 2x goal, the mini map, then the calls, flags
+ * and links. `mini` adds the mini map box (its map undefined while it is read).
+ */
 export function tokenCard(
   token: OverlayToken,
   verdict: RowVerdict,
@@ -193,17 +242,54 @@ export function tokenCard(
   anchor?: { label: string; mcapUsd: number | null; nowMcapUsd?: number | null; at?: string },
   /** The card's Snooze button; none without it. */
   snooze?: (mint: string, minutes: number) => void,
+  mini?: { map: OverlayMiniMap | null | undefined },
 ): HTMLElement {
   const card = el("article", `card ${verdict.ring ?? ""}`.trim());
   const valid = isMintAddress(token.mint);
 
+  const hero = el("div", "hero");
+  const portrait = el("div", "portrait");
+  portrait.append(avatar(token, 76, "avatar big"));
+  const source = anchor ? anchor.label.replace(/ at$/, "") : sourceOf(token);
+  if (source) portrait.append(el("span", "cap", source));
+  const body = el("div", "body");
+
   const head = el("div", "top");
   const name = el("div", "name");
-  name.append(avatar(token), el("b", "", token.symbol ?? "?"));
+  name.append(el("b", "", token.symbol ?? "?"));
   if (token.name && token.name !== token.symbol) name.append(el("span", "full", token.name));
   const when = anchor?.at ?? alertedAt(token);
   head.append(name, el("span", "when", when ? ago(when, now) : ""));
-  card.append(head);
+  body.append(head);
+
+  const first = anchor ? anchor.mcapUsd : (firstAlert(token)?.mcapUsd ?? null);
+  const nowMcap = anchor?.nowMcapUsd ?? token.liveMcapUsd ?? token.stats?.marketCapUsd ?? null;
+  const { x, peak } = runOf(token, first, nowMcap, !anchor);
+  const moved = x === null ? null : x - 1;
+  const change = moved === null ? "" : ` (${moved >= 0 ? "+" : ""}${Math.round(moved * 100)}%)`;
+  // Green since the alert when up, red when down.
+  const trend = moved === null ? "" : moved >= 0 ? "up" : "down";
+  if (x !== null) body.append(el("b", `mult ${trend}`, `${x.toFixed(2)}x`));
+  body.append(
+    line(
+      first === null ? "Market cap" : `${anchor?.label ?? "Alerted"} ${usd(first)}`,
+      `now ${usd(nowMcap)}${change}`,
+      trend,
+    ),
+  );
+  if (x !== null) {
+    body.append(goalBar(x, peak));
+    const legend = el("div", "tl");
+    legend.append(
+      el("span", "", peak !== null && peak > x ? `peak ${peak.toFixed(1)}x` : ""),
+      el("span", "", "2x goal"),
+    );
+    body.append(legend);
+  }
+  hero.append(portrait, body);
+  card.append(hero);
+
+  if (mini) card.append(miniMapBox(mini.map, settings));
 
   const tags = el("div", "tags");
   for (const call of token.modelCalls) {
@@ -212,38 +298,29 @@ export function tokenCard(
   for (const match of token.filterMatches) tags.append(el("span", "tag tf", match.filterName));
   if (token.ai) {
     const buy = token.ai.decision === "buy";
-    tags.append(el("span", `tag ${buy ? "tb" : "tn"}`, `AI ${token.ai.decision.toUpperCase()}`));
+    const p = token.ai.probability2x;
+    tags.append(
+      el(
+        "span",
+        `tag ${buy ? "tb" : "tn"}`,
+        `AI ${token.ai.decision.toUpperCase()}${p === null ? "" : ` ${Math.round(p * 100)}%`}`,
+      ),
+    );
   }
-  card.append(tags);
+  if (tags.childElementCount > 0) card.append(tags);
 
-  const first = anchor ? anchor.mcapUsd : (firstAlert(token)?.mcapUsd ?? null);
-  const nowMcap = anchor?.nowMcapUsd ?? token.liveMcapUsd ?? token.stats?.marketCapUsd ?? null;
-  const moved = first === null || nowMcap === null || first === 0 ? null : (nowMcap - first) / first;
-  const change = moved === null ? "" : ` (${moved >= 0 ? "+" : ""}${Math.round(moved * 100)}%)`;
-  // Green since the alert when up, red when down.
-  const trend = moved === null ? "" : moved >= 0 ? "up" : "down";
-  card.append(
-    line(
-      first === null ? "Market cap" : `${anchor?.label ?? "Alerted"} ${usd(first)}`,
-      `now ${usd(nowMcap)}${change}`,
-      trend,
-    ),
-  );
-
-  if (token.safety) card.append(safetyLine(token.safety));
+  const flags = el("div", "flags");
+  for (const flag of verdict.flags)
+    flags.append(el("span", `chip ${flag.level}`, `${flag.short} ${flag.text}`));
+  if (token.safety?.passed) flags.append(el("span", "chip ok", "SAFE"));
+  if (flags.childElementCount > 0) card.append(flags);
+  if (token.safety && !token.safety.passed) card.append(safetyLine(token.safety));
 
   // The creator's other launches (user ask 2026-10-27).
   const dev = devReading(token);
   if (dev) {
     card.append(line("Dev", dev.text, dev.level === "hi" ? "down" : dev.level === "mid" ? "warn" : ""));
     if (dev.family) card.append(el("p", "note", `${dev.family}.`));
-  }
-
-  if (verdict.flags.length > 0) {
-    const flags = el("div", "flags");
-    for (const flag of verdict.flags)
-      flags.append(el("span", `chip ${flag.level}`, `${flag.short} ${flag.text}`));
-    card.append(flags);
   }
 
   if (token.ai?.reasoning) {
@@ -295,17 +372,19 @@ export function scorecard(tokens: readonly OverlayToken[]): HTMLElement | null {
   const median = sorted.length % 2 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
   const best = runs.reduce((a, b) => (b.x > a.x ? b : a));
   const doubled = runs.filter((r) => r.x >= 2).length;
+  // The HUD's summary (user pick 2026-12-16): a ring of the share that reached 2x, the counts and
+  // the median beside it, the best run on the right.
   const box = el("div", "score");
-  const stat = (value: string, label: string, cls = "") => {
-    const cell = el("div", `stat ${cls}`.trim());
-    cell.append(el("b", "", value), el("span", "", label));
-    return cell;
-  };
-  box.append(
-    stat(String(runs.length), "alerts, 6h"),
-    stat(String(doubled), "reached 2x", doubled > 0 ? "up" : ""),
-    stat(`${best.x.toFixed(1)}x`, `best, ${best.token.symbol ?? "?"}`, best.x >= 2 ? "up" : ""),
-    stat(`${median.toFixed(1)}x`, "median peak"),
+  const ring = el("div", "ring");
+  ring.style.setProperty("--p", `${((doubled / runs.length) * 100).toFixed(1)}%`);
+  ring.append(el("b", "", `${doubled}/${runs.length}`));
+  const text = el("div", "stat");
+  text.append(
+    el("b", doubled > 0 ? "up" : "", `${doubled} of ${runs.length} reached 2x`),
+    el("span", "", `alerts, 6h · median peak ${median.toFixed(1)}x`),
   );
+  const top = el("div", `stat best ${best.x >= 2 ? "up" : ""}`.trim());
+  top.append(el("b", "", `${best.x.toFixed(1)}x`), el("span", "", `best, ${best.token.symbol ?? "?"}`));
+  box.append(ring, text, top);
   return box;
 }

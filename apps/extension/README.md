@@ -34,6 +34,15 @@ it. Otherwise there is no host access beyond `api.trenchscanner.app`, and no `ta
   `trenchscanner.app/?trade=<mint>&buy=<SOL>` (or `&sell=<percent>`), which opens the coin with its
   Trade panel filled in (`apps/web/src/tradeLink.ts`), and the wallet signs there.
 
+- **HUD cards** (0.13.0, user pick 2026-12-16, "D" of four mockups, with the token's image and a
+  mini bubble map): each alert is a card with the token's image as its portrait (captioned with the
+  model or filter that alerted it), the move since the alert as a multiple with a bar to the 2x
+  goal and the peak marked, and a mini bubble map (`miniMap.ts`) of the coin's top holders with its
+  linked, bundled, top-10 and dev-tied shares. The mini maps come from `POST /ext/v1/minimaps`
+  (`apps/api/src/extensionBubble.ts` miniBubbleMap): feed coins only, no wallets, and unlike
+  `/bubble/:mint` it marks no map open and no coin viewed, so thumbnails start no scans. The
+  worker keeps each a minute. A click on the card still opens the full map.
+
 ## Version rule
 
 **Every change to `apps/extension` bumps its version** (user rule 2026-10-24): `version` in
@@ -437,6 +446,19 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the coin card polling the API.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
+
+0.13.0 (redesign and bug scan, user ask 2026-12-16):
+
+- **HUD cards** (above): the token's image, the move as a multiple with its bar to the 2x goal,
+  and a mini bubble map on each alert card; the scorecard as a ring of the alerts that reached 2x.
+- **A failed Trade Buddy or map read no longer silences the rings and on-page alerts.** The worker
+  kept one "problem" for every read, so a failure anywhere told the ring pages the feed was
+  offline until the next feed read. The feed keeps its own now.
+- **Connecting a new key clears the old account's run marks**, and connecting or disconnecting
+  clears the worker's caches (map totals, board stats, safety verdicts, mini maps).
+- **Dollar amounts round into the next unit**: $999,960 reads $1.0M, not $1000.0K.
+- **Settings' "Open tokens on" is "Sites"**, and says that a site turned off also loses its rings,
+  pills and alerts, which it always did.
 
 0.12.3 (security audit 2026-12-16):
 

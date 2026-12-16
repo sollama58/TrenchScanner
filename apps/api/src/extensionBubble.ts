@@ -296,3 +296,42 @@ export function overlayBubbleMap(
     },
   };
 }
+
+/** Holders a mini map draws: enough to read its shape, small enough for a card. */
+export const MINI_HOLDERS = 30;
+
+/**
+ * A coin's map condensed for the panel's alert cards (extension redesign, user pick 2026-12-16: a
+ * mini bubble map in each card): the top holders' shares and what marks them, and the headline
+ * totals. No wallet addresses: the card draws shapes, and a click opens the full map.
+ */
+export interface OverlayMiniMap {
+  readAt: string | null;
+  holders: {
+    pct: number;
+    cluster: number | null;
+    trait: OverlayTrait | null;
+    cex: boolean;
+    creatorTied: boolean;
+  }[];
+  /** Each cluster's supply, and whether the creator's funder is in it. */
+  clusters: { pct: number; creatorLinked: boolean }[];
+  totals: Pick<OverlayBubbleTotals, "linkedPct" | "bundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct">;
+}
+
+export function miniBubbleMap(map: OverlayBubbleMap): OverlayMiniMap {
+  const holders = [...map.holders].sort((a, b) => b.pct - a.pct).slice(0, MINI_HOLDERS);
+  const { linkedPct, bundledPct, top10Pct, devTiedPct, cexFundedPct } = map.totals;
+  return {
+    readAt: map.readAt,
+    holders: holders.map(({ pct, cluster, trait, cex, creatorTied }) => ({
+      pct,
+      cluster,
+      trait,
+      cex,
+      creatorTied,
+    })),
+    clusters: map.clusters.map(({ pct, creatorLinked }) => ({ pct, creatorLinked })),
+    totals: { linkedPct, bundledPct, top10Pct, devTiedPct, cexFundedPct },
+  };
+}

@@ -1,3 +1,4 @@
+import { usdShort } from "./format";
 import { MAP_LABELS, type MapLine, type PillPart } from "./tooltip";
 import type { FlagId, OverlayBubbleTotals, OverlaySettings, OverlayToken } from "./types";
 import {
@@ -17,9 +18,7 @@ export interface PillSegment {
 }
 
 function usd(value: number): string {
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${Math.round(value / 1e3)}K`;
-  return `$${Math.round(value)}`;
+  return usdShort(value, 0);
 }
 
 function since(iso: string, now: number): string {

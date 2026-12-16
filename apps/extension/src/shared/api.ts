@@ -1,4 +1,11 @@
-import type { BuddyAnswer, OverlayBubbleMap, OverlaySafety, OverlaySettings, OverlayToken } from "./types";
+import type {
+  BuddyAnswer,
+  OverlayBubbleMap,
+  OverlayMiniMap,
+  OverlaySafety,
+  OverlaySettings,
+  OverlayToken,
+} from "./types";
 
 /**
  * The only host the extension talks to (the manifest CSP's connect-src). There is no host
@@ -78,6 +85,9 @@ export const api = {
         ? AbortSignal.any([AbortSignal.timeout(SITE_TIMEOUT_MS), signal])
         : AbortSignal.timeout(SITE_TIMEOUT_MS),
     ),
+  /** The alert cards' mini bubble maps, for up to 20 coins on the feed. */
+  minimaps: (key: string, mints: string[]) =>
+    call<{ maps: Record<string, OverlayMiniMap | null> }>(key, "POST", "/minimaps", { mints }),
   /** The safety verdicts of up to 100 coins on a board. */
   safety: (key: string, mints: string[]) =>
     call<{ verdicts: Record<string, OverlaySafety> }>(key, "POST", "/safety", { mints }),
