@@ -122,4 +122,42 @@ describe("the side panel", () => {
     expect(mostReading).toBe(1);
     slowMs = 0;
   });
+  it("folds the settings into groups, with chips that follow the switches and a search", async () => {
+    [...document.querySelectorAll<HTMLButtonElement>("nav.tabs .tab")]
+      .find((b) => b.textContent === "Settings")!
+      .click();
+    await flush();
+    const shown = () =>
+      [...document.querySelectorAll<HTMLDetailsElement>("#app details.set")]
+        .filter((d) => !d.hidden)
+        .map((d) => d.querySelector(".t")!.textContent);
+    expect(shown()).toEqual([
+      "Which alerts",
+      "Feed and notifications",
+      "Run alerts",
+      "Second Chance",
+      "Trade Buddy wallets",
+    ]);
+    const which = document.querySelector<HTMLDetailsElement>("#app details.set")!;
+    const chip = which.querySelector(".state")!;
+    const before = chip.textContent;
+    const model = which.querySelector<HTMLInputElement>('input[aria-label="Model alerts"]')!;
+    model.checked = !model.checked;
+    model.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(chip.textContent).not.toBe(before);
+    // Another group, then a search that reaches across groups.
+    [...document.querySelectorAll<HTMLButtonElement>(".seg")]
+      .find((b) => b.textContent?.startsWith("Rings"))!
+      .click();
+    expect(shown()).toContain("Colours");
+    expect(shown()).not.toContain("Run alerts");
+    const search = document.querySelector<HTMLInputElement>('.sethead input[type="search"]')!;
+    search.value = "disconnect";
+    search.dispatchEvent(new Event("input"));
+    expect(shown()).toEqual(["Account"]);
+    search.value = "zzzz";
+    search.dispatchEvent(new Event("input"));
+    expect(shown()).toEqual([]);
+    expect(document.querySelector<HTMLElement>("#app > .note.pad")!.hidden).toBe(false);
+  });
 });

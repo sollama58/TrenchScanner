@@ -172,13 +172,13 @@ settings (Release to the Chrome Web Store, above; user ask 2026-10-25).
 0.8.0: the panel makes up for what the store build leaves out (user asks 2026-10-25), in both builds:
 
 - **Safety on each card:** the safety screen's verdict on the coin's newest scan, Passed or Failed
-  and why. Settings → Alerts can hide the failing ones (off by default); they come back once a
+  and why. Settings → Feed and notifications can hide the failing ones (off by default); they come back once a
   scan passes them.
 - **Look up:** a tab that takes any coin's address, or a link with one, and shows its card, the
   site's bubble map and its top 20 holders tagged as the holder markers tag them
   (`src/panel/coin.ts`, `src/shared/holders.ts`). The card comes from the new `GET
 /ext/v1/token/:mint` (database only, as the feed answers its tokens).
-- **Notifications and the icon's count** (Settings → Alerts): a Chrome notification for each new
+- **Notifications and the icon's count** (Settings → Feed and notifications): a Chrome notification for each new
   alert (off by default; a click opens the coin on TrenchScanner), and the count of alerts the
   panel hasn't shown on the toolbar icon (on by default). The worker reads the feed once a minute
   for them, only while one is on (`noteAlerts` in `sw.ts`); the first read only marks what is there.
@@ -446,6 +446,15 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the coin card polling the API.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
+
+0.15.0 (user ask 2026-12-16):
+
+- **Settings, condensed.** The seventeen sections sit in four groups (Alerts, Pages, Rings,
+  Account) behind a switch at the top, each folded to one line with a chip saying what it is set
+  to ("3 of 4 on", "1 h", "Off"), lit while it is doing something. A search box finds a setting in
+  any group. Which group and folds are open is kept while the panel is open. The longest hints are
+  shorter, and Settings → Alerts is now Settings → Feed and notifications. Nothing a setting does
+  changed (`foldSettings` in `panel/panel.ts`).
 
 0.14.0 (user ask 2026-12-16):
 
