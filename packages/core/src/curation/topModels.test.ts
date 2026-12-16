@@ -198,10 +198,19 @@ describe("default feed", () => {
 describe("high-conviction tier", () => {
   const roster = CONTESTANTS.filter((c) => ["rules", "linear", "trees"].includes(c.id));
 
-  it("is every roster model's high calls, whatever the reader follows", () => {
+  it("is every Top Slice call when Top Slice is on the roster (owner decision 2026-12-16)", () => {
+    const withTop = [...roster, ...CONTESTANTS.filter((c) => c.id === "top-slice")];
+    const calls = highConvictionCalls({ roster: withTop });
+    expect(calls).toEqual({ models: ["top-slice"], tier: null });
+    expect(resolveFeedCalls({ roster: withTop }, ["linear"], true)).toEqual(calls);
+    expect(feedCallsWhere(calls)).toEqual({ model: { in: ["top-slice"] } });
+    expect(isFeedCall(calls, { model: "top-slice", tier: "standard" })).toBe(true);
+    expect(isFeedCall(calls, { model: "trees", tier: "high" })).toBe(false);
+  });
+
+  it("falls back to every roster model's high calls without Top Slice", () => {
     const calls = highConvictionCalls({ roster });
     expect(calls).toEqual({ models: roster.map((c) => c.id), tier: "high" });
-    expect(resolveFeedCalls({ roster }, ["linear"], true)).toEqual(calls);
     expect(feedCallsWhere(calls)).toEqual({ model: { in: calls.models }, tier: "high" });
     expect(isFeedCall(calls, { model: "trees", tier: "high" })).toBe(true);
     expect(isFeedCall(calls, { model: "trees", tier: "standard" })).toBe(false);

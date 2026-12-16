@@ -15,6 +15,7 @@ import {
   type ContestantSpec,
   callsWithoutModel,
   isChecklist,
+  TOP_SLICE_CONTESTANT,
 } from "./contestants.js";
 import { withLanes } from "./evolution.js";
 import { loadCurrentLanes } from "./laneStore.js";
@@ -169,13 +170,21 @@ export interface FeedCalls {
 }
 
 /**
- * The high-conviction tier as a feed of its own (user decision 2026-10-14, full audit P10): every
- * roster model's calls that cleared that model's high-conviction line, whatever models the
- * reader follows. It is the tier the site's tier stats count (every model, one card per token)
- * and the slice the audit measured at 31% 2x against 20% for standard calls, at about 26 calls a
- * day across the field. One model's high calls alone are too few to carry a feed.
+ * The high-conviction feed (the Live feed's and Telegram's "high-conviction only"): every call of
+ * the Top Slice seat (TOP_SLICE_CONTESTANT), owner decision 2026-12-16 ("All Top Slice calls").
+ *
+ * Until then it was every roster model's calls that cleared that model's high-conviction line
+ * (user decision 2026-10-14, full audit P10). That line is the top 0.5% of each seat's scores and
+ * sent nothing in the two weeks to 2026-12-16. Over 12-09..12-16 Top Slice's calls doubled 32 of
+ * 104 (30.8%, simulated -0.3% a call) against 22.5% (-9.3%) for every alert; its fast-path calls
+ * alone (the "A-grade" shadow, curation/aGrade.ts) 13 of 46 (28.3%). About 15 calls a day.
+ *
+ * Untiered, so CuratedAlert.tier ("high" on the card, the trading bot's "high conviction only")
+ * keeps its own meaning. With Top Slice off the roster the feed falls back to the old tier rule.
  */
 export function highConvictionCalls(state: Pick<FeedModelState, "roster">): FeedCalls {
+  if (state.roster.some((c) => c.id === TOP_SLICE_CONTESTANT))
+    return { models: [TOP_SLICE_CONTESTANT], tier: null };
   return { models: state.roster.map((c) => c.id), tier: HIGH_CONVICTION_TIER };
 }
 

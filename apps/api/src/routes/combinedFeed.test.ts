@@ -60,8 +60,17 @@ describe.skipIf(!dbAvailable)("combined feed", () => {
       data: [
         { ...base, tokenId: tokens.A, model: "rules", modelName: "Rules", createdAt: soon(0) },
         { ...base, tokenId: tokens.A, model: "trees", modelName: "Trees", createdAt: soon(10) },
-        // Over Trees' high-conviction line: the one call the high-conviction tier carries.
+        // Over Trees' own high-conviction line: no longer the high-conviction feed (2026-12-16).
         { ...base, tokenId: tokens.B, model: "trees", modelName: "Trees", tier: "high", createdAt: soon(5) },
+        // A Top Slice call, standard tier: since 2026-12-16 every Top Slice call is the feed.
+        {
+          ...base,
+          tokenId: tokens.B,
+          model: "top-slice",
+          modelName: "Top Slice",
+          tier: "standard",
+          createdAt: soon(7),
+        },
       ],
     });
     app = await buildServer(env);
@@ -110,14 +119,14 @@ describe.skipIf(!dbAvailable)("combined feed", () => {
     expect(cards[0]!.curated!.calledBy.map((c) => c.model)).toEqual(["rules"]);
   });
 
-  it("shows the high-conviction tier alone on request, whatever models are checked", async () => {
-    // Rules alone is checked (above), and Rules never called B; Trees' high call on B is the tier.
+  it("shows the high-conviction feed (every Top Slice call) alone on request, whatever models are checked", async () => {
+    // Rules alone is checked (above), and Rules never called B; Top Slice's call on B is the feed.
     const res = await call("GET", "/matches?page=1&includeCurated=saved&highConviction=1");
     expect(res.statusCode).toBe(200);
     const cards = (
       res.json() as { matches: { tokenId: string; curated: { model: string } | null }[] }
     ).matches.filter((c) => c.tokenId === tokens.A || c.tokenId === tokens.B);
-    expect(cards.map((c) => [c.tokenId, c.curated?.model])).toEqual([[tokens.B, "trees"]]);
+    expect(cards.map((c) => [c.tokenId, c.curated?.model])).toEqual([[tokens.B, "top-slice"]]);
     // The tiles and returns read the same calls.
     expect((await call("GET", "/matches/stats?hours=24&highConviction=1")).statusCode).toBe(200);
     expect((await call("GET", "/matches/returns?highConviction=1")).statusCode).toBe(200);

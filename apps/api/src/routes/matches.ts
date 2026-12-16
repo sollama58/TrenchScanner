@@ -215,7 +215,7 @@ const MATCH_ORDER_SELECT = { id: true, matchedAt: true, tokenId: true } satisfie
 
 /**
  * `?highConviction=1`: the model calls a feed answer carries are the high-conviction tier alone
- * (every model's calls that cleared its high-conviction line, core feedModels.highConvictionCalls)
+ * (every Top Slice call since 2026-12-16, core feedModels.highConvictionCalls)
  * instead of the models the reader follows. It narrows the model-call half only: with model calls
  * off it changes nothing. Parsed by hand for the reason given on includeCurated below.
  */
