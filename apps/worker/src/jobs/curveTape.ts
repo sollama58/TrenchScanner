@@ -189,7 +189,12 @@ type CurveStream = Pick<HeliusAccountStream, "watch" | "unwatch" | "coveredSince
   Partial<Pick<HeliusAccountStream, "slotTime" | "resubscribe">>;
 /** The pool reads are optional: without them, a graduated coin is let go as before. */
 type CurveReader = Pick<HeliusClient, "getCurveStatesBatch"> &
-  Partial<Pick<HeliusClient, "getPoolVaultsBatch" | "getTokenAmountsBatch" | "findLaunchLabPool">>;
+  Partial<
+    Pick<
+      HeliusClient,
+      "getPoolVaultsBatch" | "getTokenAmountsBatch" | "getTokenAmountsAndCurvesBatch" | "findLaunchLabPool"
+    >
+  >;
 
 export interface CurveTapeConfig {
   maxAgeMinutes: number;
@@ -452,6 +457,8 @@ const emptyStats = () => ({
   bytes: 0,
   readCalls: 0,
   curvesRead: 0,
+  /** Curves read in the pools' balance call (poolRound), counted in curvesRead too. */
+  curvesRode: 0,
   polled: 0,
   seeded: 0,
   poolUpdates: 0,
@@ -1214,7 +1221,8 @@ async function runRound(now: number): Promise<void> {
       screen && unseen.length > 0 ? await withApiFeature("mayhemScreen", () => screen(unseen)) : unseen,
       now,
     );
-    await withApiFeature("pools", () => poolRound(now, clock, verifyDue));
+    // LaunchLab before the pools: the curves it follows are seeded this round, and the pools' balance
+    // read carries them (below).
     await withApiFeature("launchLab", () => launchLabRound(now));
     const toRead: string[] = [];
     /** The seeds' stream covers: confirmed as soon as the read lands, not a round later. */
@@ -1244,11 +1252,22 @@ async function runRound(now: number): Promise<void> {
         polls += 1;
       }
     }
-    if (toRead.length === 0) return;
     const curves = toRead.map((mint) => followed.get(mint)!.curve);
+    // The curves to read ride in the pools' balance read while they fit its last chunk's spare keys
+    // (Helius credit audit 2026-12-16, streams 2.2: ~14k credits a day): the same curves, read in
+    // the same round from the same slice. The rest go in their own call as before, so no round costs
+    // more calls than it did.
+    const rode = await withApiFeature("pools", () => poolRound(now, clock, verifyDue, curves));
+    if (toRead.length === 0) return;
+    const rest = curves.filter((c) => !rode.has(c));
     const read = reader;
-    const states = await withApiFeature("curves", () => read.getCurveStatesBatch(curves));
-    stats.readCalls += Math.ceil(curves.length / 100);
+    const states =
+      rest.length > 0
+        ? await withApiFeature("curves", () => read.getCurveStatesBatch(rest))
+        : new Map<string, CurveState | null | "failed">();
+    for (const [curve, state] of rode) states.set(curve, state);
+    stats.readCalls += Math.ceil(rest.length / 100);
+    stats.curvesRode += rode.size;
     stats.curvesRead += curves.length;
     stats.polled += polls;
     stats.seeded += seeds;
@@ -1414,8 +1433,14 @@ function idleRead(p: PoolFollowed, now: number): boolean {
  * until it does), and one batched read of the vaults to seed the streamed pools, poll the rest and,
  * when `verifyDue`, check the streamed ones (checkPool).
  */
-async function poolRound(now: number, clock: () => number = () => now, verifyDue = false): Promise<void> {
-  if (pools.size === 0 || !reader?.getPoolVaultsBatch || !reader.getTokenAmountsBatch) return;
+async function poolRound(
+  now: number,
+  clock: () => number = () => now,
+  verifyDue = false,
+  curves: readonly string[] = [],
+): Promise<Map<string, CurveState | null | "failed">> {
+  const rode = new Map<string, CurveState | null | "failed">();
+  if (pools.size === 0 || !reader?.getPoolVaultsBatch || !reader.getTokenAmountsBatch) return rode;
   for (const [mint, p] of pools) if (now > p.until) dropPool(mint);
   const toRead = new Map<string, { mint: string; quoteMint: string }>();
   /** The streamed pools checked this round, and the virtual quote reserve their account read gave. */
@@ -1449,7 +1474,7 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
   }
   stats.checked += checking.size;
   sweepChecked += checking.size;
-  if (toRead.size === 0 && balancesOnly.size === 0) return;
+  if (toRead.size === 0 && balancesOnly.size === 0) return rode;
   // Polled pools ride along with an account read that goes out anyway (Helius credit audit
   // 2026-12-15). Each kept its own minute from when it was first read, so with ~50 pools nearly
   // every round sent an account read for one or two of them (122 of 149 rounds, 12-15 18:00 UTC,
@@ -1509,9 +1534,18 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
     p.accountReadAt = now;
     vaultsOf.set(mint, p.vaults);
   }
-  if (vaultsOf.size === 0) return;
-  const amounts = await reader.getTokenAmountsBatch([...vaultsOf.values()].flatMap((v) => [v.base, v.quote]));
-  stats.readCalls += Math.ceil((vaultsOf.size * 2) / 100);
+  if (vaultsOf.size === 0) return rode;
+  const keys = [...new Set([...vaultsOf.values()].flatMap((v) => [v.base, v.quote]))];
+  // The round's curve reads in this call's spare keys (runRound).
+  const both = reader.getTokenAmountsAndCurvesBatch?.bind(reader);
+  const riders = both ? curves.slice(0, Math.ceil(keys.length / READ_CHUNK) * READ_CHUNK - keys.length) : [];
+  let amounts: Map<string, number | null | "failed">;
+  if (both && riders.length > 0) {
+    const read = await both(keys, riders);
+    amounts = read.amounts;
+    for (const curve of riders) rode.set(curve, read.curves.get(curve) ?? "failed");
+  } else amounts = await reader.getTokenAmountsBatch(keys);
+  stats.readCalls += Math.ceil(keys.length / READ_CHUNK);
   for (const [mint, vaults] of vaultsOf) {
     const p = pools.get(mint);
     const base = amounts.get(vaults.base);
@@ -1529,6 +1563,7 @@ async function poolRound(now: number, clock: () => number = () => now, verifyDue
     recordPool(mint, p, now, "read");
     p.readAt = now;
   }
+  return rode;
 }
 
 /**

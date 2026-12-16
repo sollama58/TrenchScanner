@@ -205,6 +205,39 @@ describe("LiveTrades", () => {
     t.trades.stop();
   });
 
+  it("reads every followed coin's pool at one shared 30 s tick, not one per coin", async () => {
+    // Helius credit audit 2026-12-16 (streams 2.4): each coin kept its own 30 s from when it was followed.
+    const calls: string[][] = [];
+    const reader = {
+      getCurveStatesBatch: async (curves: string[]) =>
+        new Map(curves.map((c) => [c, { quoteIsSol: true, quoteMint: null }])),
+      getPoolVaultsBatch: async (pools: ReadonlyMap<string, unknown>) => {
+        calls.push([...pools.keys()]);
+        return new Map([...pools.keys()].map((p) => [p, { base: "b", quote: "q", virtualQuote: 500_000 }]));
+      },
+    } as unknown as LiveTradesDeps["reader"];
+    const t = setup({ reader });
+    const mints = Array.from({ length: 10 }, (_, i) => bs58.encode(Buffer.alloc(32, i + 1)));
+    // Ten coins followed 3 s apart, each read as it is followed (with the others riding along).
+    for (const m of mints) {
+      await t.trades.read(m, 0);
+      await t.trades.readPools();
+      t.tick(3_000);
+    }
+    expect(calls).toHaveLength(10);
+    // The next minute, every coin still asked about: one read per 30 s for all ten.
+    calls.length = 0;
+    for (let s = 0; s < 60; s += 1) {
+      for (const m of mints) await t.trades.read(m, 0);
+      t.trades.round();
+      await t.trades.readPools();
+      t.tick(1_000);
+    }
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c).toHaveLength(10);
+    t.trades.stop();
+  });
+
   it("follows a coin quoted in PUMP on its PUMP pool, and prices its trades in SOL", async () => {
     const pool = pumpSwapPoolOf(MINT, PUMP_TOKEN)!;
     const reader = {

@@ -509,15 +509,21 @@ export class LiveTrades {
    * Visible for tests: reads each followed coin's curve once for its quote coin, moving a coin quoted
    * in another coin (PUMP) onto that coin's pool, and its pool every POOL_READ_MS for the virtual
    * quote reserve. A failed read keeps what was read before. Resolves when the read out now ends.
+   *
+   * When any coin is due, every followed coin is read in that one call: each coin kept its own 30 s
+   * from when it was followed, so with k coins the api made up to k calls every 30 s (Helius credit
+   * audit 2026-12-16, streams 2.4: ~0.5-1.5k credits a day). On one shared tick it is one call per
+   * 30 s, plus one when a new coin is followed, and no coin's reserve is older than before.
    */
   readPools(now: number = this.now()): Promise<void> {
     const reader = this.deps.reader;
     if (this.reading) return this.reading;
     if (!reader) return Promise.resolve();
-    const due = [...this.followed].filter(
-      ([, f]) => f.poolReadAt === null || now - f.poolReadAt >= POOL_READ_MS,
+    const anyDue = [...this.followed.values()].some(
+      (f) => f.poolReadAt === null || now - f.poolReadAt >= POOL_READ_MS,
     );
-    if (due.length === 0) return Promise.resolve();
+    if (!anyDue) return Promise.resolve();
+    const due = [...this.followed];
     this.reading = this.readDue(reader, due, now).finally(() => {
       this.reading = null;
     });

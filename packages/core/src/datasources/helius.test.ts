@@ -1774,3 +1774,29 @@ describe("HeliusClient.findLaunchLabPool", () => {
     expect(methods).toEqual(["getMultipleAccounts", "getProgramAccounts"]);
   });
 });
+
+describe("HeliusClient.getTokenAmountsAndCurvesBatch", () => {
+  it("reads balances and curves in one getMultipleAccounts, each decoded as from its own call", async () => {
+    const amount = Buffer.alloc(72);
+    amount.writeBigUInt64LE(5_000n, 64);
+    const curve = new Uint8Array(115);
+    curve.set([23, 183, 248, 55, 96, 216, 172, 96], 0);
+    new DataView(curve.buffer).setBigUint64(8, 1_000n, true);
+    new DataView(curve.buffer).setBigUint64(16, 2_000n, true);
+    const { url, requests } = await gmaServer((key) =>
+      key === "gone"
+        ? null
+        : { data: [Buffer.from(key === "vault" ? amount : curve).toString("base64"), "base64"] },
+    );
+    const client = new HeliusClient({ rpcUrl: url });
+    const got = await client.getTokenAmountsAndCurvesBatch(["vault", "gone"], ["curve", "curve-2"]);
+    expect(got.amounts.get("vault")).toBe(5_000);
+    expect(got.amounts.get("gone")).toBeNull();
+    expect(got.curves.get("curve")).toMatchObject({ virtualToken: 1_000, virtualQuote: 2_000 });
+    expect(requests).toHaveLength(1);
+    const call = (requests[0]!.body as { params: [string[], { dataSlice?: unknown }] }[])[0]!;
+    expect(call.params[0]).toEqual(["vault", "gone", "curve", "curve-2"]);
+    // The longest slice of the two reads: a LaunchLab pool decodes as a curve from it too.
+    expect(call.params[1].dataSlice).toEqual({ offset: 0, length: 269 });
+  });
+});
