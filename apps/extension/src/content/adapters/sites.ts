@@ -2,8 +2,8 @@ import { adapterFrom, type SiteAdapter } from "./adapter";
 
 /** A coin's pump.fun page, and the OTC desk listing Axiom links beside it. */
 const PUMP_LINKS = [
-  /^https:\/\/pump\.fun\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})/,
-  /^https:\/\/otcdesks\.cash\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})/,
+  /^https:\/\/pump\.fun\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/,
+  /^https:\/\/otcdesks\.cash\/coin\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/,
 ];
 /** A virtual list's sized slot (Terminal's boards): the row to ring. */
 const SLOT = "div[style*='position: absolute']";
@@ -12,7 +12,7 @@ const SLOT = "div[style*='position: absolute']";
 export const axiom = adapterFrom({
   site: "axiom",
   hosts: /(^|\.)axiom\.trade$/,
-  tokenLink: /^\/t\/([1-9A-HJ-NP-Za-km-z]{32,44})/,
+  tokenLink: /^\/t\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/,
   rowSelectors: ["[data-pair-address]"],
   // Pulse rows carry the token's address (a saved page, 2026-10-25); other chains' rows hold an
   // 0x address, which never reads as a mint, so they're left alone.
@@ -27,7 +27,7 @@ export const axiom = adapterFrom({
 export const terminal = adapterFrom({
   site: "terminal",
   hosts: /(^|\.)padre\.gg$/,
-  tokenLink: /^\/trade\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})/,
+  tokenLink: /^\/trade\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/,
   rowSelectors: ["[class*='TokenRow']", "[class*='token-row']"],
   // The Trenches board marks each row, and its virtual list sizes the slot around it (a saved
   // page, 2026-10-25): no row links to the token's page.
@@ -43,7 +43,7 @@ export const terminal = adapterFrom({
 export const gmgn = adapterFrom({
   site: "gmgn",
   hosts: /(^|\.)gmgn\.ai$/,
-  tokenLink: /^\/sol\/token\/(?:[A-Za-z0-9]+_)?([1-9A-HJ-NP-Za-km-z]{32,44})/,
+  tokenLink: /^\/sol\/token\/(?:[A-Za-z0-9]+_)?([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/,
   rowSelectors: ["[class*='TokenRow']", "[class*='token-row']"],
 });
 

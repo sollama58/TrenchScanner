@@ -8,8 +8,8 @@ import { poolsOf } from "./coinPools";
  * Terminal, so the coin is read from the page.
  */
 const TOKEN_PATHS: Record<Site, RegExp> = {
-  axiom: /^\/(meme|t)\/[1-9A-HJ-NP-Za-km-z]{32,44}/,
-  terminal: /^\/trade\/solana\/[1-9A-HJ-NP-Za-km-z]{32,44}/,
+  axiom: /^\/(meme|t)\/[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])/,
+  terminal: /^\/trade\/solana\/[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])/,
   gmgn: /^\/sol\/token\//,
 };
 
@@ -28,9 +28,9 @@ const MINT_SOURCES: [selector: string, attr: string][] = [
 function pathAddress(site: Site, path: string): string | null {
   const m =
     site === "axiom"
-      ? /^\/(?:meme|t)\/([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(path)
+      ? /^\/(?:meme|t)\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/.exec(path)
       : site === "terminal"
-        ? /^\/trade\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(path)
+        ? /^\/trade\/solana\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/.exec(path)
         : null;
   return m?.[1] ?? null;
 }
