@@ -447,6 +447,14 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.16.0 (user ask 2026-12-16):
+
+- **Sidebar or its own window.** The button beside the account in the panel's header pops the panel
+  out into a window of its own, or docks it back beside the page, and Settings → Account → Open
+  the panel picks which the toolbar icon (and Alt+Shift+T, and a page's Look up) opens. Kept in
+  this browser (`openAs` in storage); one window at a time, brought forward when already open
+  (`openPopout` in `sw.ts`). No new permission.
+
 0.15.0 (user ask 2026-12-16):
 
 - **Settings, condensed.** The seventeen sections sit in four groups (Alerts, Pages, Rings,

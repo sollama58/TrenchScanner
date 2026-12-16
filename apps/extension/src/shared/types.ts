@@ -239,8 +239,15 @@ export interface BuddyAnswer {
 }
 
 /** What the side panel may ask the service worker. Only the extension's own pages can send these. */
+/** How the toolbar icon opens the panel (user ask 2026-12-16): beside the page, or its own window. */
+export type OpenAs = "sidebar" | "popout";
+
 export type PanelRequest =
   | { type: "status" }
+  /** Reads how the panel opens, and sets it first when a mode is given. */
+  | { type: "openAs"; mode?: OpenAs }
+  /** Opens the panel's own window, or brings it forward. */
+  | { type: "popout" }
   | { type: "feed" }
   /** One API call of the site's own bubble map (map/siteMap.ts), answered through the key. */
   | { type: "site"; method: string; path: string; body: string | null; id?: string }

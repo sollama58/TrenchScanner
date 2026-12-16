@@ -1083,14 +1083,10 @@ a {
 /* Settings, condensed (user ask 2026-12-16): a group switch and a search box over sections folded
    to one line each, every line with a chip saying what it is set to. */
 .sethead {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px 8px;
-  background: linear-gradient(var(--bg) 85%, transparent);
 }
 .segs {
   display: grid;
@@ -1280,4 +1276,27 @@ details.set > summary:hover .t {
   background: var(--card-2);
   border-color: var(--edge);
   font-size: 12px;
+}
+
+/* The header's sidebar / window switch (user ask 2026-12-16). */
+.head .swap {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--dim);
+  font-size: 13px;
+  line-height: 1;
+}
+.head .swap:hover {
+  color: #fff;
+  border-color: var(--model);
+}
+/* In its own window the panel can be wide: its column stays readable, centred. */
+body.popout #app {
+  max-width: 560px;
+  margin: 0 auto;
 }

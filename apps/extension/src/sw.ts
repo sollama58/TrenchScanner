@@ -24,6 +24,7 @@ import type {
   BuddyRead,
   CoinAnswer,
   FeedAnswer,
+  OpenAs,
   OverlaySettings,
   OverlayToken,
   PanelRequest,
@@ -176,8 +177,60 @@ function tellRingTabs(message: object): void {
     void chrome.tabs.sendMessage(tabId, message).catch(() => ringTabs.delete(tabId));
 }
 
-// The toolbar icon (and its shortcut) opens the panel beside the page.
-void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+/**
+ * The toolbar icon (and its shortcut) opens the panel beside the page, or, chosen in Settings or
+ * with the panel's pop-out button (user ask 2026-12-16), in a window of its own. Kept in this
+ * browser. Chrome opens the side panel by itself on a click; for the window the click comes here.
+ */
+let openAs: OpenAs = "sidebar";
+const openAsRead = chrome.storage.local
+  .get("openAs")
+  .then((got) => {
+    openAs = got.openAs === "popout" ? "popout" : "sidebar";
+  })
+  .catch(() => undefined)
+  .finally(applyOpenAs);
+
+function applyOpenAs(): void {
+  void chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: openAs === "sidebar" })
+    .catch(() => undefined);
+}
+
+async function setOpenAs(mode: OpenAs | undefined): Promise<OpenAs> {
+  await openAsRead;
+  if (mode === "sidebar" || mode === "popout") {
+    openAs = mode;
+    await chrome.storage.local.set({ openAs: mode });
+    applyOpenAs();
+  }
+  return openAs;
+}
+
+/** The panel's window: brought forward when open, else opened. One at a time. */
+const POPOUT_SIZE = { width: 420, height: 780 };
+async function openPopout(): Promise<void> {
+  const { popoutWindow } = await chrome.storage.session.get("popoutWindow");
+  if (typeof popoutWindow === "number") {
+    const open = await chrome.windows.get(popoutWindow).catch(() => null);
+    if (open) {
+      await chrome.windows.update(popoutWindow, { focused: true }).catch(() => undefined);
+      return;
+    }
+  }
+  const made = await chrome.windows
+    .create({
+      url: chrome.runtime.getURL("panel.html?popout=1"),
+      type: "popup",
+      focused: true,
+      ...POPOUT_SIZE,
+    })
+    .catch(() => undefined);
+  if (made?.id !== undefined) await chrome.storage.session.set({ popoutWindow: made.id });
+}
+
+// Fires only while the side panel doesn't open on the click, so only in popout mode.
+chrome.action.onClicked.addListener(() => void openPopout());
 
 async function stored(): Promise<Stored> {
   return (await chrome.storage.local.get([
@@ -931,6 +984,11 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return chance();
     case "chanceForget":
       return chanceForget(request.mint);
+    case "openAs":
+      return setOpenAs(request.mode);
+    case "popout":
+      await openPopout();
+      return true;
     case "windowSetup":
       return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
     case "alertsSeen":
@@ -1204,8 +1262,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   if (typeof message !== "object" || message === null) return false;
   if (fromRingPage(sender)) {
     // Opened here, before anything is awaited, while the click that asked still counts as one.
-    if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined)
-      void chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => undefined);
+    if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined) {
+      if (openAs === "popout") void openPopout();
+      else void chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => undefined);
+    }
     handleContent(message as ContentRequest, sender.tab?.id, sender.tab?.windowId, siteOf(sender.url)).then(
       sendResponse,
       () => sendResponse(null),

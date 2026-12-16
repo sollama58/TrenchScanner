@@ -3,6 +3,7 @@ import {
   SITES,
   type BuddyRead,
   type ChanceAnswer,
+  type OpenAs,
   type ChanceCoin,
   type OverlayToken,
   type CoinAnswer,
@@ -74,6 +75,29 @@ const BUDDY_POLL_MS = 5_000;
 
 const app = document.getElementById("app")!;
 const account = document.getElementById("account")!;
+
+/**
+ * This page is the panel's own window (sw.ts openPopout, user ask 2026-12-16), not the side panel.
+ * Both are the same page; the header's button swaps one for the other.
+ */
+const popout = new URLSearchParams(location.search).has("popout");
+document.body.classList.toggle("popout", popout);
+let openAs: OpenAs = popout ? "popout" : "sidebar";
+/**
+ * The browser window to dock into: the last focused normal one, read ahead of the click, because
+ * the side panel opens only while the click still counts as one and an await would spend it.
+ */
+let dockWindow: number | undefined;
+function readDockWindow(): void {
+  void chrome.windows
+    .getLastFocused({ windowTypes: ["normal"] })
+    .then((w) => (dockWindow = w.id))
+    .catch(() => undefined);
+}
+if (popout) {
+  readDockWindow();
+  chrome.windows.onFocusChanged.addListener(readDockWindow);
+}
 
 let view: "alerts" | "chance" | "buddy" | "coin" | "settings" = "alerts";
 /** Second Chance's list (user ask 2026-12-16), read while its tab shows. */
@@ -1042,6 +1066,18 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
       group: "account",
       node: section(
         "Account",
+        pick<OpenAs>(
+          "Open the panel",
+          openAs,
+          [
+            ["sidebar", "Beside the page"],
+            ["popout", "In its own window"],
+          ],
+          (mode) => {
+            openAs = mode;
+            void send({ type: "openAs", mode });
+          },
+        ),
         el("p", {
           className: "note",
           textContent:
@@ -1927,6 +1963,8 @@ async function refresh(): Promise<void> {
     });
   }
   tipPrefs = cleanTooltip(await send<TooltipPrefs>({ type: "tooltip" }));
+  const mode = await send<OpenAs | null>({ type: "openAs" });
+  if (mode === "sidebar" || mode === "popout") openAs = mode;
   applyColors();
   // A page's Look up opened the panel: it opens on that coin.
   const pending = status?.connected ? await send<string | null>({ type: "pendingCoin" }) : null;
@@ -1969,5 +2007,31 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
     void refresh();
   }
 });
+
+/** The header's sidebar / window switch. */
+function swapButton(): HTMLButtonElement {
+  const label = popout ? "Dock to the sidebar" : "Pop out into a window";
+  const button = el("button", {
+    type: "button",
+    className: "swap",
+    title: label,
+    textContent: popout ? "⇥" : "⧉",
+  });
+  button.setAttribute("aria-label", label);
+  button.addEventListener("click", () => {
+    if (popout) {
+      // Opened before anything is awaited, while the click still counts as one.
+      if (dockWindow !== undefined)
+        void chrome.sidePanel.open({ windowId: dockWindow }).catch(() => undefined);
+      void send({ type: "openAs", mode: "sidebar" }).finally(() => window.close());
+      return;
+    }
+    void send({ type: "openAs", mode: "popout" })
+      .then(() => send({ type: "popout" }))
+      .finally(() => window.close());
+  });
+  return button;
+}
+account.after(swapButton());
 
 void refresh();
