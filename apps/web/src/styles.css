@@ -29686,3 +29686,371 @@ button.wlm-remove:hover:not(:disabled) {
     font-size: 24px;
   }
 }
+
+/* ---------- Admin > Helius (AdminHelius.tsx) ----------
+   One page for Helius alone. Categorical identity uses the lh-s1..5 slots (--lh-c); status uses
+   the reserved --good/--warn/--bad, always beside a word and an icon. The heatmap is one hue
+   (--series-1) mixed into the surface, light to dark. */
+.helius-page {
+  --helius-fill: var(--series-1);
+}
+.helius-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--lh-c, var(--axis));
+  flex: none;
+}
+.helius-tone-ok {
+  color: var(--good-ink);
+}
+.helius-tone-warn {
+  color: var(--warn-ink);
+}
+.helius-tone-bad {
+  color: var(--bad-ink);
+}
+
+/* Status strip: the three things that stop or slow Helius reads, at a glance. */
+.helius-status {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.helius-status-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px 14px 18px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.helius-status-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--good);
+}
+.helius-status-item.warn::before {
+  background: var(--warn);
+}
+.helius-status-item.bad::before {
+  background: var(--bad);
+}
+.helius-status-item.bad {
+  background: linear-gradient(90deg, var(--bad-wash), transparent 70%), var(--surface);
+}
+.helius-status-item b {
+  font-size: 17px;
+}
+.helius-status-item button {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* Billing cycle: three hero figures over one meter. */
+.helius-cycle {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.helius-cycle-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+.helius-cycle-figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.helius-hero {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.helius-meter {
+  position: relative;
+  padding: 22px 0 22px;
+}
+.helius-meter-track {
+  position: relative;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.helius-meter-fill,
+.helius-meter-proj {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 6px;
+}
+.helius-meter-fill {
+  background: var(--helius-fill);
+}
+.helius-meter-proj {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--helius-fill) 45%, transparent) 0 6px,
+    color-mix(in srgb, var(--helius-fill) 18%, transparent) 6px 12px
+  );
+}
+.helius-meter-proj.helius-tone-warn {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--warn) 55%, transparent) 0 6px,
+    color-mix(in srgb, var(--warn) 20%, transparent) 6px 12px
+  );
+}
+.helius-meter-proj.helius-tone-bad {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--bad) 55%, transparent) 0 6px,
+    color-mix(in srgb, var(--bad) 20%, transparent) 6px 12px
+  );
+}
+.helius-meter-line,
+.helius-meter-today {
+  position: absolute;
+  top: 14px;
+  bottom: 14px;
+  width: 0;
+  border-left: 2px solid var(--ink);
+}
+.helius-meter-line > span,
+.helius-meter-today > span {
+  position: absolute;
+  top: -20px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.helius-meter-ceiling {
+  border-left: 2px dashed var(--bad);
+}
+.helius-meter-ceiling > span {
+  top: auto;
+  bottom: -20px;
+  /* Right of the scale's end: the label reads leftward from its line so it never spills out. */
+  transform: translateX(calc(-100% + 2px));
+  color: var(--bad-ink);
+}
+.helius-meter-today {
+  border-left: 2px dotted var(--muted);
+}
+.helius-meter-today > span {
+  top: auto;
+  bottom: -20px;
+  color: var(--muted);
+}
+.helius-meter-key {
+  margin-top: -4px;
+}
+.helius-key-fill {
+  background: var(--helius-fill);
+}
+.helius-key-proj {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--helius-fill) 45%, transparent) 0 3px,
+    color-mix(in srgb, var(--helius-fill) 18%, transparent) 3px 6px
+  );
+}
+.helius-key-tick {
+  display: inline-block;
+  width: 0;
+  height: 12px;
+  border-left: 2px dotted var(--muted);
+}
+.helius-cycle-empty {
+  padding: 14px 16px;
+  border-radius: var(--radius-s);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+}
+
+/* Legends and split bars. */
+.helius-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.helius-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.helius-legend b {
+  color: var(--ink);
+}
+.helius-split {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.helius-split-bar {
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.helius-split-bar > span {
+  background: var(--lh-c, var(--axis));
+  min-width: 3px;
+  flex-basis: 0;
+}
+.helius-split-empty {
+  flex: 1;
+  background: var(--surface-3);
+}
+.helius-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+/* The window's own heading, with its control. */
+.helius-window-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.helius-window-bar h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+/* Table cells. */
+.helius-feature {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 200px;
+}
+.helius-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.helius-share-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 130px;
+}
+.helius-share {
+  flex: 1;
+  height: 6px;
+  min-width: 70px;
+  border-radius: 3px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.helius-share > span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ink-2);
+}
+
+/* Heatmap: a row per UTC day, a cell per hour. */
+.helius-heat-wrap {
+  overflow-x: auto;
+}
+.helius-heat {
+  display: grid;
+  grid-template-columns: 64px repeat(var(--cols), minmax(14px, 1fr)) 52px;
+  gap: 3px;
+  min-width: 520px;
+}
+.helius-heat-row {
+  display: contents;
+}
+.helius-heat-hour {
+  font-size: 10px;
+  color: var(--muted);
+  text-align: left;
+}
+.helius-heat > span:first-child {
+  grid-column: 1;
+}
+.helius-heat-hour:last-of-type {
+  grid-column-end: span 2;
+}
+.helius-heat-day {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  align-self: center;
+  white-space: nowrap;
+}
+.helius-heat-cell {
+  height: 22px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--series-1) var(--heat, 0%), var(--surface-3));
+  cursor: crosshair;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+.helius-heat-cell.none {
+  background: repeating-linear-gradient(135deg, var(--surface-2) 0 3px, var(--surface-3) 3px 6px);
+}
+.helius-heat-cell.on,
+.helius-heat-cell:hover {
+  outline-color: var(--ink);
+}
+.helius-heat-total {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  align-self: center;
+  text-align: right;
+}
+.helius-heat-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.helius-heat-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.helius-heat-scale i {
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--series-1) 8%, var(--surface-3)),
+    var(--series-1)
+  );
+}
+@media (max-width: 640px) {
+  .helius-hero {
+    font-size: 26px;
+  }
+}

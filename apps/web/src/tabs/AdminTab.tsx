@@ -11,6 +11,7 @@ import { EntryExitAdmin } from "./AdminEntryExit";
 import { ModelsClassic } from "./ModelTab";
 import { WalletsAdmin } from "./AdminWallets";
 import { UsageAdmin } from "./AdminUsage";
+import { HeliusAdmin } from "./AdminHelius";
 import { ChartsHealth } from "./AdminChartsHealth";
 import { CreditsAdmin } from "./AdminCredits";
 import { FreeAccessAdmin } from "./AdminFreeAccess";
@@ -157,6 +158,7 @@ export function AdminTab({ goTo }: { goTo: (tab: "model") => void }) {
         {section === "database" && <Database />}
         {section === "api" && <ApiInstance />}
         {section === "usage" && <UsageAdmin />}
+        {section === "helius" && <HeliusAdmin />}
         {section === "config" && <Config />}
         {section === "env" && <EnvAdmin />}
       </div>

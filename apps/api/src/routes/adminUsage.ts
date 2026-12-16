@@ -10,6 +10,7 @@ import {
   type Env,
 } from "@trenchscanner/core";
 import { ADMIN_STALE_ON_ERROR_MS, SharedCacheMap } from "../sharedCache.js";
+import { buildHeliusMeter, type HeliusMeter } from "./heliusMeter.js";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -490,6 +491,7 @@ export async function registerAdminUsageRoutes(app: FastifyInstance, opts: { env
   const tokenSage = new SharedCacheMap<TokenSageUsage>(60_000, 3, 0, ADMIN_STALE_ON_ERROR_MS);
   const breakdowns = new SharedCacheMap<HeliusBreakdown>(CACHE_MS, 8, 0, ADMIN_STALE_ON_ERROR_MS);
   const tapes = new SharedCacheMap<TradeTapeSpend>(5 * 60_000, 4, 0, ADMIN_STALE_ON_ERROR_MS);
+  const meters = new SharedCacheMap<HeliusMeter>(CACHE_MS, 3, 0, ADMIN_STALE_ON_ERROR_MS);
 
   app.get("/api-usage", async (request, reply) => {
     const parsed = querySchema.safeParse(request.query);
@@ -526,6 +528,14 @@ export async function registerAdminUsageRoutes(app: FastifyInstance, opts: { env
     }
     const key = `${grain}|${from?.toISOString() ?? ""}|${to?.toISOString() ?? ""}`;
     return breakdowns.for(key).get(() => buildHeliusBreakdown(grain, from, to));
+  });
+
+  /** Admin > Helius: Helius's spend alone, against the cycle, the governor and the stand-down. */
+  app.get("/api-usage/helius-meter", async (request, reply) => {
+    const parsed = querySchema.safeParse(request.query);
+    if (!parsed.success) return reply.code(400).send({ error: "invalid_query" });
+    const { window } = parsed.data;
+    return meters.for(window).get(() => buildHeliusMeter(window, opts.env));
   });
 
   app.get("/api-usage/trade-tape", async (request, reply) => {
