@@ -5,6 +5,7 @@ import {
   type CoinAnswer,
   type FeedAnswer,
   type BuddyAnswer,
+  type OverlayMiniMap,
   type OverlaySettings,
   type PanelRequest,
   type Status,
@@ -89,6 +90,34 @@ const openMaps = new Set<string>();
 const closedBuddyMaps = new Set<string>();
 /** Trade Buddy coins whose trade box is open (collapsed by default). */
 const openTrades = new Set<string>();
+/**
+ * The alert cards' mini bubble maps (user pick 2026-12-16), by mint: null for a coin with no map.
+ * Asked of the worker after each draw for the coins listed; it keeps each a minute, so most asks
+ * never reach the API. A coin not here yet draws "Reading the map…".
+ */
+const minis = new Map<string, OverlayMiniMap | null>();
+/** The most coins a mini-map ask names: the newest listed (the API takes 20). */
+const MINI_COINS = 20;
+let minisAsking = false;
+
+async function loadMinis(mints: string[]): Promise<void> {
+  if (minisAsking || mints.length === 0) return;
+  minisAsking = true;
+  try {
+    const got = await send<Record<string, OverlayMiniMap | null> | null>({ type: "minimaps", mints });
+    let changed = false;
+    for (const [mint, map] of Object.entries(got ?? {})) {
+      if (minis.has(mint) && JSON.stringify(minis.get(mint)) === JSON.stringify(map)) continue;
+      minis.set(mint, map);
+      changed = true;
+    }
+    // Only the listed coins are kept.
+    for (const mint of minis.keys()) if (!mints.includes(mint)) minis.delete(mint);
+    if (changed && view === "alerts") draw();
+  } finally {
+    minisAsking = false;
+  }
+}
 
 /**
  * Each coin's map, kept across redraws: the lists are rebuilt every poll, and the same node is put
@@ -280,7 +309,9 @@ function alertsView(saved: OverlaySettings): HTMLElement[] {
   }
   const list = el("div", { className: "list" });
   for (const { token, verdict } of shown) {
-    const card = tokenCard(token, verdict, settings, now, undefined, snoozeCoin);
+    const card = tokenCard(token, verdict, settings, now, undefined, snoozeCoin, {
+      map: minis.has(token.mint) ? minis.get(token.mint) : undefined,
+    });
     paintSignal(card, verdict);
     const why = card.querySelector("details");
     if (why) {
@@ -298,6 +329,7 @@ function alertsView(saved: OverlaySettings): HTMLElement[] {
     list.append(card);
   }
   pruneMaps(new Set(shown.map(({ token }) => token.mint).filter((m) => openMaps.has(m))));
+  void loadMinis(shown.slice(0, MINI_COINS).map(({ token }) => token.mint));
   seen = new Set(feed.tokens.map((t) => t.mint));
   // Shown means read: the toolbar icon's count of unread alerts clears.
   if (document.visibilityState === "visible")

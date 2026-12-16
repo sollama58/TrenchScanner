@@ -38,8 +38,10 @@ import {
   type OverlayToken,
 } from "../extensionLookup.js";
 import {
+  miniBubbleMap,
   overlayBubbleMap,
   pickBubbleScan,
+  type OverlayMiniMap,
   type BubbleScan,
   type OverlayBubbleMap,
 } from "../extensionBubble.js";
@@ -92,6 +94,15 @@ const BUBBLE_RATE_LIMIT = { max: 60, timeWindow: "1 minute" };
 /** One coin's map is reused this long for every reader (the site's own read is cached 15 s). */
 const BUBBLE_CACHE_MS = 10_000;
 const BUBBLE_CACHE_MAX = 2_000;
+/**
+ * The alert cards' mini maps (user pick 2026-12-16): at most this many coins an ask, each kept
+ * this long for every reader. An open panel asks once a minute for the coins it shows.
+ */
+const MINI_MAX_MINTS = 20;
+const MINI_CACHE_MS = 60_000;
+const MINI_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
+/** Coins whose map is read at once for a mini-map ask, so a full ask is a few small batches. */
+const MINI_READ_BATCH = 5;
 /**
  * Held asks for an open map's next reading, a minute per key: each open map asks again as the
  * last one answers (every 20 s while nothing is written), so a dozen open maps fit.
@@ -597,6 +608,46 @@ export async function registerExtensionRoutes(
     siteSessions.set(userId, { at: now, token });
     return token;
   }
+
+  /**
+   * The alert cards' mini bubble maps (extension redesign, user pick 2026-12-16): each coin's map
+   * condensed (miniBubbleMap), for coins on the feed only, as /safety and /stats answer. Unlike
+   * /bubble it marks no map open and no coin viewed: a card's thumbnail must not take one of the
+   * account's four live maps (allowHolderWatch) or keep its coins scanned. Database only.
+   */
+  const miniCache = new Map<string, { at: number; map: OverlayMiniMap | null }>();
+  app.post(
+    "/minimaps",
+    { bodyLimit: 4_096, config: { rateLimit: { ...MINI_RATE_LIMIT, keyGenerator: bucket } } },
+    async (request, reply) => {
+      const raw = (request.body as { mints?: unknown } | null)?.mints;
+      if (!Array.isArray(raw) || raw.length > MINI_MAX_MINTS)
+        return reply.code(400).send({ error: "invalid mints" });
+      const mints = [...new Set(raw)].filter((m): m is string => typeof m === "string" && isMintAddress(m));
+      reply.header("Cache-Control", "no-store");
+      const shown = await onFeedOnly(mints, request.extensionClient!.aiReviews);
+      const now = Date.now();
+      const maps: Record<string, OverlayMiniMap | null> = {};
+      const missing: string[] = [];
+      for (const mint of shown) {
+        const hit = miniCache.get(mint);
+        if (hit && now - hit.at < MINI_CACHE_MS) maps[mint] = hit.map;
+        else missing.push(mint);
+      }
+      for (let i = 0; i < missing.length; i += MINI_READ_BATCH) {
+        const batch = missing.slice(i, i + MINI_READ_BATCH);
+        const read = await Promise.all(batch.map((mint) => readOverlayBubble(mint)));
+        batch.forEach((mint, j) => {
+          const map = read[j]!.map;
+          const mini = map ? miniBubbleMap(map) : null;
+          if (miniCache.size >= BUBBLE_CACHE_MAX) miniCache.clear();
+          miniCache.set(mint, { at: now, map: mini });
+          maps[mint] = mini;
+        });
+      }
+      return { maps };
+    },
+  );
 
   /**
    * One coin's card for the panel's lookup (user ask 2026-10-25): any coin the scanner stored,

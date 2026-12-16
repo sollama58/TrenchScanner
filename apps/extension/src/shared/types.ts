@@ -158,6 +158,24 @@ export interface OverlayBubbleTotals {
   traits: { trait: OverlayTrait; count: number; pct: number }[];
 }
 
+/**
+ * A coin's map condensed for an alert card (POST /ext/v1/minimaps, apps/api/src/extensionBubble.ts
+ * miniBubbleMap; extension redesign, user pick 2026-12-16): its top holders' shares and marks, no
+ * wallets, and the headline totals.
+ */
+export interface OverlayMiniMap {
+  readAt: string | null;
+  holders: {
+    pct: number;
+    cluster: number | null;
+    trait: OverlayTrait | null;
+    cex: boolean;
+    creatorTied: boolean;
+  }[];
+  clusters: { pct: number; creatorLinked: boolean }[];
+  totals: Pick<OverlayBubbleTotals, "linkedPct" | "bundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct">;
+}
+
 /** One coin the reader's wallet bought, with its PnL (apps/api/src/extensionBuddy.ts). */
 export interface BuddyCoin {
   mint: string;
@@ -239,6 +257,8 @@ export type PanelRequest =
   | { type: "alertsSeen"; mints: string[] }
   /** Hides a coin's ring, pill, card and alerts for a while (0 minutes wakes it). */
   | { type: "snooze"; mint: string; minutes: number }
+  /** The alert cards' mini bubble maps, for up to 20 listed coins (null for a coin with no map). */
+  | { type: "minimaps"; mints: string[] }
   /** The coin a page's "Look up" asked the panel to show, taken once. */
   | { type: "pendingCoin" }
   /** The coin window's frame (map/page.ts): the settings and display choices its card is drawn with. */

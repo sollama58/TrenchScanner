@@ -651,6 +651,25 @@ describe.skipIf(!dbAvailable)("extension overlay api", () => {
     });
     expect((await ext(key, "GET", `/ext/v1/bubble/${lookedUp}`)).statusCode).toBe(404);
     expect((await ext(key, "GET", "/ext/v1/bubble/not-a-mint")).statusCode).toBe(400);
+
+    // The alert cards' mini maps: the same map condensed, with no wallet in it, for feed coins only.
+    const mini = await ext(key, "POST", "/ext/v1/minimaps", { mints: [tracked, lookedUp, "not-a-mint"] });
+    expect(mini.statusCode).toBe(200);
+    const { maps } = mini.json() as {
+      maps: Record<string, { holders: Record<string, unknown>[]; clusters: unknown[]; totals: unknown }>;
+    };
+    expect(Object.keys(maps)).toEqual([tracked]);
+    expect(maps[tracked]!.holders.map((h) => [h.pct, h.cluster])).toEqual([
+      [5, 0],
+      [4, 0],
+      [2, null],
+    ]);
+    expect(maps[tracked]!.holders.every((h) => !("wallet" in h))).toBe(true);
+    expect(maps[tracked]!.clusters).toEqual([{ pct: 9, creatorLinked: false }]);
+    expect(maps[tracked]!.totals).toMatchObject({ linkedPct: 9 });
+    const tooMany = Array.from({ length: 21 }, () => mint());
+    expect((await ext(key, "POST", "/ext/v1/minimaps", { mints: tooMany })).statusCode).toBe(400);
+    expect((await ext(null, "POST", "/ext/v1/minimaps", { mints: [tracked] })).statusCode).toBe(401);
   });
 
   it("replays the site map's reads as the key's owner, and refuses every other site route", async () => {

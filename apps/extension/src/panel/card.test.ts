@@ -147,7 +147,88 @@ describe("the alerts' scorecard", () => {
       at(8_000, undefined, 4_000),
     ])!;
     const cells = [...box.querySelectorAll(".stat")].map((c) => c.textContent);
-    expect(cells).toEqual(["3alerts, 6h", "1reached 2x", "3.0xbest, X4000", "1.5xmedian peak"]);
+    expect(cells).toEqual(["1 of 3 reached 2xalerts, 6h · median peak 1.5x", "3.0xbest, X4000"]);
+    expect(box.querySelector(".ring")?.textContent).toBe("1/3");
     expect(scorecard([token()])).toBeNull();
+  });
+});
+
+describe("the HUD card", () => {
+  it("shows the move as a multiple with its bar to the 2x goal, and the peak marked", () => {
+    const t = token({ liveMcapUsd: 6_000, modelCalls: [{ ...call, mcapUsd: 4_000, peakMcapUsd: 7_000 }] });
+    const card = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS);
+    expect(card.querySelector(".mult")?.textContent).toBe("1.50x");
+    expect(card.querySelector<HTMLElement>(".track i")?.style.width).toBe("75%");
+    expect(card.querySelector<HTMLElement>(".track .pk")?.style.left).toBe("87.5%");
+    expect(card.querySelector(".portrait .cap")?.textContent).toBe("Sniper v4");
+    // No mini map box unless the list asks for one.
+    expect(card.querySelector(".mini")).toBeNull();
+  });
+
+  it("draws the mini bubble map, or says it is being read", () => {
+    const t = token({ modelCalls: [call] });
+    const reading = tokenCard(
+      t,
+      verdictFor(t, DEFAULT_SETTINGS),
+      DEFAULT_SETTINGS,
+      Date.now(),
+      undefined,
+      undefined,
+      {
+        map: undefined,
+      },
+    );
+    expect(reading.querySelector(".mini")?.textContent).toBe("Reading the map…");
+    const map = {
+      readAt: null,
+      holders: [
+        { pct: 9, cluster: 0, trait: null, cex: false, creatorTied: false },
+        { pct: 4, cluster: null, trait: "sniper" as const, cex: false, creatorTied: false },
+        { pct: 2, cluster: null, trait: null, cex: true, creatorTied: false },
+      ],
+      clusters: [{ pct: 9, creatorLinked: false }],
+      totals: { linkedPct: 30, bundledPct: 12, top10Pct: 22, devTiedPct: null, cexFundedPct: 2 },
+    };
+    const card = tokenCard(
+      t,
+      verdictFor(t, DEFAULT_SETTINGS),
+      DEFAULT_SETTINGS,
+      Date.now(),
+      undefined,
+      undefined,
+      {
+        map,
+      },
+    );
+    expect(card.querySelectorAll(".mini circle")).toHaveLength(3);
+    const stats = [...card.querySelectorAll(".mini .ms")].map((r) => [r.textContent, r.className]);
+    // Linked 30% is past the default 25% limit; Dev tied has no number.
+    expect(stats[0]).toEqual(["Linked30%", "ms hi"]);
+    expect(stats[3]).toEqual(["Dev tied–", "ms"]);
+  });
+});
+
+describe("packBubbles", async () => {
+  const { packBubbles } = await import("./miniMap");
+  it("places every bubble inside the box without overlaps, the same way every time", () => {
+    const holders = Array.from({ length: 30 }, (_, i) => ({
+      pct: 12 / (i + 1),
+      cluster: null,
+      trait: null,
+      cex: false,
+      creatorTied: false,
+    }));
+    const map = { readAt: null, holders, clusters: [], totals: {} } as unknown as Parameters<
+      typeof packBubbles
+    >[0];
+    const placed = packBubbles(map);
+    expect(placed.length).toBeGreaterThan(20);
+    for (const [i, a] of placed.entries()) {
+      expect(a.x - a.r).toBeGreaterThanOrEqual(0);
+      expect(a.y + a.r).toBeLessThanOrEqual(76);
+      for (const b of placed.slice(i + 1))
+        expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(a.r + b.r);
+    }
+    expect(packBubbles(map)).toEqual(placed);
   });
 });

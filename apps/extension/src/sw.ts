@@ -26,6 +26,7 @@ import type {
   PanelRequest,
   Problem,
   OverlayBubbleTotals,
+  OverlayMiniMap,
   OverlaySafety,
   SafetyAnswer,
   StatsAnswer,
@@ -624,6 +625,48 @@ function cancelSite(id: unknown): { ok: boolean } {
   return { ok: abort !== undefined };
 }
 
+/**
+ * The alert cards' mini bubble maps (extension redesign, user pick 2026-12-16). The open panel asks
+ * on every poll for the coins it lists; each coin's map is kept MINI_MS, so the API is asked about
+ * a coin once a minute at most, and only for the ones not kept. A failed ask answers what is kept.
+ */
+const MINI_MS = 60_000;
+const MINI_MAX = 20;
+const miniCache = new Map<string, { at: number; map: OverlayMiniMap | null }>();
+
+async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap | null>> {
+  const { key, refused } = await stored();
+  if (!key || refused) return {};
+  const asked = [...new Set(Array.isArray(mints) ? mints : [])]
+    .filter((m): m is string => typeof m === "string" && isMintAddress(m))
+    .slice(0, MINI_MAX);
+  const now = Date.now();
+  const out: Record<string, OverlayMiniMap | null> = {};
+  const missing: string[] = [];
+  for (const mint of asked) {
+    const hit = miniCache.get(mint);
+    if (hit) out[mint] = hit.map;
+    if (!hit || now - hit.at >= MINI_MS) missing.push(mint);
+  }
+  if (missing.length === 0) return out;
+  try {
+    const { maps } = await api.minimaps(key, missing);
+    if (miniCache.size > 500) miniCache.clear();
+    for (const mint of missing) {
+      const map = maps[mint] ?? null;
+      miniCache.set(mint, { at: now, map });
+      out[mint] = map;
+    }
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) noteFailure(e);
+    // Asked again in 15 s (a minute when the API has no such route yet), not on every poll; what
+    // was kept is still shown.
+    const at = e instanceof ApiError && e.status === 404 ? now : now - MINI_MS + 15_000;
+    for (const mint of missing) miniCache.set(mint, { at, map: miniCache.get(mint)?.map ?? null });
+  }
+  return out;
+}
+
 /** A coin's latest bubble map. Only a valid mint is asked for, so nothing else reaches the URL. */
 async function bubble(mint: unknown): Promise<BubbleAnswer> {
   const { key } = await stored();
@@ -691,6 +734,7 @@ function forgetAccount(): void {
   feedProblem = null;
   lastBuddy = null;
   totalsCache.clear();
+  miniCache.clear();
   statsCache.clear();
   safetyCache.clear();
   boardMints.clear();
@@ -745,6 +789,8 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return buddy(request.cached === true);
     case "coin":
       return coin(request.mint);
+    case "minimaps":
+      return minimaps(request.mints);
     case "windowSetup":
       return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
     case "alertsSeen":

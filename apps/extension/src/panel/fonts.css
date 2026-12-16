@@ -1,0 +1,10 @@
+/* The panel's pixel type (HUD redesign, user pick 2026-12-16): the site's Arcade font
+   (apps/web/src/components/arcade.css) for the big multiples and the portrait captions only. Latin
+   only, bundled by build.mjs as the site's fonts are. */
+@font-face {
+  font-family: "Silkscreen";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("@fontsource/silkscreen/files/silkscreen-latin-400-normal.woff2") format("woff2");
+}
