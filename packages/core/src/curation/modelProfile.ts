@@ -224,3 +224,75 @@ export function modelProfile(spec: ContestantSpec, baseHalfLifeDays: number): Mo
     memoryDays,
   };
 }
+
+/**
+ * A model's trading style, the character the site draws it as (apps/web/src/modelStyle.ts,
+ * styleKind; its pixel bot in components/botSprites.ts). Read from the profile the same way: what
+ * it aims for, then how it decides. Mirrored here so the extension's feed can name each call's
+ * style and draw the same bot (extension redesign, user ask 2026-12-16); keep the two in step.
+ */
+export type ModelStyleKind =
+  | "net"
+  | "sniper"
+  | "hunter"
+  | "rocket"
+  | "pattern"
+  | "crowd"
+  | "team"
+  | "filter"
+  | "rules"
+  | "hype"
+  | "formula"
+  | "safe";
+
+export function modelStyleKind(p: ModelProfile | null | undefined): ModelStyleKind {
+  if (!p) return "pattern";
+  switch (p.goal) {
+    case "catch":
+      return "net";
+    case "2x":
+      return "sniper";
+    case "4x":
+    case "10x":
+      return "hunter";
+    case "moonshot":
+      return "rocket";
+    case "safe":
+      return "safe";
+    case "team":
+      return "team";
+    case "rules":
+      return "rules";
+    default:
+      break;
+  }
+  switch (p.method) {
+    case "team":
+      return "team";
+    case "rules":
+      return "rules";
+    case "story":
+      return "hype";
+    case "two-step":
+      return "filter";
+    case "forest":
+      return "crowd";
+    case "formula":
+    case "regression":
+    case "scales":
+      return "formula";
+    default:
+      return "pattern";
+  }
+}
+
+/**
+ * A call's style from its model id (CuratedAlert.model): null is the Rules model's calls; an id no
+ * seat holds any more reads as a Pattern Finder, as a model without a profile does on the site.
+ */
+export function modelStyleOf(modelId: string | null): ModelStyleKind {
+  if (modelId === null) return "rules";
+  const spec = contestantSpec(modelId);
+  // The half-life only words the memory line; the style never reads it.
+  return spec ? modelStyleKind(modelProfile(spec, 14)) : "pattern";
+}

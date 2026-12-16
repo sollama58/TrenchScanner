@@ -1,3 +1,4 @@
+import { usdShort } from "../shared/format";
 import { quotedRateLong } from "../shared/rate";
 import { SITE_NAMES, siteUrl, trenchUrl } from "../panel/card";
 import { DEFAULT_SETTINGS } from "../shared/settings";
@@ -613,10 +614,7 @@ function line(left: string | Node, right: string, rightClass = ""): HTMLDivEleme
 }
 
 function usd(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "–";
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
-  return `$${Math.round(value)}`;
+  return value === null || value === undefined ? "–" : usdShort(value);
 }
 
 function ago(iso: string, now: number): string {

@@ -1,3 +1,4 @@
+import { usdShort } from "../shared/format";
 import { namedRate } from "../shared/rate";
 import { isMintAddress } from "../shared/mint";
 import type { OverlaySafety, OverlaySettings, OverlayToken, Site } from "../shared/types";
@@ -72,10 +73,7 @@ function line(left: string | Node, right: string, rightClass = ""): HTMLDivEleme
 }
 
 export function usd(value: number | null | undefined): string {
-  if (value === null || value === undefined) return "–";
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
-  return `$${Math.round(value)}`;
+  return value === null || value === undefined ? "–" : usdShort(value);
 }
 
 export function ago(iso: string, now: number): string {

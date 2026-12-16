@@ -336,7 +336,7 @@ describe.skipIf(!dbAvailable)("extension overlay api", () => {
       tokens: {
         mint: string;
         stats: Record<string, unknown>;
-        modelCalls: { model: string; calibratedPct: number; mcapUsd: number }[];
+        modelCalls: { model: string; calibratedPct: number; mcapUsd: number; style: string }[];
         filterMatches: { filterName: string; mcapUsd: number }[];
         ai: { decision: string; reasoning: string };
       }[];
@@ -346,6 +346,8 @@ describe.skipIf(!dbAvailable)("extension overlay api", () => {
     expect(t!.stats).toMatchObject({ marketCapUsd: 6_100, bundledSupplyPct: 2, linkedWalletPct: 14 });
     expect(t!.filterMatches.map((m) => [m.filterName, m.mcapUsd])).toEqual([["Clean launch", 6_100]]);
     expect(t!.modelCalls.map((c) => [c.model, c.mcapUsd, c.calibratedPct])).toEqual([["rules", 6_100, 41]]);
+    // Each call names its model's style, for the extension's pixel bot.
+    expect(t!.modelCalls[0]!.style).toBe("rules");
     expect(t!.ai.decision).toBe("buy");
     expect(t!.ai.reasoning.length).toBe(280);
 

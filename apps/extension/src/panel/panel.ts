@@ -564,7 +564,20 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
       return el("label", {}, box, SITE_NAMES[site]);
     }),
   );
-  parts.push(section("Open tokens on", sites));
+  // One switch per site does both (extension bug scan 2026-12-16): the cards' link to it, and the
+  // rings, pills and alerts on its pages (content/main.ts). It read "Open tokens on", so turning a
+  // link off turned that site's rings off without a word.
+  parts.push(
+    section(
+      "Sites",
+      sites,
+      el("p", {
+        className: "note",
+        textContent:
+          "A site turned off loses its link on the cards, and its pages show no rings, pills or alerts.",
+      }),
+    ),
+  );
   parts.push(...ringDisplaySections(settings));
 
   const disconnect = el("button", { className: "link", textContent: "Disconnect this browser" });

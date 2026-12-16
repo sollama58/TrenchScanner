@@ -244,3 +244,17 @@ describe("a secret key on a page is never read as a mint (security audit 2026-12
     expect(mintsIn(`https://pump.fun/coin/${PUMP}?x=1 ${MINT}`)).toEqual([PUMP, MINT]);
   });
 });
+
+describe("usdShort", async () => {
+  const { usdShort } = await import("./format");
+  it("picks the unit after rounding", () => {
+    expect(usdShort(840)).toBe("$840");
+    expect(usdShort(999.6)).toBe("$1.0K");
+    expect(usdShort(12_400)).toBe("$12.4K");
+    expect(usdShort(999_960)).toBe("$1.0M");
+    expect(usdShort(999_600, 0)).toBe("$1.0M");
+    expect(usdShort(999_400, 0)).toBe("$999K");
+    expect(usdShort(3_140_000)).toBe("$3.1M");
+    expect(usdShort(999_960_000)).toBe("$1.0B");
+  });
+});

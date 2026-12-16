@@ -1,3 +1,4 @@
+import { usdShort } from "./format";
 import { namedRate } from "./rate";
 import type { PanelPrefs } from "./tooltip";
 import type { OverlaySettings, OverlayToken } from "./types";
@@ -31,10 +32,4 @@ export function alertNotice(token: OverlayToken): { title: string; message: stri
     title: `${coin} · ${by}`,
     message: `${mcap === null ? "New alert" : `Market cap ${usdShort(mcap)}`}${unsafe}`,
   };
-}
-
-function usdShort(value: number): string {
-  if (value >= 1e6) return `$${(value / 1e6).toFixed(1)}M`;
-  if (value >= 1e3) return `$${(value / 1e3).toFixed(1)}K`;
-  return `$${Math.round(value)}`;
 }
