@@ -19,6 +19,7 @@ import {
   buildTradeTapeSpend,
   readTokenSageUsage,
 } from "./adminUsage.js";
+import { buildHeliusMeter, heliusKind, readCyclePlan } from "./heliusMeter.js";
 
 const ADMIN_WALLET = "AdminUsage111111111111111111111111111111111";
 const OTHER_WALLET = "NotAdminUsage1111111111111111111111111111111";
@@ -74,6 +75,34 @@ describe("readTokenSageUsage", () => {
     for (const u of await urls("ts.example")) expect(u.startsWith("https://ts.example/admin/v1/")).toBe(true);
     for (const u of await urls("http://localhost:8000"))
       expect(u.startsWith("http://localhost:8000/admin/v1/")).toBe(true);
+  });
+});
+
+describe("Helius meter kinds and plan", () => {
+  it("tells RPC, DAS, REST and stream lines apart", () => {
+    expect(heliusKind("getMultipleAccounts")).toBe("rpc");
+    expect(heliusKind("getTransactionsForAddress")).toBe("rpc");
+    expect(heliusKind("getAssetBatch")).toBe("das");
+    expect(heliusKind("POST /v1/wallet/batch-identity")).toBe("rest");
+    expect(heliusKind("websocket")).toBe("stream");
+  });
+
+  it("reads pipeline-watch's plan only when it has the fields it needs", () => {
+    expect(readCyclePlan(null)).toBeNull();
+    expect(readCyclePlan({ planCredits: "10" })).toBeNull();
+    const plan = readCyclePlan({
+      planCredits: 10_000_000,
+      cycleStart: "2026-12-01T00:00:00.000Z",
+      cycleEnd: "2027-01-01T00:00:00.000Z",
+      cycleCredits: 4_000_000,
+      checkedAt: "2026-12-16T10:00:00.000Z",
+    });
+    expect(plan).toMatchObject({
+      planCredits: 10_000_000,
+      cycleCredits: 4_000_000,
+      ceilingCredits: null,
+      shedLevel: 0,
+    });
   });
 });
 
@@ -202,6 +231,52 @@ describe.skipIf(!dbAvailable)("admin API usage", () => {
     const served = (await call("/admin/api-usage/helius", "admin")).json();
     expect(served.columns).toContain("method");
     expect(served.rows).toHaveLength(all.rows.length);
+  });
+
+  it("meters Helius alone: by feature, method, kind and tier, by day and by hour", async () => {
+    const env = {
+      HELIUS_MONTHLY_CREDITS: 10_000_000,
+      HELIUS_CYCLE_START_DAY: 1,
+      HELIUS_CYCLE_CEILING_CREDITS: undefined,
+    };
+    const day = await buildHeliusMeter("24h", env, now);
+    // DexScreener's row and the 3-day-old one are left out of the window.
+    expect(day.total.credits).toBe(210);
+    expect(day.total.calls).toBe(93);
+    expect(day.features.map((f) => [f.feature, f.credits, f.tier])).toEqual([
+      ["trade-tape", 100, "training"],
+      ["scan/wallets", 80, "keep"],
+      ["scan/linkedWallets", 30, "keep"],
+    ]);
+    expect(day.features[0]!.methods).toEqual([
+      { method: "getTransactionsForAddress", calls: 10, credits: 100 },
+    ]);
+    expect(day.methods[0]).toMatchObject({
+      method: "getTransactionsForAddress",
+      calls: 13,
+      credits: 130,
+      unitCredits: 10,
+    });
+    expect(day.kinds).toEqual([expect.objectContaining({ kind: "rpc", credits: 210 })]);
+    expect(day.tiers).toEqual([
+      { tier: "keep", credits: 110, calls: 83 },
+      { tier: "training", credits: 100, calls: 10 },
+      { tier: "display", credits: 0, calls: 0 },
+    ]);
+    expect(day.creditsByFeature.reduce((a, s) => a + s.values.reduce((x, y) => x + y, 0), 0)).toBe(210);
+    expect(day.pace).toMatchObject({ lastHour: 110, last24h: 210, last7d: 217, projected30d: 6300 });
+    expect(day.config.monthlyCredits).toBe(10_000_000);
+    // Every kept day, the 3-day-old row's included, and the heatmap's hours add up to them.
+    expect(day.daily.reduce((a, d) => a + d.credits, 0)).toBe(217);
+    expect(day.heatmap.days).toEqual(day.daily.map((d) => d.day));
+    expect(day.heatmap.cells.flat().reduce<number>((a, v) => a + (v ?? 0), 0)).toBe(217);
+    expect(day.heatmap.cells.every((r) => r.length === 24)).toBe(true);
+
+    expect((await call("/admin/api-usage/helius-meter?window=1y", "admin")).statusCode).toBe(400);
+    expect((await call("/admin/api-usage/helius-meter", "other")).statusCode).toBe(403);
+    const served = (await call("/admin/api-usage/helius-meter?window=1h", "admin")).json();
+    expect(served.total.credits).toBe(110);
+    expect(served.creditsOut.active).toBe(false);
   });
 
   it("sums the trade tape's reads by day, reason, source and status, and its closing reads", async () => {

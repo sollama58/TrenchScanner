@@ -16,6 +16,12 @@ export const ADMIN_SECTIONS = [
   { id: "alerts", label: "Alerts", group: "Operations", blurb: "Recent model alerts and how they graded." },
   { id: "api", label: "API", group: "Operations", blurb: "This API process: uptime, memory and routes." },
   { id: "usage", label: "API usage", group: "Operations", blurb: "Outside calls and Helius credits." },
+  {
+    id: "helius",
+    label: "Helius",
+    group: "Operations",
+    blurb: "Every Helius credit: the billing cycle, the governor, and where each credit goes.",
+  },
   { id: "config", label: "Config", group: "Operations", blurb: "The env the API booted with." },
   {
     id: "env",
