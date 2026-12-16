@@ -2,7 +2,8 @@ import { namedRate, quotedRateLong, quotedRateShort } from "./rate";
 import { describe, expect, it, vi } from "vitest";
 import { alertNotice, panelAlerts } from "./alerts";
 import { api, CALL_TIMEOUT_MS } from "./api";
-import { base58Length, isMintAddress } from "./mint";
+import bs58 from "bs58";
+import { base58Length, isMintAddress, mintsIn } from "./mint";
 import { DEFAULT_SETTINGS } from "./settings";
 import { token } from "./testToken";
 import type { OverlaySettings } from "./types";
@@ -220,5 +221,26 @@ describe("API calls (audit 2026-11-28, EX-25)", () => {
     expect(CALL_TIMEOUT_MS).toBe(15_000);
     expect(signals).toHaveLength(2);
     for (const signal of signals) expect(signal).toBeInstanceOf(AbortSignal);
+  });
+});
+
+describe("a secret key on a page is never read as a mint (security audit 2026-12-16)", () => {
+  // Deterministic 64-byte "secret keys" in the 87-88 character base58 a wallet exports.
+  const secrets = Array.from({ length: 200 }, (_, n) =>
+    bs58.encode(Uint8Array.from({ length: 64 }, (_, i) => (i * 37 + n * 101 + 13) % 256)),
+  );
+
+  it("finds no mint inside a longer base58 run", () => {
+    for (const secret of secrets) {
+      expect(mintsIn(secret)).toEqual([]);
+      expect(mintsIn(`https://x.example/k/${secret}?a=1`)).toEqual([]);
+      expect(mintsIn(`${MINT}${secret}`)).toEqual([]);
+    }
+  });
+
+  it("still finds a whole address beside other text", () => {
+    expect(mintsIn(`SOLANA:${PUMP}-NEW`)).toEqual([PUMP]);
+    expect(mintsIn(`/sol/token/ab12_${MINT}`)).toEqual([MINT]);
+    expect(mintsIn(`https://pump.fun/coin/${PUMP}?x=1 ${MINT}`)).toEqual([PUMP, MINT]);
   });
 });

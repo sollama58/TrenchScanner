@@ -9,6 +9,8 @@ import { safetyBody, tooltipBody } from "./ui";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { cleanTooltip } from "../shared/tooltip";
 import { token } from "../shared/testToken";
+import bs58 from "bs58";
+import { isTokenPage } from "./tokenPage";
 import { verdictFor } from "../shared/verdict";
 
 const A = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
@@ -693,5 +695,25 @@ describe("the floor between scans (audit 2026-11-28, EX-24)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a secret key in a link is never read as a mint (security audit 2026-12-16)", () => {
+  it("no site's token link or page path takes the first 44 characters of a key", () => {
+    const secret = bs58.encode(Uint8Array.from({ length: 64 }, (_, i) => (i * 37 + 13) % 256));
+    const row = (href: string) => {
+      const a = document.createElement("a");
+      a.setAttribute("href", href);
+      return a;
+    };
+    expect(axiom.mintOf(row(`/t/${secret}`))).toBeNull();
+    expect(axiom.mintOf(row(`https://pump.fun/coin/${secret}`))).toBeNull();
+    expect(terminal.mintOf(row(`/trade/solana/${secret}`))).toBeNull();
+    expect(gmgn.mintOf(row(`/sol/token/${secret}`))).toBeNull();
+    expect(isTokenPage("axiom", `/t/${secret}`)).toBe(false);
+    expect(isTokenPage("terminal", `/trade/solana/${secret}`)).toBe(false);
+    expect(axiom.mintOf(row(`/t/${"6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN"}`))).toBe(
+      "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+    );
   });
 });

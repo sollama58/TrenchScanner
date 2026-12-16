@@ -34,7 +34,13 @@ export function isMintAddress(value: string): boolean {
   return value.length >= 32 && value.length <= 44 && base58Length(value) === 32;
 }
 
-const CANDIDATE = /[1-9A-HJ-NP-Za-km-z]{32,44}/g;
+/**
+ * A whole base58 run of address length: not part of a longer one. Without the edges, a longer run
+ * (a wallet's 64-byte secret key is 87 or 88 characters) was cut into 44-character pieces, each of
+ * which can decode to 32 bytes and pass for a mint, so half a secret key shown in a page's link or
+ * attribute could be sent to the API as a coin to look up (security audit 2026-12-16).
+ */
+const CANDIDATE = /(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])/g;
 
 /** Every valid address inside a string (a URL, an attribute), in order, without repeats. */
 export function mintsIn(text: string): string[] {

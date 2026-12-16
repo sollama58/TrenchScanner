@@ -438,6 +438,15 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.12.3 (security audit 2026-12-16):
+
+- **A secret key shown on a page can no longer be read as a coin address.** An address is now
+  read only as a whole base58 run of 32 to 44 characters, never as a piece of a longer one. Before,
+  a wallet's exported secret key (87 or 88 characters) sitting in a link or a scanned attribute was
+  cut into 44-character pieces, and a piece that decoded to 32 bytes passed for a mint, so half the
+  key could go to the API as a coin to look up (`mintsIn` in `shared/mint.ts`, the site token links
+  in `adapters/sites.ts` and the page paths in `tokenPage.ts`).
+
 0.12.2 (user report 2026-12-13):
 
 - **Hidden coins no longer leave blank rows.** With the safety screen or the limits on "hide", the
