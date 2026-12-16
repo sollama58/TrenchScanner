@@ -27,6 +27,7 @@ TokenSage `9896e8a`.
 | `findings/model_value.md`, `screen.md`                                 | What each Helius input family and screen rule is worth                                                                                                         |
 | `findings/study_*.md`                                                  | The deeper-cut studies: live tape, trade tape, holder-side reads, display and misc                                                                             |
 | `scripts/`                                                             | The scripts behind every number (aggregates only)                                                                                                              |
+| `report-2026-12-16.md`                                                 | Hand-off report: every change, its setting and saving, and the 16-hour reading (credits, freshness, models, alerts, screen)                                    |
 | `result.md`                                                            | To come: the 48-hour and 7-day readings after the last cut                                                                                                     |
 
 ## PRs from this audit
