@@ -239,7 +239,14 @@ export function tokenCard(
   settings: OverlaySettings,
   now = Date.now(),
   /** The market cap the move is measured from, in place of the first alert's (Trade Buddy's entry). */
-  anchor?: { label: string; mcapUsd: number | null; nowMcapUsd?: number | null; at?: string },
+  anchor?: {
+    label: string;
+    mcapUsd: number | null;
+    nowMcapUsd?: number | null;
+    at?: string;
+    /** The portrait's caption, in place of the label's first word. */
+    caption?: string;
+  },
   /** The card's Snooze button; none without it. */
   snooze?: (mint: string, minutes: number) => void,
   mini?: { map: OverlayMiniMap | null | undefined },
@@ -250,7 +257,7 @@ export function tokenCard(
   const hero = el("div", "hero");
   const portrait = el("div", "portrait");
   portrait.append(avatar(token, 76, "avatar big"));
-  const source = anchor ? anchor.label.replace(/ at$/, "") : sourceOf(token);
+  const source = anchor ? (anchor.caption ?? anchor.label.replace(/ at$/, "")) : sourceOf(token);
   if (source) portrait.append(el("span", "cap", source));
   const body = el("div", "body");
 

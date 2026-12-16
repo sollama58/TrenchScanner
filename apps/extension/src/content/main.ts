@@ -3,9 +3,11 @@ import { OverlayEngine } from "./engine";
 import { HolderMarks } from "./holderMarks";
 import { MapTab } from "./mapTab";
 import { Toasts } from "./toasts";
+import { Viewing } from "./viewing";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { cleanTooltip, type TooltipPrefs } from "../shared/tooltip";
 import type {
+  ChanceHit,
   ContentRequest,
   FeedAnswer,
   LookupAnswer,
@@ -108,12 +110,15 @@ async function main(): Promise<void> {
     settings,
   );
   toasts.start();
+  const viewing = new Viewing(adapter.site, tooltip, (mint) => void ask({ type: "viewing", mint }));
+  viewing.start();
 
   teardown.push(
     () => engine?.stop(),
     () => mapTab.stop(),
     () => holderMarks.stop(),
     () => toasts.stop(),
+    () => viewing.stop(),
   );
   const watchdog = window.setInterval(() => {
     if (!alive()) retire();
@@ -144,7 +149,11 @@ async function main(): Promise<void> {
       mapTab.applyPrefs(tooltip);
       holderMarks.applyPrefs(tooltip);
       toasts.apply(tooltip, settings);
+      viewing.applyPrefs(tooltip);
     }
+    // Second Chance: a coin the reader viewed moved. Shown on the page the reader is looking at.
+    const hit = (message as { hit?: ChanceHit }).hit;
+    if (m.type === "chanceHit" && hit && document.visibilityState === "visible") toasts.chance(hit);
   });
 }
 

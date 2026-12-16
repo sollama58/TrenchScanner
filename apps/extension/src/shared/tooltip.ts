@@ -245,6 +245,31 @@ export interface RunPrefs {
 }
 
 /**
+ * Second Chance (user ask 2026-12-16): the coins the reader opened on Axiom, Terminal or GMGN are
+ * followed for a while after, and a move of a chosen multiple since the first look brings its own
+ * toast on the page and, if wanted, a Chrome notification. The coins are kept in this browser
+ * only; their addresses go to TrenchScanner, for their market caps, while it is on.
+ */
+export const CHANCE_LEVELS = [2, 3, 4, 5, 10] as const;
+export type ChanceLevel = (typeof CHANCE_LEVELS)[number];
+/** How long a viewed coin is followed after the reader last had it open, in minutes. */
+export const CHANCE_WINDOWS = [30, 60, 120, 180, 240, 360] as const;
+/** The longest a coin is followed (user ask: "max 6hr"). */
+export const CHANCE_MAX_MINUTES = 360;
+
+export interface ChancePrefs {
+  enabled: boolean;
+  windowMinutes: number;
+  levels: Record<ChanceLevel, boolean>;
+  /** Also when it falls this many percent below the first look's cap; 0 for never. */
+  dropPct: number;
+  /** Its own toast on the open Axiom, Terminal or GMGN page. */
+  toast: boolean;
+  /** A Chrome notification too. */
+  notify: boolean;
+}
+
+/**
  * The reader's own limits on a board (user ask 2026-10-27): a coin past any of them is dimmed or
  * hidden, as the safety screen hides. Needs the board's numbers, so it sends the board's
  * addresses to TrenchScanner while on, as the pill on every coin does.
@@ -271,6 +296,7 @@ export interface LimitPrefs {
 export interface TooltipPrefs extends ListPrefs<TipLine> {
   panel: PanelPrefs;
   runs: RunPrefs;
+  chance: ChancePrefs;
   limits: LimitPrefs;
   /** Coins the reader snoozed, each with when it wakes (ms since 1970). */
   snoozed: Record<string, number>;
@@ -401,6 +427,14 @@ export const DEFAULT_TOOLTIP: TooltipPrefs = {
   colors: {},
   panel: { hideUnsafe: false, notify: false, badge: true },
   runs: { enabled: false, levels: { 2: true, 3: false, 5: true, 10: true }, dropPct: 0 },
+  chance: {
+    enabled: true,
+    windowMinutes: 60,
+    levels: { 2: true, 3: false, 4: true, 5: false, 10: true },
+    dropPct: 0,
+    toast: true,
+    notify: true,
+  },
   limits: { mode: "off", values: {} },
   snoozed: {},
   buddyWallets: [],
@@ -624,6 +658,29 @@ function cleanRuns(raw: unknown): RunPrefs {
   };
 }
 
+export function cleanChance(raw: unknown): ChancePrefs {
+  const v = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<ChancePrefs>;
+  const d = DEFAULT_TOOLTIP.chance;
+  const levels = (typeof v.levels === "object" && v.levels !== null ? v.levels : {}) as Partial<
+    Record<string, unknown>
+  >;
+  const minutes =
+    typeof v.windowMinutes === "number" && Number.isFinite(v.windowMinutes)
+      ? Math.round(v.windowMinutes)
+      : d.windowMinutes;
+  const drop = typeof v.dropPct === "number" && Number.isFinite(v.dropPct) ? Math.round(v.dropPct) : 0;
+  return {
+    enabled: typeof v.enabled === "boolean" ? v.enabled : d.enabled,
+    windowMinutes: Math.min(CHANCE_MAX_MINUTES, Math.max(5, minutes)),
+    levels: Object.fromEntries(
+      CHANCE_LEVELS.map((l) => [l, typeof levels[l] === "boolean" ? levels[l] : d.levels[l]]),
+    ) as Record<ChanceLevel, boolean>,
+    dropPct: Math.min(95, Math.max(0, drop)),
+    toast: typeof v.toast === "boolean" ? v.toast : d.toast,
+    notify: typeof v.notify === "boolean" ? v.notify : d.notify,
+  };
+}
+
 function cleanLimits(raw: unknown): LimitPrefs {
   const v = (typeof raw === "object" && raw !== null ? raw : {}) as Partial<LimitPrefs>;
   const values: LimitPrefs["values"] = {};
@@ -703,6 +760,7 @@ export function cleanTooltip(raw: unknown): TooltipPrefs {
     colors: cleanColors(value.colors),
     panel: cleanPanel(value.panel),
     runs: cleanRuns(value.runs),
+    chance: cleanChance(value.chance),
     limits: cleanLimits(value.limits),
     snoozed: cleanSnoozed(value.snoozed),
     buddyWallets: cleanWallets(value.buddyWallets),

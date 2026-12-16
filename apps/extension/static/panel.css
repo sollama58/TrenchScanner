@@ -527,11 +527,15 @@ a {
 }
 .tabs {
   display: flex;
-  gap: 18px;
+  gap: 16px;
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 .tab {
+  flex: none;
+  white-space: nowrap;
   background: none;
   border: 0;
   border-radius: 0;
@@ -1054,4 +1058,24 @@ a {
   margin: 0 -12px;
   padding: 8px 12px 12px;
   border-top: 1px solid var(--edge);
+}
+
+/* ---------- Second Chance (user ask 2026-12-16) ---------- */
+.chance-head {
+  margin: 12px 12px 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent);
+  background: linear-gradient(135deg, #1f1a0a, var(--card) 70%);
+  color: var(--soft);
+  font-size: 12px;
+}
+.card.chance {
+  --a: var(--gold);
+}
+.card.chance.hit {
+  border-color: color-mix(in srgb, var(--gold) 55%, var(--edge));
+}
+.sites.levels {
+  grid-template-columns: repeat(5, 1fr);
 }

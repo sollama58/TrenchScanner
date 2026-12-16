@@ -95,7 +95,9 @@ justify.
   - **Authentication information**: the extension key.
   - **Website content**: the token and wallet addresses read on Axiom, Terminal and GMGN. A coin
     page's address is sent to TrenchScanner for its map, card and holders; a board's addresses
-    only while the safety screen or the pill on every coin is on.
+    only while the safety screen or the pill on every coin is on. Second Chance (0.14.0) keeps
+    the coin pages opened, with when, in the browser only, and sends their addresses for their
+    market caps while it follows them. Nothing about the visit but the coin's address leaves.
   - **Financial and payment information**: Trade Buddy reads the trades of the wallets the user
     linked on TrenchScanner, to show their coins and PnL.
   - Not ticked: personally identifiable information, health, personal communications, location,

@@ -435,3 +435,37 @@ describe("bug scan 2026-12-16", () => {
     expect(local.has("runsNotified")).toBe(false);
   });
 });
+
+describe("Second Chance", () => {
+  it("follows a coin page the reader opens and notifies when it reaches a level", async () => {
+    local.set("key", KEY);
+    api.stats.mockResolvedValueOnce({
+      tokens: { [A]: { mint: A, symbol: "RING", name: null, image: null, liveMcapUsd: 10_000, stats: null } },
+    });
+    expect(await send(onMessage, { type: "viewing", mint: A }, ringPage)).toEqual({ ok: true });
+    expect(local.get("chance")).toMatchObject([{ mint: A, site: "axiom", baseMcapUsd: 10_000 }]);
+    // A read 15 s later finds it at 2.2x: a notification that opens it on Axiom.
+    vi.useFakeTimers({ now: Date.now() + 16_000, toFake: ["Date"] });
+    api.stats.mockResolvedValueOnce({
+      tokens: { [A]: { mint: A, symbol: "RING", name: null, image: null, liveMcapUsd: 22_000, stats: null } },
+    });
+    const answer = (await send(onMessage, { type: "chance" }, panel)) as { coins: { hit: number }[] };
+    vi.useRealTimers();
+    expect(answer.coins[0]!.hit).toBe(2);
+    expect(notices.at(-1)).toMatchObject({
+      id: `chance:${A}:2:axiom`,
+      title: "Second Chance · RING is 2.2x since you viewed it",
+    });
+    // Disconnecting forgets the list.
+    await send(onMessage, { type: "disconnect" }, panel);
+    expect(local.has("chance")).toBe(false);
+  });
+
+  it("sends nothing while it is off", async () => {
+    local.set("key", KEY);
+    local.set("tooltip", { chance: { enabled: false } });
+    await send(onMessage, { type: "viewing", mint: B }, ringPage);
+    expect(api.stats).not.toHaveBeenCalled();
+    expect(local.has("chance")).toBe(false);
+  });
+});
