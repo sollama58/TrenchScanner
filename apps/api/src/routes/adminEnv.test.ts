@@ -20,7 +20,7 @@ describe.skipIf(!dbAvailable)("trenchScannerEnv", () => {
     await cleanup();
     await publishEnvReport("scanner", {
       HELIUS_API_KEY: "helius-secret-aaaa",
-      LIVE_TAPE_PAGES_PER_CYCLE: "8",
+      LIVE_TAPE_PAGES_PER_MINUTE: "8",
       COINGECKO_API_KEY: "cg-one",
       RENDER_GIT_COMMIT: "abcdef1234567890",
     });
@@ -40,7 +40,7 @@ describe.skipIf(!dbAvailable)("trenchScannerEnv", () => {
     expect(row("HELIUS_API_KEY").cells.api).toEqual({ need: "required", state: "set", hint: "18 chars" });
     expect(row("HELIUS_API_KEY").cells.trainer!.need).toBeNull();
     expect(row("HELIUS_API_KEY").differs).toBe(false);
-    expect(row("LIVE_TAPE_PAGES_PER_CYCLE").cells.scanner).toEqual({
+    expect(row("LIVE_TAPE_PAGES_PER_MINUTE").cells.scanner).toEqual({
       need: "expected",
       state: "set",
       hint: "8",

@@ -968,12 +968,12 @@ function startLiveTapeStage(
   /** The coins about to be decided on: their first page may come off the reserve (liveTape.ts). */
   contenders?: ReadonlySet<string>,
 ): Promise<void> {
-  if (env.LIVE_TAPE_PAGES_PER_CYCLE <= 0 || mints.length === 0) {
+  if (env.LIVE_TAPE_PAGES_PER_MINUTE <= 0 || mints.length === 0) {
     return (shared && liveTapeInFlight) || Promise.resolve();
   }
   if (shared && liveTapeInFlight) return liveTapeInFlight;
   const work = readLiveTape(mints, helius, {
-    maxPages: env.LIVE_TAPE_PAGES_PER_CYCLE,
+    maxPages: env.LIVE_TAPE_PAGES_PER_MINUTE,
     refreshMs: env.LIVE_TAPE_REFRESH_SECONDS * 1000,
     solPrices,
     quietSince,

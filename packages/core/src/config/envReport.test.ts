@@ -114,10 +114,10 @@ describe("describeEnvVar", () => {
 
 describe("envReport / readEnvReport", () => {
   it("reports every manifest variable, and reads back only well-formed entries", () => {
-    const r = envReport({ HELIUS_API_KEY: "abc", LIVE_TAPE_PAGES_PER_CYCLE: "8" });
+    const r = envReport({ HELIUS_API_KEY: "abc", LIVE_TAPE_PAGES_PER_MINUTE: "8" });
     expect(Object.keys(r)).toHaveLength(ENV_MANIFEST.length);
     expect(r.HELIUS_API_KEY?.state).toBe("set");
-    expect(r.LIVE_TAPE_PAGES_PER_CYCLE?.hint).toBe("8");
+    expect(r.LIVE_TAPE_PAGES_PER_MINUTE?.hint).toBe("8");
     expect(r.COINGECKO_API_KEY?.state).toBe("missing");
     const back = readEnvReport({ ...JSON.parse(JSON.stringify(r)), BAD: { state: "?" }, ODD: 3 });
     expect(back).toEqual(JSON.parse(JSON.stringify(r)));
