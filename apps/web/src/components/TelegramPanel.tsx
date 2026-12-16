@@ -342,8 +342,8 @@ export function TelegramPanel({ board = null }: { board?: Leaderboard | null }) 
               )}
               {models.highConvictionOnly && (
                 <p className="muted small">
-                  Telegram gets only high-conviction alerts, from any model. The model choice below applies
-                  again when this is off.
+                  Telegram gets only high-conviction alerts: every Top Slice call. The model choice below
+                  applies again when this is off.
                 </p>
               )}
               {models.sameAsFeed ? (
