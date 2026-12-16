@@ -619,8 +619,12 @@ const envSchema = z.object({
   // already missing on about a quarter of entries at 10). 7 since 2026-12-15, with the logs feed
   // below off (Helius credit audit, owner decision "7 pages, logs off"): pages replace the feed at
   // the same freshness, 87.9% of decisions with a page under 3 minutes against 87.2% at 10 with the
-  // feed (findings/study_live_tape.md), ~44k credits a day.
-  LIVE_TAPE_PAGES_PER_CYCLE: z.coerce.number().int().nonnegative().default(7),
+  // feed (findings/study_live_tape.md), ~44k credits a day. Named LIVE_TAPE_PAGES_PER_CYCLE until
+  // 2026-12-16: render.yaml set that name to 10 until 2026-11-21, and Render keeps a variable on
+  // the service when the blueprint drops it, so the scanner went on running 10 (as it did over the
+  // 11-21 cut to 5). The new name leaves that stale value behind (owner decision 2026-12-16,
+  // "Ignore the leftover in code"); a LIVE_TAPE_PAGES_PER_CYCLE still on Render is unread.
+  LIVE_TAPE_PAGES_PER_MINUTE: z.coerce.number().int().nonnegative().default(7),
   // First pages for coins about to be decided on that the budget above did not reach, a minute, on
   // top of it (worker's liveTape.ts firstBudget). The logs feed below is charged to that budget
   // and takes about nine tenths of it, so a new contender waited cycles for its first page: the
@@ -633,7 +637,7 @@ const envSchema = z.object({
   // past the event pre-gate, or an alert held for a wallet figure), the rest of the scored coins
   // never. On PumpPortal's free tier the tape is also where every coin's 5m order flow and launch
   // bags come from (model audit 2026-10-26, §16), so "true" queues every coin that passed the
-  // safety screen, contenders first, then by churn - still within LIVE_TAPE_PAGES_PER_CYCLE, so
+  // safety screen, contenders first, then by churn - still within LIVE_TAPE_PAGES_PER_MINUTE, so
   // the credit ceiling is unchanged; a wider queue only means a page is read sooner for a coin
   // that would otherwise wait to become a contender. Off by default: which coins get a 10-credit
   // page is a Helius-credit decision.
@@ -649,7 +653,7 @@ const envSchema = z.object({
   // PumpPortal streams trades only to a paid key, so without this the tape's 15 pages a minute
   // were every coin's order flow, and busy hours left a third of decisions without it. Billed by
   // the bytes (~6 KB a trade, 2 credits per 0.1 MB), which the tape takes out of its own
-  // LIVE_TAPE_PAGES_PER_CYCLE budget, so the two together stay under that ceiling. A coin about to
+  // LIVE_TAPE_PAGES_PER_MINUTE budget, so the two together stay under that ceiling. A coin about to
   // be decided on trades ~30-50 times a minute (outcomes 2026-10-31), ~4-6 credits a minute on the
   // logs against ~3 for a page every 3 minutes that holds only its last 2: 10 such coins take
   // ~40% of the budget, and at most all of it at the 90th percentile's rate. At most this many
@@ -657,7 +661,7 @@ const envSchema = z.object({
   // DS-2): a busy curve's messages are mostly failed swaps, billed all the same, and the feed's
   // first hours ran 4-6x the budget, so a coin whose logs take the last minute over it is let go
   // (back to pages) and held off for ten minutes (worker's tapeLogsFeed.ts). 0 (off) since
-  // 2026-12-15 (Helius credit audit, owner decision "7 pages, logs off"; see LIVE_TAPE_PAGES_PER_CYCLE);
+  // 2026-12-15 (Helius credit audit, owner decision "7 pages, logs off"; see LIVE_TAPE_PAGES_PER_MINUTE);
   // 10 before.
   LIVE_TAPE_LOGS_MAX_COINS: z.coerce.number().int().nonnegative().default(0),
 

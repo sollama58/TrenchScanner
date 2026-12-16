@@ -398,7 +398,7 @@ async function main() {
   const curveTapeOn = scans && env.CURVE_TAPE;
   const burnStreamOn = runsJob(role, "burn-scan") && env.HELIUS_BURN_STREAM;
   // The live tape's trades off the chain's logs, on the same socket (tapeLogsFeed.ts).
-  const tapeLogsOn = scans && env.LIVE_TAPE_LOGS_MAX_COINS > 0 && env.LIVE_TAPE_PAGES_PER_CYCLE > 0;
+  const tapeLogsOn = scans && env.LIVE_TAPE_LOGS_MAX_COINS > 0 && env.LIVE_TAPE_PAGES_PER_MINUTE > 0;
   let tapeLogs: TapeLogsFeed | null = null;
   // Every Pump.fun launch off the chain's logs, on the same socket (heliusLaunchFeed.ts).
   const launchFeedOn = scans && env.HELIUS_LAUNCH_FEED;

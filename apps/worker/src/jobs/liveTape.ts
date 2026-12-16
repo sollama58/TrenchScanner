@@ -43,7 +43,7 @@ const logger = createLogger("live-tape");
  * Contenders and alerts held for a wallet figure come first, as in the wallet stage. A coin's
  * page is read again once it is LIVE_TAPE_REFRESH_SECONDS old, unless the trade stream says the
  * coin has not traded since (user decision 2026-10-20 (Helius audit)), and at most
- * LIVE_TAPE_PAGES_PER_CYCLE pages go out a minute: that cap is the credit ceiling. The cycle and
+ * LIVE_TAPE_PAGES_PER_MINUTE pages go out a minute: that cap is the credit ceiling. The cycle and
  * the entry fast path's scans draw on one page budget (pageBudget) refilled at that many a minute,
  * so 15 means 15 however many fast scans run; read per call, each fast scan's pages came on top of
  * the cycle's (audit 2026-10-27, DA-8: 18 pages in one heartbeat under a cap of 15).
@@ -142,7 +142,7 @@ function takePages(want: number, perMinute: number, nowMs: number): number {
 
 /**
  * Charges the logs feed's credits to the page budget, at a page's 10 credits, so pages and logs
- * together stay under LIVE_TAPE_PAGES_PER_CYCLE's ceiling. The budget may go into debt (no pages
+ * together stay under LIVE_TAPE_PAGES_PER_MINUTE's ceiling. The budget may go into debt (no pages
  * until it is paid off) but at most a minute's worth: past it the logs alone are over the ceiling
  * and a deeper debt would only starve the pages for longer after they quiet down. The feed itself
  * keeps under the ceiling by letting its costliest coins go (tapeLogsFeed.ts follow(); audit
