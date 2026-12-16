@@ -1077,5 +1077,207 @@ a {
   border-color: color-mix(in srgb, var(--gold) 55%, var(--edge));
 }
 .sites.levels {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+}
+
+/* Settings, condensed (user ask 2026-12-16): a group switch and a search box over sections folded
+   to one line each, every line with a chip saying what it is set to. */
+.sethead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  background: linear-gradient(var(--bg) 85%, transparent);
+}
+.segs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--card-2);
+}
+.seg {
+  --acc: var(--model);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+.seg .n {
+  font: 9px var(--px);
+  opacity: 0.6;
+}
+.seg:hover {
+  color: var(--soft);
+}
+.seg.on {
+  color: #fff;
+  background: var(--card);
+  box-shadow:
+    inset 0 -2px var(--acc),
+    0 1px 0 #0006;
+}
+.g-pages {
+  --acc: var(--filter);
+}
+.g-rings {
+  --acc: var(--gold);
+}
+.g-account {
+  --acc: var(--soft);
+}
+.g-alerts {
+  --acc: var(--model);
+}
+.sethead input[type="search"] {
+  width: 100%;
+  padding: 6px 10px 6px 28px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--card-2)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%237d8396' stroke-width='1.6'%3E%3Ccircle cx='5' cy='5' r='4'/%3E%3Cpath d='M8 8l3.5 3.5'/%3E%3C/svg%3E")
+    no-repeat 10px 50%;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+details.set {
+  margin: 0 12px 6px;
+  border: 1px solid var(--edge);
+  border-left: 2px solid var(--acc);
+  border-radius: 10px;
+  background: var(--card);
+}
+details.set[hidden],
+.note[hidden] {
+  display: none;
+}
+details.set > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+details.set > summary::-webkit-details-marker {
+  display: none;
+}
+details.set > summary::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-right: 1.5px solid var(--dim);
+  border-bottom: 1.5px solid var(--dim);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details.set[open] > summary::before {
+  transform: rotate(45deg);
+}
+details.set > summary .t {
+  flex: 1;
+  min-width: 0;
+  font: 10px var(--px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+details.set[open] > summary .t {
+  color: #fff;
+}
+details.set > summary .state {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  color: var(--dim);
+  font: 10.5px var(--mono);
+}
+details.set > summary .state.lit {
+  color: var(--acc);
+  border-color: color-mix(in srgb, var(--acc) 45%, transparent);
+  background: color-mix(in srgb, var(--acc) 10%, transparent);
+}
+details.set > summary:hover .t {
+  color: #fff;
+}
+.setbody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 12px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.setbody .opt {
+  padding: 2px 0;
+}
+.setbody .opt > div {
+  font-size: 12.5px;
+}
+.setbody .sub {
+  font-size: 11px;
+  line-height: 1.35;
+  margin-top: 1px;
+}
+.setbody .note {
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.setbody .sites label {
+  background: var(--card-2);
+  border-color: var(--edge);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.setbody .sites label:has(input:checked) {
+  border-color: color-mix(in srgb, var(--acc) 55%, transparent);
+  background: color-mix(in srgb, var(--acc) 10%, var(--card-2));
+  color: #fff;
+}
+.setbody .sites input {
+  accent-color: var(--acc);
+}
+.setbody button.link {
+  align-self: flex-start;
+}
+.setbody input[type="number"] {
+  width: 64px;
+  flex: none;
+  padding: 4px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--card-2);
+  color: var(--ink);
+  font: 12px var(--mono);
+  text-align: right;
+}
+.setbody select {
+  background: var(--card-2);
+  border-color: var(--edge);
+  font-size: 12px;
 }

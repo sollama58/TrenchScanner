@@ -602,7 +602,7 @@ function chanceSection(): HTMLElement {
     "Second Chance",
     toggle(
       "Follow the coins I view",
-      "Each coin page you open on Axiom, Terminal or GMGN is followed for a while after, and you hear when it moves. The list stays in this browser; the coins' addresses go to TrenchScanner for their market caps.",
+      "Coins you open on Axiom, Terminal or GMGN, followed for a while after. The list stays in this browser; their addresses go to TrenchScanner for market caps.",
       tipPrefs.chance.enabled,
       "var(--gold)",
       (on) => put({ enabled: on }),
@@ -703,52 +703,160 @@ function buddyView(settings: OverlaySettings): HTMLElement[] {
   return parts;
 }
 
+/**
+ * Settings, condensed (user ask 2026-12-16): seventeen sections had grown into one long page. They
+ * sit in four groups behind a switch, each folded to one line with a chip saying what it is set
+ * to, and a search box finds a setting in any group. The settings view isn't redrawn while open
+ * (poll), so which group, search and folds are open is kept here for when it is drawn again.
+ */
+type SetGroup = "alerts" | "pages" | "rings" | "account";
+const SET_GROUPS: readonly [SetGroup, string][] = [
+  ["alerts", "Alerts"],
+  ["pages", "Pages"],
+  ["rings", "Rings"],
+  ["account", "Account"],
+];
+let setGroup: SetGroup = "alerts";
+let setQuery = "";
+const openSets = new Set<string>();
+
+interface SetItem {
+  group: SetGroup;
+  node: HTMLElement;
+  /** What the section is set to, in a word or two; null for no chip. */
+  chip: () => string | null;
+  /** The chip lights up while this is true. */
+  lit?: () => boolean;
+}
+
+const onOff = (on: boolean) => (on ? "On" : "Off");
+const ofOn = (flags: readonly boolean[]) => `${flags.filter(Boolean).length} of ${flags.length} on`;
+
+/** Folds each section to a line with its chip, under the group switch and the search box. */
+function foldSettings(items: readonly SetItem[]): HTMLElement[] {
+  const folds = items.map((item) => {
+    const [head, ...rest] = [...item.node.childNodes];
+    const title = head?.textContent ?? "";
+    const chip = el("span", { className: "state" });
+    const details = el(
+      "details",
+      { className: `set g-${item.group}` },
+      el("summary", {}, el("span", { className: "t", textContent: title }), chip),
+      el("div", { className: "setbody" }, ...rest),
+    );
+    details.open = openSets.has(title);
+    details.addEventListener("toggle", () => {
+      // A search opens its hits; only the reader's own clicks are kept.
+      if (setQuery.trim()) return;
+      if (details.open) openSets.add(title);
+      else openSets.delete(title);
+    });
+    const paint = () => {
+      const text = item.chip();
+      chip.textContent = text ?? "";
+      chip.hidden = text === null;
+      chip.classList.toggle("lit", item.lit?.() ?? false);
+    };
+    return { item, title, details, paint };
+  });
+  const paintAll = () => folds.forEach((f) => f.paint());
+  // Every control saves on change or click: the chips follow straight after.
+  for (const f of folds) {
+    f.details.addEventListener("change", paintAll);
+    f.details.addEventListener("click", paintAll);
+  }
+  paintAll();
+
+  const none = el("p", { className: "note pad", textContent: "No setting matches." });
+  const segs = SET_GROUPS.map(([id, label]) => {
+    const count = folds.filter((f) => f.item.group === id).length;
+    const b = el(
+      "button",
+      { type: "button", className: `seg g-${id}` },
+      label,
+      el("span", { className: "n", textContent: String(count) }),
+    );
+    b.addEventListener("click", () => {
+      setGroup = id;
+      setQuery = "";
+      search.value = "";
+      apply();
+    });
+    return { id, b };
+  });
+  const search = el("input", { type: "search", placeholder: "Find a setting", value: setQuery });
+  search.setAttribute("aria-label", "Find a setting");
+  search.addEventListener("input", () => {
+    setQuery = search.value;
+    apply();
+  });
+  const apply = () => {
+    const q = setQuery.trim().toLowerCase();
+    let shown = 0;
+    for (const f of folds) {
+      const hit = q ? (f.details.textContent ?? "").toLowerCase().includes(q) : f.item.group === setGroup;
+      f.details.hidden = !hit;
+      f.details.open = q ? hit : openSets.has(f.title);
+      if (hit) shown++;
+    }
+    for (const { id, b } of segs) {
+      const on = !q && id === setGroup;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", String(on));
+    }
+    none.hidden = shown > 0;
+  };
+  apply();
+  const head = el(
+    "div",
+    { className: "sethead" },
+    el("div", { className: "segs" }, ...segs.map((s) => s.b)),
+    search,
+  );
+  return [head, ...folds.map((f) => f.details), none];
+}
+
 function settingsView(current: OverlaySettings): HTMLElement[] {
   const settings: OverlaySettings = structuredClone(current);
   const save = () => {
     if (status) status.settings = structuredClone(settings);
     void send({ type: "saveSettings", settings });
   };
-  const parts: HTMLElement[] = [];
-  parts.push(
-    section(
-      "Show",
-      toggle(
-        "Model alerts",
-        "Your followed models' calls",
-        settings.rings.modelAlerts,
-        "var(--model)",
-        (on) => {
-          settings.rings.modelAlerts = on;
-          save();
-        },
-      ),
-      toggle("Filter matches", "Your active filters", settings.rings.filterMatches, "var(--filter)", (on) => {
-        settings.rings.filterMatches = on;
+  const show = section(
+    "Which alerts",
+    toggle(
+      "Model alerts",
+      "Your followed models' calls",
+      settings.rings.modelAlerts,
+      "var(--model)",
+      (on) => {
+        settings.rings.modelAlerts = on;
         save();
-      }),
-      ...(status?.aiReviews
-        ? [
-            toggle(
-              "Only when the AI says buy",
-              "For model alerts",
-              settings.rings.aiBuyOnly,
-              "var(--model)",
-              (on) => {
-                settings.rings.aiBuyOnly = on;
-                save();
-              },
-            ),
-          ]
-        : []),
-      toggle("Red edge past a flag's limit", null, settings.rings.riskRing, "var(--risk)", (on) => {
-        settings.rings.riskRing = on;
-        save();
-      }),
+      },
     ),
+    toggle("Filter matches", "Your active filters", settings.rings.filterMatches, "var(--filter)", (on) => {
+      settings.rings.filterMatches = on;
+      save();
+    }),
+    ...(status?.aiReviews
+      ? [
+          toggle(
+            "Only when the AI says buy",
+            "For model alerts",
+            settings.rings.aiBuyOnly,
+            "var(--model)",
+            (on) => {
+              settings.rings.aiBuyOnly = on;
+              save();
+            },
+          ),
+        ]
+      : []),
+    toggle("Red edge past a flag's limit", null, settings.rings.riskRing, "var(--risk)", (on) => {
+      settings.rings.riskRing = on;
+      save();
+    }),
   );
-
-  parts.push(panelSection(), runsSection(), chanceSection(), buddyWalletsSection());
 
   const flags = FLAG_IDS.map((id) => {
     const pref = settings.flags[id];
@@ -776,7 +884,6 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
     }
     return row;
   });
-  parts.push(section("Flags, with limits", ...flags));
 
   const sites = el(
     "div",
@@ -790,21 +897,7 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
       return el("label", {}, box, SITE_NAMES[site]);
     }),
   );
-  // One switch per site does both (extension bug scan 2026-12-16): the cards' link to it, and the
-  // rings, pills and alerts on its pages (content/main.ts). It read "Open tokens on", so turning a
-  // link off turned that site's rings off without a word.
-  parts.push(
-    section(
-      "Sites",
-      sites,
-      el("p", {
-        className: "note",
-        textContent:
-          "A site turned off loses its link on the cards, and its pages show no rings, pills or alerts.",
-      }),
-    ),
-  );
-  parts.push(...ringDisplaySections(settings));
+  const rings = ringDisplaySections(settings);
 
   const disconnect = el("button", { className: "link", textContent: "Disconnect this browser" });
   disconnect.addEventListener("click", async () => {
@@ -815,18 +908,152 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
     pruneMaps(new Set());
     void refresh();
   });
-  parts.push(
-    section(
-      "Account",
-      el("p", {
-        className: "note",
-        textContent:
-          "This extension reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers and, while Second Chance is on, its market cap, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
-      }),
-      disconnect,
-    ),
-  );
-  return parts;
+
+  const t = () => tipPrefs;
+  const items: SetItem[] = [
+    {
+      group: "alerts",
+      node: show,
+      chip: () =>
+        ofOn([
+          settings.rings.modelAlerts,
+          settings.rings.filterMatches,
+          ...(status?.aiReviews ? [settings.rings.aiBuyOnly] : []),
+          settings.rings.riskRing,
+        ]),
+      lit: () => settings.rings.modelAlerts || settings.rings.filterMatches,
+    },
+    {
+      group: "alerts",
+      node: panelSection(),
+      chip: () => ofOn([t().panel.hideUnsafe, t().panel.notify, t().panel.badge]),
+      lit: () => t().panel.notify,
+    },
+    {
+      group: "alerts",
+      node: runsSection(),
+      chip: () =>
+        t().runs.enabled
+          ? RUN_LEVELS.filter((l) => t().runs.levels[l])
+              .map((l) => `${l}x`)
+              .join(" ") || "On"
+          : "Off",
+      lit: () => t().runs.enabled,
+    },
+    {
+      group: "alerts",
+      node: chanceSection(),
+      chip: () => (t().chance.enabled ? windowLabel(t().chance.windowMinutes) : "Off"),
+      lit: () => t().chance.enabled,
+    },
+    {
+      group: "alerts",
+      node: buddyWalletsSection(),
+      chip: () => {
+        const n = Math.max(1, buddy?.buddy?.wallets?.length ?? 1);
+        return `${n} wallet${n === 1 ? "" : "s"}`;
+      },
+    },
+    {
+      group: "pages",
+      node: section(
+        "Sites",
+        sites,
+        // One switch per site does both (extension bug scan 2026-12-16): the cards' link to it, and
+        // the rings, pills and alerts on its pages (content/main.ts). It read "Open tokens on", so
+        // turning a link off turned that site's rings off without a word.
+        el("p", {
+          className: "note",
+          textContent:
+            "A site turned off loses its link on the cards, and its pages show no rings, pills or alerts.",
+        }),
+      ),
+      chip: () => `${SITES.filter((s) => settings.sites[s]).length} of ${SITES.length}`,
+      lit: () => SITES.some((s) => settings.sites[s]),
+    },
+    { group: "pages", node: rings.toast, chip: () => onOff(t().toast.enabled), lit: () => t().toast.enabled },
+    {
+      group: "pages",
+      node: rings.safety,
+      chip: () => ({ off: "Off", hide: "Hide", mark: "Mark" })[t().safety.mode],
+      lit: () => t().safety.mode !== "off",
+    },
+    {
+      group: "pages",
+      node: rings.limits,
+      chip: () => {
+        const set = Object.keys(t().limits.values).length;
+        return t().limits.mode === "off"
+          ? "Off"
+          : `${t().limits.mode === "dim" ? "Dim" : "Hide"} · ${set} set`;
+      },
+      lit: () => t().limits.mode !== "off" && Object.keys(t().limits.values).length > 0,
+    },
+    {
+      group: "pages",
+      node: rings.mapTab,
+      chip: () => ofOn([t().mapTab.enabled, t().mapTab.autoOpen, t().holderMarks.enabled]),
+      lit: () => t().mapTab.enabled || t().holderMarks.enabled,
+    },
+    {
+      group: "pages",
+      node: rings.board,
+      chip: () => onOff(t().boardStats.enabled),
+      lit: () => t().boardStats.enabled,
+    },
+    {
+      group: "rings",
+      node: rings.pill,
+      chip: () => {
+        const n = t().pill.order.filter((p) => partOn(p, t().pill, false)).length;
+        return n === 0 ? "Dot only" : `${n} part${n === 1 ? "" : "s"}`;
+      },
+    },
+    {
+      group: "rings",
+      node: rings.second,
+      chip: () => onOff(t().second.enabled),
+      lit: () => t().second.enabled,
+    },
+    {
+      group: "rings",
+      node: rings.tip,
+      chip: () => `${t().order.filter((line) => lineOn(line, t(), settings)).length} lines`,
+    },
+    {
+      group: "rings",
+      node: section("Flags, with limits", ...flags),
+      chip: () => `${FLAG_IDS.filter((id) => settings.flags[id].on).length} of ${FLAG_IDS.length} on`,
+    },
+    {
+      group: "rings",
+      node: rings.signals,
+      chip: () => {
+        const n = Object.keys(t().signals).length;
+        return n ? `${n} styled` : null;
+      },
+    },
+    {
+      group: "rings",
+      node: rings.colors,
+      chip: () => (Object.keys(t().colors).length ? "Custom" : "Default"),
+    },
+    {
+      group: "account",
+      node: section(
+        "Account",
+        el("p", {
+          className: "note",
+          textContent:
+            "This extension reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers and, while Second Chance is on, its market cap, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
+        }),
+        disconnect,
+      ),
+      chip: () => status?.wallet ?? null,
+      lit: () => true,
+    },
+  ];
+  return foldSettings(items);
 }
 
 /**
@@ -889,11 +1116,14 @@ function orderedList<T extends string>(
   return { list, fill };
 }
 
+type RingBox =
+  "pill" | "second" | "board" | "limits" | "tip" | "toast" | "safety" | "mapTab" | "signals" | "colors";
+
 /**
  * Rings: what each ring's pill says, an optional second pill, and the tooltip's lines, each
  * in the reader's order. Kept in this browser (shared/tooltip.ts).
  */
-function ringDisplaySections(settings: OverlaySettings): HTMLElement[] {
+function ringDisplaySections(settings: OverlaySettings): Record<RingBox, HTMLElement> {
   const save = () => void send({ type: "saveTooltip", prefs: tipPrefs });
   const reset = (what: string, apply: () => void, refill: () => void) => {
     const b = el("button", { className: "link", textContent: `Reset ${what}` });
@@ -966,8 +1196,7 @@ function ringDisplaySections(settings: OverlaySettings): HTMLElement[] {
     "Ring tooltip",
     el("p", {
       className: "note",
-      textContent:
-        "Lines shown when you point at a ring's pill, top to bottom. Alerts, stats and the footer keep their own groups.",
+      textContent: "Lines shown when you point at a ring's pill, top to bottom.",
     }),
     tip.list,
     reset("tooltip", () => (tipPrefs = { ...tipPrefs, order: DEFAULT_TOOLTIP.order, on: {} }), tip.fill),
@@ -993,7 +1222,7 @@ function ringDisplaySections(settings: OverlaySettings): HTMLElement[] {
     "Pill on every coin",
     toggle(
       "Show the pill on coins that aren't alerts",
-      "The same parts as the ring pill, in grey with no ring, on every coin on TrenchScanner's feed with fresh numbers. Sends the board's addresses to TrenchScanner while on.",
+      "The ring pill in grey on every feed coin with fresh numbers. Sends the board's addresses to TrenchScanner while on.",
       tipPrefs.boardStats.enabled,
       "var(--filter)",
       (on) => {
@@ -1003,18 +1232,18 @@ function ringDisplaySections(settings: OverlaySettings): HTMLElement[] {
     ),
     el("label", { className: "opt" }, el("div", {}, "Only numbers at most this many minutes old"), boardAge),
   );
-  return [
-    pillBox,
-    secondBox,
-    boardBox,
-    limitsSection(),
-    tipBox,
-    toastSection(),
-    safetySection(),
-    mapTabSection(),
-    signalSection(),
-    colorSection(),
-  ];
+  return {
+    pill: pillBox,
+    second: secondBox,
+    board: boardBox,
+    limits: limitsSection(),
+    tip: tipBox,
+    toast: toastSection(),
+    safety: safetySection(),
+    mapTab: mapTabSection(),
+    signals: signalSection(),
+    colors: colorSection(),
+  };
 }
 
 /** Rings: the on-page alert, off by default, every part of it the reader's. */
@@ -1192,7 +1421,7 @@ function safetySection(): HTMLElement {
     el("p", {
       className: "note",
       textContent:
-        "On Pulse, Trenches, Discover and Trending: a coin whose newest TrenchScanner scan fails the safety screen is hidden or marked, and shows again once a scan passes it. Coins TrenchScanner hasn't scanned stay as they are. While this is on, the addresses on the board are sent to TrenchScanner to ask.",
+        "On Pulse, Trenches, Discover and Trending, until a newer scan passes. Unscanned coins stay. Sends the board's addresses to TrenchScanner while on.",
     }),
   );
 }
@@ -1203,7 +1432,7 @@ function mapTabSection(): HTMLElement {
     "On a coin's page",
     toggle(
       "Coin window",
-      "A window you can move and resize, with the coin's bubble map, its TrenchScanner card and its tagged top holders, and a Bubble map tab beside Top Traders that opens it. It asks TrenchScanner about the coin you open.",
+      "A movable window with the coin's bubble map, card and tagged holders, opened from a Bubble map tab. Asks TrenchScanner about the coin you open.",
       tipPrefs.mapTab.enabled,
       "var(--filter)",
       (on) => {
@@ -1213,7 +1442,7 @@ function mapTabSection(): HTMLElement {
     ),
     toggle(
       "Open it on every coin",
-      "Opens the coin window by itself on each coin's page. Closing it keeps it closed for that coin.",
+      "Closing it keeps it closed for that coin.",
       tipPrefs.mapTab.autoOpen,
       "var(--filter)",
       (on) => {
@@ -1223,7 +1452,7 @@ function mapTabSection(): HTMLElement {
     ),
     toggle(
       "Holder markers",
-      "Marks the top holders the bubble map knows of (cluster, same-minute, Block 0 and Block 1 snipers, sniper, fresh, CEX, dev-tied) wherever the page names them. A marker opens the coin window.",
+      "Tags known top holders (clusters, Block 0/1 and other snipers, fresh, CEX, dev-tied) wherever the page names them.",
       tipPrefs.holderMarks.enabled,
       "var(--filter)",
       (on) => {
@@ -1266,17 +1495,17 @@ function panelSection(): HTMLElement {
     void send({ type: "saveTooltip", prefs: tipPrefs });
   };
   return section(
-    "Alerts",
+    "Feed and notifications",
     toggle(
       "Hide coins failing the safety screen",
-      "On their newest TrenchScanner scan. They come back once a scan passes them.",
+      "Back once a newer scan passes them",
       tipPrefs.panel.hideUnsafe,
       "var(--risk)",
       (on) => put({ hideUnsafe: on }),
     ),
     toggle(
       "Notify me of new alerts",
-      "A Chrome notification for each, even with the panel closed. A click opens the coin on TrenchScanner.",
+      "A Chrome notification for each, even with the panel closed",
       tipPrefs.panel.notify,
       "var(--model)",
       (on) => put({ notify: on }),
@@ -1319,7 +1548,7 @@ function runsSection(): HTMLElement {
   };
   const levels = el(
     "div",
-    { className: "sites" },
+    { className: "sites levels" },
     ...RUN_LEVELS.map((level) => {
       const box = el("input", { type: "checkbox", checked: tipPrefs.runs.levels[level] });
       box.addEventListener("change", () =>
@@ -1348,7 +1577,7 @@ function runsSection(): HTMLElement {
     "Run alerts",
     toggle(
       "Notify me when an alert runs",
-      "A Chrome notification when one of your alerts peaks at these multiples of its alert's market cap, each once. A peak isn't a win: the leaderboard counts 2x within 15 minutes of the alert, before a 50% drop.",
+      "Once per multiple of its alert's market cap. A peak isn't a win: wins are 2x within 15 minutes, before a 50% drop.",
       tipPrefs.runs.enabled,
       "var(--ok)",
       (on) => put({ enabled: on }),
@@ -1446,7 +1675,7 @@ function buddyWalletsSection(): HTMLElement {
     "Trade Buddy wallets",
     el("p", {
       className: "note",
-      textContent: `Your account's wallet is always followed. Link up to ${MAX_BUDDY_WALLETS} more you trade from (Axiom's, Terminal's, a bot's) on TrenchScanner's Settings, by signing with each, so those trades and their PnL show too. Unlink them there.${answer ? "" : " Open Trade Buddy to see which are linked."}`,
+      textContent: `Your account's wallet is always followed. Link up to ${MAX_BUDDY_WALLETS} more (Axiom's, Terminal's, a bot's) on TrenchScanner's Settings to see their trades and PnL too.${answer ? "" : " Open Trade Buddy to see which are linked."}`,
     }),
     list,
     linkWalletsButton(),
@@ -1502,7 +1731,7 @@ function limitsSection(): HTMLElement {
     el("p", {
       className: "note",
       textContent:
-        "A coin past any limit you fill in is dimmed or hidden on Axiom, Terminal and GMGN boards, alerts included. Uses TrenchScanner's newest numbers, so while on it sends the board's addresses to TrenchScanner.",
+        "Board coins past any limit you fill in are dimmed or hidden, alerts included. Sends the board's addresses to TrenchScanner while on.",
     }),
     mode,
     ...rows,
@@ -1569,7 +1798,7 @@ function signalSection(): HTMLElement {
     el("p", {
       className: "note",
       textContent: rows.length
-        ? "Its own ring colour and an extra effect, on the boards and on its cards here, in place of the model or filter colour below. Models and filters show here once one is in your feed."
+        ? "Its own ring colour and effect, here and on the boards. Models and filters show once one is in your feed."
         : "Models and filters show here once one of them is in your feed.",
     }),
     ...rows,
