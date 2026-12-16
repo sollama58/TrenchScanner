@@ -2481,6 +2481,55 @@ export class HeliusClient {
   }
 
   /**
+   * Token accounts' balances (as getTokenAmountsBatch) and curves' state (as getCurveStatesBatch) in
+   * one getMultipleAccounts: the balances first, the curves after them, so curves that fit the last
+   * chunk's spare keys cost no call of their own (Helius credit audit 2026-12-16, streams 2.2). The
+   * slice is the longest of the two reads'; each decoder checks only a minimum length, so a balance
+   * and a curve decode as they do from their own calls.
+   */
+  async getTokenAmountsAndCurvesBatch(
+    accounts: string[],
+    curves: string[],
+  ): Promise<{
+    amounts: Map<string, number | null | "failed">;
+    curves: Map<string, CurveState | null | "failed">;
+  }> {
+    const amountKeys = [...new Set(accounts)];
+    const amountSet = new Set(amountKeys);
+    const curveKeys = [...new Set(curves)].filter((c) => !amountSet.has(c));
+    const out = {
+      amounts: new Map<string, number | null | "failed">(),
+      curves: new Map<string, CurveState | null | "failed">(),
+    };
+    if (amountKeys.length === 0 && curveKeys.length === 0) return out;
+    const read = await this.getMultipleAccounts<{ data?: unknown }>([...amountKeys, ...curveKeys], {
+      encoding: "base64",
+      dataSlice: {
+        offset: 0,
+        length: Math.max(TOKEN_AMOUNT_READ_BYTES, CURVE_READ_BYTES, LAUNCHLAB_READ_BYTES),
+      },
+    });
+    const dataOf = (key: string): string | null | "failed" => {
+      const account = read.get(key);
+      if (!account || account === "failed") return "failed";
+      const data = account.value?.data;
+      return Array.isArray(data) && typeof data[0] === "string" ? data[0] : null;
+    };
+    for (const key of amountKeys) {
+      const data = dataOf(key);
+      out.amounts.set(key, data === "failed" || data === null ? data : decodeTokenAmount(data));
+    }
+    for (const curve of new Set(curves)) {
+      const data = dataOf(curve);
+      out.curves.set(
+        curve,
+        data === "failed" || data === null ? data : (decodeCurve(data) ?? decodeLaunchLab(data)),
+      );
+    }
+    return out;
+  }
+
+  /**
    * Whether each mint was launched in Pump.fun's Mayhem Mode, batched. Detected purely by whether
    * the mint's `["mayhem-state", mint]` PDA exists on chain - see mayhemStateAddress() for why
    * that is the only workable signal, and why it holds for bonding-curve and graduated tokens

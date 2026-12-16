@@ -834,6 +834,8 @@ export class LiveCurves {
     }
     this.emptySince = null;
     const due: string[] = [];
+    /** Off the stream and read lately: they ride in the read that goes out anyway. */
+    const waiting: [string, number][] = [];
     for (const [mint, f] of this.followed) {
       if (f.none || f.complete || f.needsLaunchLab) continue;
       const since = this.curveCoveredSince(mint, f);
@@ -844,7 +846,9 @@ export class LiveCurves {
           : f.readAt === null || now - f.readAt >= this.readEveryMs(f, now)
       )
         due.push(mint);
+      else if (since === null && f.readAt !== null) waiting.push([mint, f.readAt]);
     }
+    for (const [mint] of riders(waiting, rideAlongRoom(due.length, [1]), ([, at]) => at)) due.push(mint);
     const reader = this.deps.reader;
     if (!reader) return;
     for (let i = 0; i < due.length; i += 100) {
@@ -1003,6 +1007,7 @@ export class LiveCurves {
   private async poolReads(reader: CurveReader, now: number): Promise<void> {
     if (!reader.getPoolVaultsBatch || !reader.getTokenAmountsBatch) return;
     const due: [string, Followed, FollowedPool][] = [];
+    const waiting: [string, Followed, FollowedPool][] = [];
     for (const [mint, f] of this.followed) {
       const pool = poolOf(f);
       if (!pool) continue;
@@ -1013,7 +1018,10 @@ export class LiveCurves {
           : pool.readAt === null || now - pool.readAt >= this.readEveryMs(f, now)
       )
         due.push([mint, f, pool]);
+      else if (since === null && pool.readAt !== null) waiting.push([mint, f, pool]);
     }
+    // Two vault balances a pool in one call, its account in the other.
+    due.push(...riders(waiting, rideAlongRoom(due.length, [2, 1]), ([, , p]) => p.readAt ?? 0));
     if (due.length === 0) return;
     const { amounts, pools } = await this.readPools(reader, due);
     for (const [mint, f, pool] of due) {
@@ -1060,6 +1068,9 @@ export class LiveCurves {
       Math.max(verifiedAt ?? 0, readAt ?? 0);
     const curves: [string, Followed][] = [];
     const pools: [string, Followed, FollowedPool][] = [];
+    /** Not yet due a check: carried, unless they ride in a check that goes out anyway (riders). */
+    const curvesWaiting: [string, Followed][] = [];
+    const poolsWaiting: [string, Followed, FollowedPool][] = [];
     const speaking = (this.stream.silentForMs?.(now) ?? Infinity) <= CARRY_SILENCE_MS;
     for (const [mint, f] of this.followed) {
       if (f.none || !this.streamCovers(mint, f)) continue;
@@ -1068,14 +1079,31 @@ export class LiveCurves {
         // Half a slot in (PAIR_WAIT_MS): the vaults would read as differing; checked next time.
         if (pool.suspect || pool.timer) continue;
         if (now - lastCheck(pool.verifiedAt, pool.readAt) >= VERIFY_EVERY_MS) pools.push([mint, f, pool]);
-        else if (speaking) this.recordPool(mint, f, pool, now);
+        else poolsWaiting.push([mint, f, pool]);
       } else if (!f.complete && !f.suspect) {
         if (now - lastCheck(f.verifiedAt, f.readAt) >= VERIFY_EVERY_MS) curves.push([mint, f]);
-        else if (speaking) {
-          const last = f.ticks[f.ticks.length - 1];
-          if (last) this.recordMcap(mint, f, last[1], now);
-        }
+        else curvesWaiting.push([mint, f]);
       }
+    }
+    const curveRiders = new Set(
+      riders(curvesWaiting, rideAlongRoom(curves.length, [1]), ([, f]) => lastCheck(f.verifiedAt, f.readAt)),
+    );
+    const poolRiders = new Set(
+      riders(poolsWaiting, rideAlongRoom(pools.length, [2, 1]), ([, , p]) =>
+        lastCheck(p.verifiedAt, p.readAt),
+      ),
+    );
+    curves.push(...curveRiders);
+    pools.push(...poolRiders);
+    if (speaking) {
+      for (const item of curvesWaiting) {
+        if (curveRiders.has(item)) continue;
+        const [mint, f] = item;
+        const last = f.ticks[f.ticks.length - 1];
+        if (last) this.recordMcap(mint, f, last[1], now);
+      }
+      for (const item of poolsWaiting)
+        if (!poolRiders.has(item)) this.recordPool(item[0], item[1], item[2], now);
     }
     let verified = 0;
     if (curves.length > 0) {
@@ -1312,6 +1340,31 @@ export class LiveCurves {
 }
 
 /** Two prices from the same reserves, read two ways. */
+/** Keys a getMultipleAccounts call carries (HeliusClient.getMultipleAccounts, GMA_MAX_KEYS). */
+const READ_CHUNK = 100;
+
+/**
+ * How many more items fit the spare keys of the calls that go out anyway for `n` items, each item
+ * taking `keysPerCall[i]` keys of call i: riders that cost no call. None when no call goes out.
+ */
+export function rideAlongRoom(n: number, keysPerCall: readonly number[]): number {
+  if (n <= 0) return 0;
+  return Math.min(
+    ...keysPerCall.map((k) => Math.floor((Math.ceil((n * k) / READ_CHUNK) * READ_CHUNK - n * k) / k)),
+  );
+}
+
+/**
+ * Up to `room` of `waiting`, the longest waiting first (`since`): the not-yet-due ones that ride in
+ * a read that goes out anyway. Each kept its own phase from when it was followed, so with many
+ * followed nearly every second sent a call for one or two of them (Helius credit audit 2026-12-16,
+ * streams 2.4); riding, their phases line up and most seconds need no call at all.
+ */
+function riders<T>(waiting: T[], room: number, since: (item: T) => number): T[] {
+  if (room <= 0 || waiting.length === 0) return [];
+  return waiting.sort((a, b) => since(a) - since(b)).slice(0, room);
+}
+
 function samePrice(a: number, b: number): boolean {
   return Math.abs(a - b) <= SAME_PRICE * Math.max(Math.abs(a), Math.abs(b));
 }

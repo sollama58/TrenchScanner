@@ -58,6 +58,22 @@ function curveData(price: number): string {
   return Buffer.from(data).toString("base64");
 }
 
+/** Base58 of 32 bytes, for test mints whose curve address can be derived. */
+function base58(bytes: Uint8Array): string {
+  const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = BigInt(`0x${Buffer.from(bytes).toString("hex")}`);
+  let out = "";
+  while (n > 0n) {
+    out = ALPHABET[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = `1${out}`;
+  }
+  return out;
+}
+
 const state = (price: number): CurveState => ({
   virtualToken: 1e15,
   virtualQuote: price * 1e15,
@@ -773,22 +789,6 @@ describe("curve tape", () => {
       vi.useRealTimers();
     });
 
-    /** Base58 of 32 bytes, for test mints whose curve address can be derived. */
-    const base58 = (bytes: Uint8Array) => {
-      const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-      let n = BigInt(`0x${Buffer.from(bytes).toString("hex")}`);
-      let out = "";
-      while (n > 0n) {
-        out = ALPHABET[Number(n % 58n)] + out;
-        n /= 58n;
-      }
-      for (const b of bytes) {
-        if (b !== 0) break;
-        out = `1${out}`;
-      }
-      return out;
-    };
-
     /** A stream that can resubscribe (which, as the real one, undoes the cover), and a curve at `price`. */
     function checked(opts: { pollMaxMints?: number; maxMints?: number } = {}) {
       const s = setup(NOW - 1_000, opts);
@@ -1153,6 +1153,60 @@ describe("curve tape", () => {
       for (let t = 50_000; t <= 120_000; t += 5_000) await round(NOW + t);
       expect(accountReads().slice(firstBoth)).toEqual([both]);
       expect(s.getTokenAmountsBatch.mock.calls.length - balances).toBe(15);
+    });
+
+    it("reads the round's curves in the pools' balance call while they fit its last chunk", async () => {
+      // Helius credit audit 2026-12-16 (streams 2.2): the seeds' own call each round was ~14k a day.
+      const s = graduated(NOW + 1_000, true, { maxAgeMinutes: 30, poolStream: false, pollMaxMints: 0 });
+      stop = s.stop;
+      const amountRead = s.getTokenAmountsBatch.getMockImplementation()!;
+      const combined = vi.fn(async (accounts: string[], curves: string[]) => ({
+        amounts: await amountRead(accounts),
+        curves: await s.reader.getCurveStatesBatch.getMockImplementation()!(curves),
+      }));
+      Object.assign(s.reader, { getTokenAmountsAndCurvesBatch: combined });
+      followYoungCurves([young], NOW);
+      await round(NOW);
+      s.complete();
+      await round(NOW + 5_000);
+      await round(NOW + 10_000); // the pool's first read: no curve to read with it
+      expect(combined).not.toHaveBeenCalled();
+      takeCurveTapeStats(NOW + 10_000);
+      // The new launches' curves are live (the graduated one is no longer read).
+      s.reader.getCurveStatesBatch.mockImplementation(async (curves: string[]) => {
+        s.reads.push(curves);
+        return new Map(curves.map((c) => [c, state(1)] as const));
+      });
+      // 150 new launches to seed: 98 fit beside the pool's two vaults, the other 52 go alone.
+      const mints = Array.from({ length: 150 }, (_, i) => {
+        const bytes = new Uint8Array(32);
+        bytes[0] = 1 + (i % 100);
+        bytes[1] = 1 + Math.floor(i / 100);
+        return base58(bytes);
+      });
+      followClearedLaunches(mints, NOW + 12_000);
+      const reads = s.reads.length;
+      await round(NOW + 15_000);
+      expect(combined).toHaveBeenCalledTimes(1);
+      const [vaults, rode] = combined.mock.calls[0]!;
+      expect(new Set(vaults)).toEqual(new Set([VAULTS.base, VAULTS.quote]));
+      expect(rode).toHaveLength(98);
+      // The combined fake logs its curves too: the rest is the one call of its own.
+      expect(s.reads.slice(reads).map((r) => r.length)).toEqual([98, 52]);
+      expect(new Set(s.reads.slice(reads).flat())).toEqual(new Set(mints.map((m) => pumpCurveAddressOf(m))));
+      // Every seed priced this round, as from its own read.
+      for (const m of mints) expect(curvePriceOf(m, NOW + 15_000)).toBe(1);
+      // One balance call and one curve call: three before (the curves' 150 keys took two).
+      expect(takeCurveTapeStats(NOW + 15_000)).toMatchObject({
+        readCalls: 2,
+        curvesRead: 150,
+        curvesRode: 98,
+        seeded: 150,
+      });
+      // Seeded: the stream carries them, and the pool's balances go alone again.
+      await round(NOW + 20_000);
+      expect(combined).toHaveBeenCalledTimes(1);
+      expect(s.getTokenAmountsBatch).toHaveBeenCalledTimes(2);
     });
 
     it("with idle pools on, reads a pool unmoved for 5 minutes every 30 s until it moves", async () => {

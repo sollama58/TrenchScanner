@@ -6,6 +6,7 @@ import {
   curveMcapSol,
   LiveCurves,
   MAX_FOLLOWED,
+  rideAlongRoom,
   READ_EVERY_MS,
   CARRY_SILENCE_MS,
   VERIFY_EVERY_MS,
@@ -738,6 +739,54 @@ describe("LiveCurves follows (audit 2026-10-19, items 10 and 11)", () => {
     return bs58.encode(bytes);
   };
 
+  it("reads the cards' curves on one shared tick, not one per curve (Helius audit 2026-12-16)", async () => {
+    const t = setup();
+    const mints = Array.from({ length: 10 }, (_, i) => mintOf(500 + i));
+    // Ten cards' coins seen a second apart: each one's first read on its own.
+    for (const m of mints) {
+      await t.curves.quotes([m], 1_000);
+      t.tick(1_000);
+    }
+    expect(t.reads).toHaveLength(10);
+    // A minute of rounds, the cards asking all along: the first due read carries the other nine,
+    // so every CARD_READ_EVERY_MS is one call for all ten, not ten.
+    const before = t.reads.length;
+    for (let s = 0; s < 60; s++) {
+      await t.curves.quotes(mints, 1_000);
+      await t.curves.round();
+      t.tick(1_000);
+    }
+    const reads = t.reads.slice(before);
+    expect(reads.length).toBeLessThanOrEqual(5);
+    for (const r of reads.slice(1)) expect(r).toHaveLength(10);
+    // No card's curve went longer than CARD_READ_EVERY_MS between reads.
+    expect(reads.length).toBeGreaterThanOrEqual(4);
+    t.curves.stop();
+  });
+
+  it("checks the streamed curves on one shared minute, not one per curve (Helius audit 2026-12-16)", async () => {
+    const t = setup({ stream: true });
+    t.cover(t.at());
+    const mints = Array.from({ length: 10 }, (_, i) => mintOf(600 + i));
+    for (const m of mints) {
+      await t.curves.read(m, 0);
+      t.tick(3_000);
+    }
+    expect(t.reads).toHaveLength(10);
+    const before = t.reads.length;
+    for (let s = 0; s < 150; s++) {
+      if (s % 10 === 0) for (const m of mints) await t.curves.read(m, 0);
+      await t.curves.round();
+      t.tick(1_000);
+    }
+    // The first check carries the other nine: then one a minute for all ten.
+    const checks = t.reads.slice(before);
+    expect(checks.length).toBe(2);
+    for (const c of checks) expect(c).toHaveLength(10);
+    expect(t.health.snapshot().stream).toMatchObject({ verified: 20, mismatches: 0 });
+    t.curves.stop();
+  });
+
   it("never lets a feed card's follow evict an open chart", async () => {
     const curves = new LiveCurves({
       makeStream: null,
@@ -891,5 +940,18 @@ describe("QuotePrice", () => {
     expect(await q.get("SPCX")).toEqual({ usd: 145, decimals: 6 });
     await Promise.resolve();
     expect(await q.get("SPCX")).toEqual({ usd: 145, decimals: 6 });
+  });
+});
+
+describe("rideAlongRoom", () => {
+  it("counts the keys a call going out anyway has spare, for every call an item takes keys in", () => {
+    expect(rideAlongRoom(0, [1])).toBe(0);
+    expect(rideAlongRoom(1, [1])).toBe(99);
+    expect(rideAlongRoom(100, [1])).toBe(0);
+    expect(rideAlongRoom(130, [1])).toBe(70);
+    // A pool: two vault balances in one call, its account in the other.
+    expect(rideAlongRoom(1, [2, 1])).toBe(49);
+    expect(rideAlongRoom(50, [2, 1])).toBe(0);
+    expect(rideAlongRoom(60, [2, 1])).toBe(40);
   });
 });
