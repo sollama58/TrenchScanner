@@ -1,7 +1,15 @@
 import { siteUrl, trenchUrl } from "../panel/card";
 import { pillSegments, type PillSegment } from "../shared/pill";
 import { colorsOf, colorVars, snoozed, toastPartOn, type TooltipPrefs } from "../shared/tooltip";
-import type { FeedAnswer, OverlayBubbleTotals, OverlaySettings, OverlayToken, Site } from "../shared/types";
+import { hitWords } from "../shared/chance";
+import type {
+  ChanceHit,
+  FeedAnswer,
+  OverlayBubbleTotals,
+  OverlaySettings,
+  OverlayToken,
+  Site,
+} from "../shared/types";
 import { verdictFor } from "../shared/verdict";
 
 /**
@@ -38,6 +46,11 @@ const CSS = `
 .x { all: unset; position: absolute; top: 6px; right: 8px; cursor: pointer; font-size: 15px; line-height: 1; padding: 1px 4px; border-radius: 4px;
   color: color-mix(in srgb, var(--c-tipText) 55%, var(--c-tipBg)); }
 .x:hover { color: var(--c-tipText); }
+.toast.chance { --a: #f2b233; background: linear-gradient(135deg, #2a2008, var(--c-tipBg) 60%); border-width: 2px; border-style: dashed; }
+.toast.chance.down { --a: var(--c-hi); background: linear-gradient(135deg, #2a0d14, var(--c-tipBg) 60%); }
+.toast.chance .tag { font-weight: 800; letter-spacing: .08em; background: var(--a); color: #120d02; }
+.big { font: 800 18px/1.2 ui-monospace, Menlo, monospace; color: var(--a); margin-top: 4px; }
+.line2 { margin-top: 2px; font: 500 11px/1.5 ui-monospace, Menlo, monospace; opacity: .85; }
 @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 `;
@@ -210,6 +223,51 @@ export class Toasts {
     this.root.append(node);
     this.shown.push(entry);
     while (this.shown.length > t.maxShown) this.dismiss(this.shown[0]!);
+    if (t.sound) chime();
+  }
+
+  /**
+   * Second Chance's toast (user ask 2026-12-16): its own look (gold, dashed, a big multiple) so it
+   * isn't taken for a new alert. Shown whether or not alert toasts are on, where they would show;
+   * a click opens the coin on this site.
+   */
+  chance(hit: ChanceHit): void {
+    const t = this.prefs.toast;
+    this.host.className = t.position;
+    this.vars.textContent = `:host { ${colorVars(colorsOf(this.prefs))} }`;
+    if (!this.host.isConnected) document.documentElement.append(this.host);
+    const { title, message } = hitWords(hit, Date.now());
+    const node = document.createElement("div");
+    node.className = `toast chance click${hit.level === 0 ? " down" : ""}`;
+    const head = document.createElement("div");
+    head.className = "head";
+    head.append(span("tag", "SECOND CHANCE"), span("sym", hit.symbol ?? `${hit.mint.slice(0, 4)}…`));
+    node.append(
+      head,
+      span("big", hit.level > 0 ? `${hit.x.toFixed(1)}x` : `${Math.round((hit.x - 1) * 100)}%`),
+    );
+    node.append(Object.assign(document.createElement("div"), { className: "line2", textContent: title }));
+    node.append(Object.assign(document.createElement("div"), { className: "line2", textContent: message }));
+    const x = document.createElement("button");
+    x.className = "x";
+    x.type = "button";
+    x.textContent = "×";
+    x.setAttribute("aria-label", "Dismiss");
+    node.append(x);
+    const entry: Shown = { node, timer: undefined };
+    x.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.dismiss(entry);
+    });
+    node.addEventListener("click", () => {
+      this.dismiss(entry);
+      location.assign(siteUrl(this.site, hit.mint));
+    });
+    // Stays a little longer than an alert's: it is the reader's own coin coming back.
+    entry.timer = window.setTimeout(() => this.dismiss(entry), Math.max(t.seconds, 15) * 1000);
+    this.root.append(node);
+    this.shown.push(entry);
+    while (this.shown.length > Math.max(t.maxShown, 1)) this.dismiss(this.shown[0]!);
     if (t.sound) chime();
   }
 

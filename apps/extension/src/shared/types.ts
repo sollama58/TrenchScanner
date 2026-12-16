@@ -259,10 +259,57 @@ export type PanelRequest =
   | { type: "snooze"; mint: string; minutes: number }
   /** The alert cards' mini bubble maps, for up to 20 listed coins (null for a coin with no map). */
   | { type: "minimaps"; mints: string[] }
+  /** Second Chance: the coins the reader viewed and how each moved since. */
+  | { type: "chance" }
+  /** Second Chance: stop following one coin, or every coin (no mint). */
+  | { type: "chanceForget"; mint?: string }
   /** The coin a page's "Look up" asked the panel to show, taken once. */
   | { type: "pendingCoin" }
   /** The coin window's frame (map/page.ts): the settings and display choices its card is drawn with. */
   | { type: "windowSetup" };
+
+/**
+ * A coin Second Chance follows (user ask 2026-12-16): when the reader first and last had its page
+ * open, its market cap at the first look, and how it moved since. Kept in this browser only.
+ */
+export interface ChanceCoin {
+  mint: string;
+  site: Site;
+  firstAt: number;
+  lastAt: number;
+  /** The market cap at the first look; null until TrenchScanner has one for the coin. */
+  baseMcapUsd: number | null;
+  nowMcapUsd: number | null;
+  /** The highest multiple of the base seen while followed. */
+  peakX: number | null;
+  /** The highest level already alerted, 0 for none. */
+  hit: number;
+  /** The drop was alerted. */
+  dropped: boolean;
+  /** TrenchScanner has no numbers for the coin: it doesn't track it. */
+  untracked: boolean;
+  /** The coin's card as /stats answers it, for the panel; null before the first read. */
+  token: OverlayToken | null;
+}
+
+export interface ChanceAnswer {
+  coins: ChanceCoin[];
+  /** When the market caps were last read; 0 before any read. */
+  readAt: number;
+  problem: Problem;
+}
+
+/** A Second Chance move, told to the open pages for their toast. */
+export interface ChanceHit {
+  mint: string;
+  symbol: string | null;
+  /** The level reached (2 for 2x), or 0 for the drop. */
+  level: number;
+  x: number;
+  baseMcapUsd: number;
+  nowMcapUsd: number;
+  firstAt: number;
+}
 
 export interface WindowSetup {
   settings: OverlaySettings;
@@ -329,6 +376,8 @@ export type ContentRequest =
   | { type: "holders"; mint: string }
   /** The tooltip's Snooze: hides the coin's ring, pill and alerts for a while. */
   | { type: "snooze"; mint: string; minutes: number }
+  /** Second Chance: the coin page the reader has open (null for none), every few seconds while shown. */
+  | { type: "viewing"; mint: string | null }
   /** The tooltip's Look up: opens the side panel on the coin. */
   | { type: "openCoin"; mint: string }
   /** Whether the connected account has Pro Mode: the coin window's Trade button shows only then. */

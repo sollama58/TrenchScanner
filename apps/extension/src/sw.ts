@@ -12,8 +12,11 @@ import {
   type TooltipPrefs,
 } from "./shared/tooltip";
 import { firstAlert } from "./shared/verdict";
-import { tradeWindowUrl, trenchUrl } from "./panel/card";
+import { siteUrl, tradeWindowUrl, trenchUrl } from "./panel/card";
+import { hitWords, liveCoins, noteView, readCoins } from "./shared/chance";
 import type {
+  ChanceAnswer,
+  ChanceCoin,
   ContentRequest,
   LookupAnswer,
   BubbleAnswer,
@@ -25,6 +28,7 @@ import type {
   OverlayToken,
   PanelRequest,
   Problem,
+  Site,
   OverlayBubbleTotals,
   OverlayMiniMap,
   OverlaySafety,
@@ -381,6 +385,10 @@ function setAlertsAlarm(prefs: TooltipPrefs): void {
 }
 void tooltipPrefs().then(setAlertsAlarm, () => chrome.alarms.create("alerts", { periodInMinutes: 1 }));
 chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "chance") {
+    void chanceStep(() => readChance());
+    return;
+  }
   if (alarm.name !== "alerts") return;
   void (async () => {
     const { panel, runs } = await tooltipPrefs();
@@ -395,6 +403,13 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // be opened from here without a click on the page).
 chrome.notifications.onClicked.addListener((id) => {
   chrome.notifications.clear(id);
+  // A Second Chance move opens the coin where the reader viewed it.
+  if (id.startsWith("chance:")) {
+    const [, mint, , site] = id.split(":");
+    if (mint && isMintAddress(mint) && (site === "axiom" || site === "terminal" || site === "gmgn"))
+      void chrome.tabs.create({ url: siteUrl(site, mint) });
+    return;
+  }
   // A run alert's id carries its level after the mint.
   const mint = id.startsWith("alert:") ? id.slice("alert:".length).split(":")[0]! : null;
   if (mint && isMintAddress(mint)) void chrome.tabs.create({ url: trenchUrl(mint) });
@@ -667,6 +682,127 @@ async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap |
   return out;
 }
 
+/**
+ * Second Chance (user ask 2026-12-16): the coin pages the reader opens on Axiom, Terminal and GMGN
+ * are followed for their window (shared/chance.ts), their market caps read from TrenchScanner
+ * (/stats, the coins it tracks), and a move to a chosen multiple since the first look brings a
+ * toast on the open page and a notification. The list is kept in this browser only. Reads go out
+ * at most every CHANCE_READ_MS: while a ring page shows (it says which coin it has open every few
+ * seconds), while the panel's Second Chance tab is open, and once a minute on the alarm.
+ */
+const CHANCE_READ_MS = 15_000;
+let chanceReadAt = 0;
+let chanceProblem: Problem = null;
+let chanceWork: Promise<unknown> = Promise.resolve();
+
+/** Runs Second Chance's steps one at a time, so a look and a read never write over each other. */
+function chanceStep<T>(step: () => Promise<T>): Promise<T> {
+  const run = chanceWork.then(step, step);
+  chanceWork = run.catch(() => undefined);
+  return run;
+}
+
+async function chanceList(): Promise<ChanceCoin[]> {
+  const { chance } = (await chrome.storage.local.get("chance")) as { chance?: unknown };
+  return Array.isArray(chance) ? (chance as ChanceCoin[]) : [];
+}
+
+async function saveChance(coins: ChanceCoin[]): Promise<void> {
+  await chrome.storage.local.set({ chance: coins });
+  // The alarm runs only while something is followed.
+  if (coins.length > 0) chrome.alarms.create("chance", { periodInMinutes: 1 });
+  else void chrome.alarms.clear("chance");
+}
+
+/** A ring page has `mint` open (or none): a new coin starts followed, and a due read goes out. */
+function viewing(mint: unknown, site: Site | null): Promise<void> {
+  return chanceStep(async () => {
+    const { chance: prefs } = await tooltipPrefs();
+    if (!prefs.enabled) return;
+    let coins = liveCoins(await chanceList(), prefs, Date.now());
+    let fresh = false;
+    if (typeof mint === "string" && isMintAddress(mint) && site) {
+      fresh = !coins.some((c) => c.mint === mint);
+      coins = noteView(coins, mint, site, Date.now());
+      await saveChance(coins);
+    }
+    if (fresh || Date.now() - chanceReadAt >= CHANCE_READ_MS) await readChance(coins);
+  });
+}
+
+/** Reads the followed coins' market caps and tells of their moves. Inside a chanceStep only. */
+async function readChance(listed?: ChanceCoin[]): Promise<void> {
+  const prefs = (await tooltipPrefs()).chance;
+  const { key, refused } = await stored();
+  // Turned off: nothing is read, and the alarm stops until a coin is looked at with it on again.
+  if (!prefs.enabled) return void chrome.alarms.clear("chance");
+  const coins = liveCoins(listed ?? (await chanceList()), prefs, Date.now());
+  if (!key || refused || coins.length === 0) {
+    await saveChance(coins);
+    return;
+  }
+  chanceReadAt = Date.now();
+  let answer: Awaited<ReturnType<typeof api.stats>>;
+  try {
+    answer = await api.stats(
+      key,
+      coins.map((c) => c.mint),
+    );
+    chanceProblem = null;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) noteFailure(e);
+    chanceProblem = e instanceof ApiError && e.status === 401 ? "refused" : "offline";
+    return;
+  }
+  const { coins: next, hits } = readCoins(coins, answer.tokens, prefs);
+  await saveChance(next);
+  for (const hit of hits) {
+    const { title, message } = hitWords(hit, Date.now());
+    const site = next.find((c) => c.mint === hit.mint)?.site ?? "axiom";
+    if (prefs.notify)
+      chrome.notifications.create(`chance:${hit.mint}:${hit.level}:${site}`, {
+        type: "basic",
+        iconUrl: "icons/icon-128.png",
+        title: `Second Chance · ${title}`,
+        message,
+      });
+    if (prefs.toast) tellRingTabs({ type: "chanceHit", hit });
+  }
+}
+
+async function chance(): Promise<ChanceAnswer> {
+  return chanceStep(async () => {
+    const prefs = (await tooltipPrefs()).chance;
+    if (prefs.enabled && Date.now() - chanceReadAt >= CHANCE_READ_MS) await readChance();
+    return {
+      coins: liveCoins(await chanceList(), prefs, Date.now()),
+      readAt: chanceReadAt,
+      problem: chanceProblem,
+    };
+  });
+}
+
+function chanceForget(mint: unknown): Promise<{ ok: boolean }> {
+  return chanceStep(async () => {
+    const coins = await chanceList();
+    await saveChance(typeof mint === "string" ? coins.filter((c) => c.mint !== mint) : []);
+    return { ok: true };
+  });
+}
+
+/** The site a ring page is on, from its address. */
+function siteOf(url: string | undefined): Site | null {
+  try {
+    const host = new URL(url ?? "").hostname;
+    if (/(^|\.)axiom\.trade$/.test(host)) return "axiom";
+    if (/(^|\.)padre\.gg$/.test(host)) return "terminal";
+    if (/(^|\.)gmgn\.ai$/.test(host)) return "gmgn";
+  } catch {
+    // Not a page address.
+  }
+  return null;
+}
+
 /** A coin's latest bubble map. Only a valid mint is asked for, so nothing else reaches the URL. */
 async function bubble(mint: unknown): Promise<BubbleAnswer> {
   const { key } = await stored();
@@ -791,6 +927,10 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return coin(request.mint);
     case "minimaps":
       return minimaps(request.mints);
+    case "chance":
+      return chance();
+    case "chanceForget":
+      return chanceForget(request.mint);
     case "windowSetup":
       return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
     case "alertsSeen":
@@ -819,7 +959,9 @@ async function handle(request: PanelRequest): Promise<unknown> {
         "runsNotified",
         "coinWindow",
         "tradeWindowBounds",
+        "chance",
       ]);
+      void chrome.alarms.clear("chance");
       const defaults = cleanTooltip(undefined);
       setAlertsAlarm(defaults);
       tellRingTabs({ type: "tooltipChanged", prefs: defaults });
@@ -866,6 +1008,7 @@ async function handleContent(
   request: ContentRequest,
   tabId: number | undefined,
   windowId?: number,
+  site: Site | null = null,
 ): Promise<unknown> {
   if (tabId !== undefined) ringTabs.add(tabId);
   switch (request.type) {
@@ -893,6 +1036,9 @@ async function handleContent(
       return boardStats(request.mints, tabId);
     case "snooze":
       await snooze(request.mint, request.minutes);
+      return { ok: true };
+    case "viewing":
+      await viewing(request.mint, site);
       return { ok: true };
     case "pro": {
       const { key, pro, refused } = await stored();
@@ -1060,8 +1206,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
     // Opened here, before anything is awaited, while the click that asked still counts as one.
     if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined)
       void chrome.sidePanel.open({ tabId: sender.tab.id }).catch(() => undefined);
-    handleContent(message as ContentRequest, sender.tab?.id, sender.tab?.windowId).then(sendResponse, () =>
-      sendResponse(null),
+    handleContent(message as ContentRequest, sender.tab?.id, sender.tab?.windowId, siteOf(sender.url)).then(
+      sendResponse,
+      () => sendResponse(null),
     );
     return true;
   }

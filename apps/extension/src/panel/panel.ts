@@ -2,6 +2,9 @@ import { FLAG_IDS, FLAG_LABELS } from "../shared/settings";
 import {
   SITES,
   type BuddyRead,
+  type ChanceAnswer,
+  type ChanceCoin,
+  type OverlayToken,
   type CoinAnswer,
   type FeedAnswer,
   type BuddyAnswer,
@@ -39,6 +42,8 @@ import {
   MAX_BUDDY_WALLETS,
   RUN_LEVELS,
   snoozed,
+  CHANCE_LEVELS,
+  CHANCE_WINDOWS,
 } from "../shared/tooltip";
 import { isMintAddress } from "../shared/mint";
 import { verdictFor } from "../shared/verdict";
@@ -70,7 +75,9 @@ const BUDDY_POLL_MS = 5_000;
 const app = document.getElementById("app")!;
 const account = document.getElementById("account")!;
 
-let view: "alerts" | "buddy" | "coin" | "settings" = "alerts";
+let view: "alerts" | "chance" | "buddy" | "coin" | "settings" = "alerts";
+/** Second Chance's list (user ask 2026-12-16), read while its tab shows. */
+let chanceList: ChanceAnswer | null = null;
 /** The lookup's coin and its answer (null while it is read). */
 let coin: { mint: string; answer: CoinAnswer | null } | null = null;
 let status: Status | null = null;
@@ -252,6 +259,7 @@ function tabs(): HTMLElement {
         buddyReadAt = 0;
         void poll();
       }
+      if (id === "chance") void poll();
     });
     return button;
   };
@@ -259,6 +267,7 @@ function tabs(): HTMLElement {
     "nav",
     { className: "tabs" },
     make("alerts", "Alerts"),
+    make("chance", "Second Chance"),
     make("buddy", "Trade Buddy"),
     make("coin", "Look up"),
     make("settings", "Settings"),
@@ -434,6 +443,191 @@ async function lookUp(mint: string): Promise<void> {
   if (view === "coin") draw();
 }
 
+const windowLabel = (minutes: number) => (minutes < 60 ? `${minutes} minutes` : `${minutes / 60} h`);
+
+/** The words for the levels Second Chance alerts at: "2x, 4x and 10x". */
+function levelsLabel(): string {
+  const on = CHANCE_LEVELS.filter((l) => tipPrefs.chance.levels[l]).map((l) => `${l}x`);
+  if (on.length === 0) return "no multiple";
+  return on.length === 1 ? on[0]! : `${on.slice(0, -1).join(", ")} and ${on[on.length - 1]}`;
+}
+
+/** A followed coin's card data before TrenchScanner has read it: its address alone. */
+function bareCoin(coin: ChanceCoin): OverlayToken {
+  return {
+    mint: coin.mint,
+    symbol: null,
+    name: null,
+    image: null,
+    liveMcapUsd: null,
+    stats: null,
+    modelCalls: [],
+    filterMatches: [],
+    ai: null,
+  };
+}
+
+/**
+ * Second Chance (user ask 2026-12-16): the coins the reader opened on Axiom, Terminal or GMGN in
+ * the window they picked, each as its card measured from its market cap at the first look, with
+ * a button to stop following it. The worker reads them and sends the alerts (sw.ts).
+ */
+function chanceView(settings: OverlaySettings): HTMLElement[] {
+  const prefs = tipPrefs.chance;
+  pruneMaps(new Set([...openMaps].filter((m) => chanceList?.coins.some((c) => c.mint === m))));
+  if (!prefs.enabled) {
+    const on = el("button", {
+      type: "button",
+      className: "button primary",
+      textContent: "Turn Second Chance on",
+    });
+    on.addEventListener("click", () => {
+      tipPrefs = { ...tipPrefs, chance: { ...prefs, enabled: true } };
+      void send({ type: "saveTooltip", prefs: tipPrefs });
+      draw();
+    });
+    return [
+      section(
+        "Second Chance",
+        el("p", {
+          textContent:
+            "Follows the coins you open on Axiom, Terminal and GMGN, and tells you when one you passed on moves: a toast on the page and a notification.",
+        }),
+        on,
+      ),
+    ];
+  }
+  const parts: HTMLElement[] = [
+    el("p", {
+      className: "chance-head",
+      textContent: `Coins you opened in the last ${windowLabel(prefs.windowMinutes)}, measured from your first look. Alerts at ${levelsLabel()}${prefs.dropPct > 0 ? `, and at -${prefs.dropPct}%` : ""}.`,
+    }),
+  ];
+  if (chanceList?.problem === "offline")
+    parts.push(el("p", { className: "status warn", textContent: "Can't reach TrenchScanner. Retrying…" }));
+  if (!chanceList) {
+    parts.push(el("p", { className: "status", textContent: "Reading the coins you viewed…" }));
+    return parts;
+  }
+  if (chanceList.coins.length === 0) {
+    parts.push(
+      el("p", {
+        className: "status",
+        textContent:
+          "Nothing yet. Open a coin's page on Axiom, Terminal or GMGN and it is followed here, from its market cap when you looked.",
+      }),
+    );
+    return parts;
+  }
+  const now = Date.now();
+  const list = el("div", { className: "list" });
+  for (const coin of chanceList.coins) {
+    const token = coin.token ?? bareCoin(coin);
+    const verdict = verdictFor(token, settings);
+    const card = tokenCard(token, verdict, settings, now, {
+      label: "Viewed at",
+      caption: `On ${SITE_NAMES[coin.site]}`,
+      mcapUsd: coin.baseMcapUsd,
+      nowMcapUsd: coin.nowMcapUsd,
+      at: new Date(coin.firstAt).toISOString(),
+    });
+    card.classList.add("chance");
+    if (coin.hit > 0) card.classList.add("hit");
+    if (coin.untracked)
+      card.querySelector(".hero")?.after(
+        el("p", {
+          className: "note",
+          textContent: "TrenchScanner doesn't track this coin, so it can't be followed.",
+        }),
+      );
+    const forget = el("button", { type: "button", className: "ca", textContent: "Stop following" });
+    forget.addEventListener("click", () => {
+      if (chanceList)
+        chanceList = { ...chanceList, coins: chanceList.coins.filter((c) => c.mint !== coin.mint) };
+      draw();
+      void send({ type: "chanceForget", mint: coin.mint });
+    });
+    card.querySelector(".foot .end")?.prepend(forget);
+    withMap(
+      card,
+      coin.mint,
+      () => openMaps.has(coin.mint),
+      (on) => (on ? openMaps.add(coin.mint) : openMaps.delete(coin.mint)),
+    );
+    list.append(card);
+  }
+  parts.push(list);
+  return parts;
+}
+
+function chanceSection(): HTMLElement {
+  const put = (change: Partial<TooltipPrefs["chance"]>) => {
+    tipPrefs = { ...tipPrefs, chance: { ...tipPrefs.chance, ...change } };
+    void send({ type: "saveTooltip", prefs: tipPrefs });
+  };
+  const levels = el(
+    "div",
+    { className: "sites levels" },
+    ...CHANCE_LEVELS.map((level) => {
+      const box = el("input", { type: "checkbox", checked: tipPrefs.chance.levels[level] });
+      box.addEventListener("change", () =>
+        put({ levels: { ...tipPrefs.chance.levels, [level]: box.checked } }),
+      );
+      return el("label", {}, box, `${level}x`);
+    }),
+  );
+  const drop = el("input", {
+    type: "number",
+    min: "0",
+    max: "95",
+    step: "5",
+    value: String(tipPrefs.chance.dropPct),
+  });
+  drop.setAttribute("aria-label", "Also alert when down this many percent from the first look; 0 for never");
+  drop.addEventListener("change", () => {
+    const n = Math.round(Number(drop.value));
+    if (!Number.isFinite(n) || n < 0 || n > 95) {
+      drop.value = String(tipPrefs.chance.dropPct);
+      return;
+    }
+    put({ dropPct: n });
+  });
+  const clear = el("button", { type: "button", className: "link", textContent: "Clear the coins followed" });
+  clear.addEventListener("click", () => {
+    chanceList = chanceList ? { ...chanceList, coins: [] } : null;
+    void send({ type: "chanceForget" });
+    clear.textContent = "Cleared";
+  });
+  return section(
+    "Second Chance",
+    toggle(
+      "Follow the coins I view",
+      "Each coin page you open on Axiom, Terminal or GMGN is followed for a while after, and you hear when it moves. The list stays in this browser; the coins' addresses go to TrenchScanner for their market caps.",
+      tipPrefs.chance.enabled,
+      "var(--gold)",
+      (on) => put({ enabled: on }),
+    ),
+    pick(
+      "Follow each for",
+      String(tipPrefs.chance.windowMinutes),
+      CHANCE_WINDOWS.map((m) => [String(m), `${windowLabel(m)} after I leave it`] as [string, string]),
+      (v) => put({ windowMinutes: Number(v) }),
+    ),
+    el("div", { className: "sub", textContent: "Alert when it reaches, from my first look:" }),
+    levels,
+    el("label", { className: "opt" }, el("div", {}, "Also when it's down this many % (0 for never)"), drop),
+    toggle(
+      "Toast on the page",
+      "Its own gold toast, not an alert's",
+      tipPrefs.chance.toast,
+      "var(--gold)",
+      (on) => put({ toast: on }),
+    ),
+    toggle("Chrome notification", null, tipPrefs.chance.notify, "var(--gold)", (on) => put({ notify: on })),
+    clear,
+  );
+}
+
 function buddyView(settings: OverlaySettings): HTMLElement[] {
   const parts: HTMLElement[] = [];
   if (buddy?.problem === "offline") {
@@ -554,7 +748,7 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
     ),
   );
 
-  parts.push(panelSection(), runsSection(), buddyWalletsSection());
+  parts.push(panelSection(), runsSection(), chanceSection(), buddyWalletsSection());
 
   const flags = FLAG_IDS.map((id) => {
     const pref = settings.flags[id];
@@ -627,7 +821,7 @@ function settingsView(current: OverlaySettings): HTMLElement[] {
       el("p", {
         className: "note",
         textContent:
-          "This extension reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
+          "This extension reads the token addresses on Axiom, Terminal and GMGN boards to ring your alerts. It never reads your logins. No address leaves the browser except an alerted coin's, for its map totals, the coin page you open, for its map and holder markers and, while Second Chance is on, its market cap, and, only while the safety screen or the pill on every coin is on, the coins on the board.",
       }),
       disconnect,
     ),
@@ -1448,11 +1642,13 @@ function draw(): void {
   const body =
     view === "alerts"
       ? alertsView(settings)
-      : view === "buddy"
-        ? buddyView(settings)
-        : view === "coin"
-          ? coinView(settings)
-          : settingsView(settings);
+      : view === "chance"
+        ? chanceView(settings)
+        : view === "buddy"
+          ? buddyView(settings)
+          : view === "coin"
+            ? coinView(settings)
+            : settingsView(settings);
   app.replaceChildren(tabs(), ...body);
 }
 
@@ -1469,14 +1665,16 @@ async function poll(): Promise<void> {
     // Status too: settings saved from another browser, or a key refused since the last poll.
     const wantBuddy = view === "buddy" && Date.now() - buddyReadAt >= BUDDY_POLL_MS;
     if (wantBuddy) buddyReadAt = Date.now();
-    const [nextStatus, nextFeed, nextBuddy] = await Promise.all([
+    const [nextStatus, nextFeed, nextBuddy, nextChance] = await Promise.all([
       send<Status>({ type: "status" }),
       view === "alerts" || !feed ? send<FeedAnswer>({ type: "feed" }) : Promise.resolve(null),
       wantBuddy ? send<BuddyRead>({ type: "buddy" }) : Promise.resolve(null),
+      view === "chance" ? send<ChanceAnswer>({ type: "chance" }) : Promise.resolve(null),
     ]);
     status = nextStatus ?? status;
     feed = nextFeed ?? feed;
     buddy = nextBuddy ?? buddy;
+    chanceList = nextChance ?? chanceList;
     // Settings edits redraw only when left, so an input in focus isn't replaced under the cursor;
     // the lookup redraws on its own reads.
     if (view !== "settings" && view !== "coin") draw();

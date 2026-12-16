@@ -447,6 +447,18 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.14.0 (user ask 2026-12-16):
+
+- **Second Chance**, a new tab. Each coin page you open on Axiom, Terminal or GMGN is followed for
+  the window you pick (30 minutes to 6 hours after you last had it open, an hour by default), its
+  move measured from its market cap at your first look. When it reaches a multiple you ticked
+  (2x, 4x and 10x by default; 3x and 5x too, and a drop if you want one) you get its own gold toast
+  on the open page and a Chrome notification that opens the coin where you viewed it, each level
+  once. The list stays in this browser (`chance` in storage, cleared on disconnect); the coins'
+  addresses go to TrenchScanner's `/stats` for their market caps while followed, at most every 15
+  seconds, so only coins TrenchScanner tracks can be followed (`shared/chance.ts`,
+  `content/viewing.ts`, `sw.ts`). On by default; Settings → Second Chance turns it off.
+
 0.13.0 (redesign and bug scan, user ask 2026-12-16):
 
 - **HUD cards** (above): the token's image, the move as a multiple with its bar to the 2x goal,
