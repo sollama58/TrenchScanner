@@ -280,8 +280,18 @@ async function currentSettings(): Promise<OverlaySettings> {
   return settings ?? DEFAULT_SETTINGS;
 }
 
+/**
+ * The API turned the key away: 401 for a key it doesn't know (or revoked), 403 for an account
+ * whose access lapsed or an admin key past its 7 days. Every read of the reader's own data marks
+ * either as refused, as the feed does; Look up's card, the pills, the safety screen, the mini maps
+ * and Second Chance marked 401 alone (bug scan 2026-12-16), so a lapsed account read as offline.
+ */
+function isRefusal(e: unknown): e is ApiError {
+  return e instanceof ApiError && (e.status === 401 || e.status === 403);
+}
+
 function noteFailure(e: unknown): void {
-  const refused = e instanceof ApiError && (e.status === 401 || e.status === 403);
+  const refused = isRefusal(e);
   problem = refused ? "refused" : "offline";
   if (refused) void chrome.storage.local.set({ refused: true });
 }
@@ -492,14 +502,15 @@ async function coin(mint: unknown): Promise<CoinAnswer> {
   if (typeof mint !== "string" || !isMintAddress(mint)) return { token: null, map: null, problem: null };
   const [card, map] = await Promise.all([
     api.token(key, mint).then(
-      ({ token }) => ({ token, failed: false }),
+      ({ token }) => ({ token, failed: false, refused: false }),
       (e: unknown) => {
-        if (e instanceof ApiError && e.status === 401) noteFailure(e);
-        return { token: null, failed: true };
+        if (isRefusal(e)) noteFailure(e);
+        return { token: null, failed: true, refused: isRefusal(e) };
       },
     ),
     bubble(mint),
   ]);
+  if (card.refused) return { token: null, map: map.map, problem: "refused" };
   const offline = card.failed && map.problem !== null && map.problem !== "untracked";
   return { token: card.token, map: map.map, problem: offline ? "offline" : null };
 }
@@ -615,8 +626,8 @@ async function boardStats(mints: unknown, tabId?: number): Promise<StatsAnswer |
     } catch (e) {
       // An older API without the route: no pills.
       if (e instanceof ApiError && e.status === 404) return { tokens, problem: null };
-      if (e instanceof ApiError && e.status === 401) noteFailure(e);
-      return { tokens, problem: e instanceof ApiError && e.status === 401 ? "refused" : "offline" };
+      if (isRefusal(e)) noteFailure(e);
+      return { tokens, problem: isRefusal(e) ? "refused" : "offline" };
     }
   }
   return { tokens, problem: null };
@@ -655,8 +666,8 @@ async function safety(mints: unknown): Promise<SafetyAnswer | null> {
     } catch (e) {
       // An older API without the route: nothing is hidden.
       if (e instanceof ApiError && e.status === 404) return { verdicts, problem: null };
-      if (e instanceof ApiError && e.status === 401) noteFailure(e);
-      return { verdicts, problem: e instanceof ApiError && e.status === 401 ? "refused" : "offline" };
+      if (isRefusal(e)) noteFailure(e);
+      return { verdicts, problem: isRefusal(e) ? "refused" : "offline" };
     }
   }
   return { verdicts, problem: null };
@@ -762,7 +773,7 @@ async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap |
       out[mint] = map;
     }
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) noteFailure(e);
+    if (isRefusal(e)) noteFailure(e);
     // Asked again in 15 s (a minute when the API has no such route yet), not on every poll; what
     // was kept is still shown.
     const at = e instanceof ApiError && e.status === 404 ? now : now - MINI_MS + 15_000;
@@ -839,8 +850,8 @@ async function readChance(listed?: ChanceCoin[]): Promise<void> {
     );
     chanceProblem = null;
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) noteFailure(e);
-    chanceProblem = e instanceof ApiError && e.status === 401 ? "refused" : "offline";
+    if (isRefusal(e)) noteFailure(e);
+    chanceProblem = isRefusal(e) ? "refused" : "offline";
     return;
   }
   const { coins: next, hits } = readCoins(coins, answer.tokens, prefs);
