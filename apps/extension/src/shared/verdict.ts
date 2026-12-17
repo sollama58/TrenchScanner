@@ -104,8 +104,13 @@ export function alertMatch(token: OverlayToken): OverlayToken["filterMatches"][n
 }
 
 /** The reader's first alert on the token, call or match: its time and the cap it alerted at. */
-export function firstAlert(token: OverlayToken): { at: string; mcapUsd: number | null } | undefined {
-  return earliest<{ at: string; mcapUsd: number | null }>([...token.modelCalls, ...token.filterMatches]);
+export function firstAlert(
+  token: OverlayToken,
+): { at: string; mcapUsd: number | null; win?: boolean | null } | undefined {
+  return earliest<{ at: string; mcapUsd: number | null; win?: boolean | null }>([
+    ...token.modelCalls,
+    ...token.filterMatches,
+  ]);
 }
 
 function earliest<T extends { at: string }>(list: readonly T[]): T | undefined {
