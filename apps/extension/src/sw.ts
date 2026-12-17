@@ -874,9 +874,12 @@ async function readChance(listed?: ChanceCoin[]): Promise<void> {
   chanceReadAt = Date.now();
   let answer: Awaited<ReturnType<typeof api.stats>>;
   try {
+    // Coins with no base yet (just opened) get their price looked up now, so the cap the move is
+    // measured from is current, not the last snapshot's (user report 2026-12-17).
     answer = await api.stats(
       key,
       coins.map((c) => c.mint),
+      coins.filter((c) => c.baseMcapUsd === null).map((c) => c.mint),
     );
     chanceProblem = null;
   } catch (e) {

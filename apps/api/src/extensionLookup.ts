@@ -182,6 +182,23 @@ interface CacheEntry {
 
 const sharedCache = new Map<string, CacheEntry>();
 
+/**
+ * The live market cap, when it is the fresher figure (as routes/matches.ts currentMarketCap picks):
+ * the live price is written only while someone has the coin open, so an old one must not stand in
+ * for a newer snapshot's (user report 2026-12-17: Second Chance's "viewed at" cap was often off).
+ * Null hands the reader the snapshot's cap.
+ */
+export function liveCap(r: {
+  liveMarketCapUsd: number | null;
+  liveDataAt: Date | null;
+  takenAt: Date | null;
+  marketCapUsd: number | null;
+}): number | null {
+  if (r.liveMarketCapUsd === null || !(r.liveMarketCapUsd > 0)) return null;
+  if (r.takenAt === null || r.marketCapUsd === null || !(r.marketCapUsd > 0)) return r.liveMarketCapUsd;
+  return (r.liveDataAt?.getTime() ?? -Infinity) >= r.takenAt.getTime() ? r.liveMarketCapUsd : null;
+}
+
 export function resetOverlayLookupCache(): void {
   sharedCache.clear();
 }
@@ -199,6 +216,7 @@ interface TokenRow {
   name: string | null;
   imageUrl: string | null;
   liveMarketCapUsd: number | null;
+  liveDataAt: Date | null;
   takenAt: Date | null;
   marketCapUsd: number | null;
   holderCount: number | null;
@@ -283,7 +301,7 @@ async function loadShared(mints: string[], now: number): Promise<Map<string, Sha
   // One row per token with its latest snapshot. LATERAL rather than a nested Prisma `take: 1`,
   // which reads every snapshot of every token and slices them in memory.
   const rows = await prisma.$queryRaw<TokenRow[]>`
-    SELECT t."id", t."mintAddress", t."symbol", t."name", t."imageUrl", t."liveMarketCapUsd",
+    SELECT t."id", t."mintAddress", t."symbol", t."name", t."imageUrl", t."liveMarketCapUsd", t."liveDataAt",
            s."takenAt", s."marketCapUsd", s."holderCount", s."bundledSupplyPct",
            s."sniperTopHolderCount", s."linkedWalletPct", s."devWalletPct", s."top10HolderPct",
            s."freshTop10WalletPct", s."cexFundedPct", s."kolRecentBuyers", s."mintAuthorityActive",
@@ -380,7 +398,7 @@ async function loadShared(mints: string[], now: number): Promise<Map<string, Sha
         symbol: r.symbol,
         name: r.name,
         image: r.imageUrl,
-        liveMcapUsd: r.liveMarketCapUsd,
+        liveMcapUsd: liveCap(r),
         stats:
           r.takenAt === null || r.marketCapUsd === null
             ? null
