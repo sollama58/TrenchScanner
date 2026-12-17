@@ -750,7 +750,8 @@ describe.skipIf(!dbAvailable)("curator contest ledgers", () => {
     const alert = await prisma.curatedAlert.findFirstOrThrow({
       where: { tokenId: token.id, model: "linear" },
     });
-    expect(alert.tier).toBe("high");
+    // Its band clears the line, but since 2026-12-16 only Top Slice files high (highTierFor).
+    expect(alert.tier).toBe("standard");
     // Its own band, quoted as it is, and kept as the desk's input.
     expect(alert.calibratedPct).toBe(100);
     expect(alert.shownPct).toBe(100);
@@ -1339,5 +1340,16 @@ describe.skipIf(!dbAvailable)("heuristic hit-rate cutoff", () => {
     // Runs from before missed targets stopped silencing the feed stored a null cutoff.
     await newestRunWithCutoff(null);
     expect(await emitsFor("unreachable")).toBe(1);
+  });
+});
+
+describe("highTierFor", () => {
+  it("files every Top Slice call high and no other seat's", async () => {
+    const { highTierFor } = await import("./curatedAlerts.js");
+    expect(highTierFor("top-slice", undefined)).toBe("high");
+    expect(highTierFor("top-slice", "standard")).toBe("high");
+    expect(highTierFor("trees", "high")).toBe("standard");
+    expect(highTierFor("trees", "standard")).toBe("standard");
+    expect(highTierFor("trees", undefined)).toBeUndefined();
   });
 });

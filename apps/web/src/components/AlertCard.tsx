@@ -535,7 +535,7 @@ export function AlertCard({
               <span
                 className="pill pill-icon pill-conviction"
                 role="img"
-                title="High conviction: the model's recent alerts ranked like this one 2x'd at least 35% of the time"
+                title="High conviction: a Top Slice call, the Sharp models' most confident calls"
                 aria-label="High conviction"
               >
                 ❗
