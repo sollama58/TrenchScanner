@@ -87,6 +87,19 @@ export async function linkBuddyWallet(params: {
     data: { usedAt: new Date() },
   });
   if (spent.count !== 1) return { ok: false, reason: "nonce_used" };
+  return addBuddyWallet(userId, wallet);
+}
+
+/**
+ * Links a pasted wallet with no signature: admin accounts only (user decision 2026-12-16), the
+ * caller checks. Everyone else still signs (Card 11). The same cap of linked wallets holds.
+ */
+export async function pasteBuddyWallet(userId: string, wallet: string): Promise<LinkResult> {
+  return addBuddyWallet(userId, wallet);
+}
+
+/** Adds the wallet within the account's cap; linking one already linked changes nothing. */
+async function addBuddyWallet(userId: string, wallet: string): Promise<LinkResult> {
   const linked = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`buddy-wallets:${userId}`}))`;
     const rows = await tx.buddyWallet.findMany({ where: { userId }, select: { wallet: true } });

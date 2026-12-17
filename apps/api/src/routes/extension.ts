@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { z } from "zod";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   adminWalletSet,
@@ -46,7 +47,7 @@ import {
   type OverlayBubbleMap,
 } from "../extensionBubble.js";
 import { BUDDY_EXTRA_WALLETS, buddyAnswer, buddyCoins, type BuddyAnswer } from "../extensionBuddy.js";
-import { linkedBuddyWallets } from "../buddyWallets.js";
+import { linkedBuddyWallets, pasteBuddyWallet, unlinkBuddyWallet } from "../buddyWallets.js";
 import { allowedSiteCall, heldBackSiteCall, SITE_CALL_MAX_BODY } from "../extensionSite.js";
 import { freeLookupReason, mintsOnFeed } from "../lookupGate.js";
 import { overlaySettingsSchema, parseOverlaySettings } from "../overlaySettings.js";
@@ -137,6 +138,8 @@ export const BUBBLE_WAITS_PER_ACCOUNT = 12;
 export const BOARD_WAITS_PER_ACCOUNT = 4;
 /** Trade Buddy reads a minute: the panel polls every 5 s (every 10 s before 0.3.1), plus a second window. */
 const BUDDY_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
+/** Wallets an admin's key links a day by pasting, as many as the site's signed links (routes/buddyWallets.ts). */
+const PASTE_RATE_LIMIT = { max: 6, timeWindow: "1 day" };
 /** A Trade Buddy answer this fresh is served as is; an older one is served while a new one is read. */
 const BUDDY_FRESH_MS = 3_000;
 /** An answer this old is dropped rather than served: a reader back after a while waits for a fresh read. */
@@ -915,4 +918,44 @@ export async function registerExtensionRoutes(
       return (notLinked.length ? { ...answer, notLinked } : answer) satisfies BuddyAnswer;
     },
   );
+
+  /**
+   * An admin links and unlinks Trade Buddy's wallets from the panel by pasting an address (user
+   * decision 2026-12-16). Everyone else links on the site's Settings by signing (Card 11), so these
+   * answer 403 to them. The same cap of linked wallets holds.
+   */
+  const pasteBody = z.object({ wallet: z.string().refine(isMintAddress) }).strict();
+  app.post(
+    "/buddy/wallets",
+    { bodyLimit: 1024, config: { rateLimit: { ...PASTE_RATE_LIMIT, keyGenerator: bucket } } },
+    async (request, reply) => {
+      const { userId, walletAddress } = request.extensionClient!;
+      if (!admins.has(walletAddress))
+        return reply
+          .code(403)
+          .send({ error: "Link wallets on TrenchScanner's Settings, by signing with each." });
+      const parsed = pasteBody.safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: "not a valid wallet address" });
+      if (parsed.data.wallet === walletAddress)
+        return reply
+          .code(400)
+          .send({ error: "This is the account's own wallet: Trade Buddy follows it already." });
+      const result = await pasteBuddyWallet(userId, parsed.data.wallet);
+      if (!result.ok)
+        return reply.code(409).send({
+          error: `You already have ${BUDDY_EXTRA_WALLETS} wallets linked. Unlink one to link another.`,
+        });
+      return { wallets: result.wallets };
+    },
+  );
+  app.delete("/buddy/wallets/:wallet", async (request, reply) => {
+    const { userId, walletAddress } = request.extensionClient!;
+    if (!admins.has(walletAddress))
+      return reply.code(403).send({ error: "Unlink wallets on TrenchScanner's Settings." });
+    const wallet = (request.params as { wallet?: unknown }).wallet;
+    if (typeof wallet !== "string" || !isMintAddress(wallet))
+      return reply.code(400).send({ error: "not a valid wallet address" });
+    if (!(await unlinkBuddyWallet(userId, wallet))) return reply.code(404).send({ error: "not_found" });
+    return { wallet };
+  });
 }

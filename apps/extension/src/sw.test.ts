@@ -90,12 +90,15 @@ const api = vi.hoisted(() => ({
   token: vi.fn(),
   stats: vi.fn(),
   buddy: vi.fn(),
+  buddyLink: vi.fn(),
+  buddyUnlink: vi.fn(),
 }));
 vi.mock("./shared/api", async (original) => ({
   ...(await original<typeof import("./shared/api")>()),
   api,
 }));
 await import("./sw");
+const { ApiError } = await import("./shared/api");
 
 const panel = { id: EXT_ID, url: `${EXT_URL}panel.html` } as chrome.runtime.MessageSender;
 const ringPage = {
@@ -471,6 +474,26 @@ describe("Second Chance", () => {
     await send(onMessage, { type: "viewing", mint: B }, ringPage);
     expect(api.stats).not.toHaveBeenCalled();
     expect(local.has("chance")).toBe(false);
+  });
+});
+
+describe("an admin's pasted wallet", () => {
+  it("links and unlinks a valid address through the API, and answers the API's refusal", async () => {
+    local.set("key", KEY);
+    const wallet = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+    api.buddyLink.mockResolvedValueOnce({ wallets: [wallet] });
+    expect(await send(onMessage, { type: "buddyWallet", wallet, link: true }, panel)).toBeNull();
+    expect(api.buddyLink).toHaveBeenCalledWith(KEY, wallet);
+    api.buddyUnlink.mockResolvedValueOnce({ wallet });
+    expect(await send(onMessage, { type: "buddyWallet", wallet, link: false }, panel)).toBeNull();
+    expect(api.buddyUnlink).toHaveBeenCalledWith(KEY, wallet);
+    // Not an address: never sent.
+    api.buddyLink.mockClear();
+    expect(await send(onMessage, { type: "buddyWallet", wallet: "nope", link: true }, panel)).toBe(400);
+    expect(api.buddyLink).not.toHaveBeenCalled();
+    // A reader who isn't an admin: the API's 403 comes back.
+    api.buddyLink.mockRejectedValueOnce(new ApiError(403));
+    expect(await send(onMessage, { type: "buddyWallet", wallet, link: true }, panel)).toBe(403);
   });
 });
 

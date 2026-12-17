@@ -38,7 +38,7 @@ const SITE_TIMEOUT_MS = 45_000;
 
 async function call<T>(
   key: string,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
   signal?: AbortSignal,
@@ -86,6 +86,11 @@ export const api = {
         : AbortSignal.timeout(SITE_TIMEOUT_MS),
     ),
   /** The alert cards' mini bubble maps, for up to 20 coins on the feed. */
+  /** An admin links (or unlinks) a Trade Buddy wallet by its pasted address (user decision 2026-12-16). */
+  buddyLink: (key: string, wallet: string) =>
+    call<{ wallets: string[] }>(key, "POST", "/buddy/wallets", { wallet }),
+  buddyUnlink: (key: string, wallet: string) =>
+    call<{ wallet: string }>(key, "DELETE", `/buddy/wallets/${encodeURIComponent(wallet)}`),
   minimaps: (key: string, mints: string[]) =>
     call<{ maps: Record<string, OverlayMiniMap | null> }>(key, "POST", "/minimaps", { mints }),
   /** The safety verdicts of up to 100 coins on a board. */

@@ -3,6 +3,7 @@ import { api, ApiError, del, post } from "../api";
 import { useSettings } from "../alerts";
 import { linkSigners, type LinkSigner } from "../buddyWalletSign";
 import { onWalletsChanged, WalletTimeoutError } from "../wallet";
+import { walletFromPaste } from "../walletPaste";
 import { GlobeIcon } from "./Icons";
 
 interface BuddyWallet {
@@ -43,6 +44,9 @@ function linkError(e: unknown, name: string): string {
 function BuddyWalletsBody({ walletAddress }: { walletAddress: string | null }) {
   const [wallets, setWallets] = useState<BuddyWallet[] | null>(null);
   const [limit, setLimit] = useState(3);
+  // Admins may link by pasting an address (user decision 2026-12-16); the API says who may.
+  const [canPaste, setCanPaste] = useState(false);
+  const [pasted, setPasted] = useState("");
   const [signers, setSigners] = useState<LinkSigner[]>(linkSigners);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,9 +54,12 @@ function BuddyWalletsBody({ walletAddress }: { walletAddress: string | null }) {
 
   const load = useCallback(async () => {
     try {
-      const body = await api<{ wallets: BuddyWallet[]; limit: number }>("/settings/buddy-wallets");
+      const body = await api<{ wallets: BuddyWallet[]; limit: number; paste?: boolean }>(
+        "/settings/buddy-wallets",
+      );
       setWallets(body.wallets);
       setLimit(body.limit);
+      setCanPaste(body.paste === true);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -87,6 +94,28 @@ function BuddyWalletsBody({ walletAddress }: { walletAddress: string | null }) {
         return load();
       })
       .catch((e: unknown) => setError(linkError(e, signer.name)))
+      .finally(() => setBusy(null));
+  };
+
+  const linkPasted = () => {
+    const found = walletFromPaste(pasted);
+    if ("problem" in found) {
+      setError(found.problem);
+      return;
+    }
+    if (found.wallet === walletAddress) {
+      setError("That's the account's own wallet, which Trade Buddy follows already.");
+      return;
+    }
+    setPasted(found.wallet);
+    setBusy("paste");
+    setError(null);
+    post<{ wallets: string[] }>("/settings/buddy-wallets", { wallet: found.wallet })
+      .then(() => {
+        setPasted("");
+        return load();
+      })
+      .catch((e: unknown) => setError(linkError(e, "TrenchScanner")))
       .finally(() => setBusy(null));
   };
 
@@ -128,6 +157,33 @@ function BuddyWalletsBody({ walletAddress }: { walletAddress: string | null }) {
         Terminal's...) that you link here. To link one, open it in a wallet extension in this browser and sign
         a message with it. Signing costs nothing, sends no transaction, and doesn't sign you in.
       </p>
+      {canPaste && (
+        <form
+          className="mak-key"
+          onSubmit={(event) => {
+            event.preventDefault();
+            linkPasted();
+          }}
+        >
+          <input
+            type="text"
+            value={pasted}
+            onChange={(event) => setPasted(event.target.value)}
+            placeholder="Admin: paste a wallet address or explorer link"
+            aria-label="Wallet address to link"
+            autoComplete="off"
+            spellCheck={false}
+            disabled={busy !== null || atCap}
+          />
+          <button
+            type="submit"
+            className="ghost small"
+            disabled={busy !== null || atCap || pasted.trim() === ""}
+          >
+            {busy === "paste" ? "Linking…" : "Link"}
+          </button>
+        </form>
+      )}
       {picking &&
         (signers.length === 0 ? (
           <p className="small">

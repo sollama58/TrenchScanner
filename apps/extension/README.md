@@ -447,6 +447,17 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.17.0 (user decision 2026-12-16):
+
+- **Admins link Trade Buddy wallets by pasting.** Settings → Trade Buddy wallets shows an admin a
+  box for a wallet address (or an explorer link to one) and an Unlink beside each linked wallet,
+  through the API's admin-only `POST` and `DELETE /ext/v1/buddy/wallets`. A paste is cleaned first
+  (`shared/walletPaste.ts`): spaces, line breaks and invisible characters are dropped, the one
+  address is taken out of a link, and a paste with two addresses, or anything like a private key
+  (an 87- or 88-character run, or the CLI's byte array), is refused before anything is sent.
+  Everyone else still links on TrenchScanner's Settings by signing with each wallet (Card 11), and
+  the same cap of linked wallets holds.
+
 0.16.0 (user ask 2026-12-16):
 
 - **Sidebar or its own window.** The button beside the account in the panel's header pops the panel

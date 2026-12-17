@@ -1,7 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { adminWalletSet, appDomainForOrigin, resolveAccess, type Env } from "@trenchscanner/core";
-import { issueBuddyLink, linkBuddyWallet, listBuddyWallets, unlinkBuddyWallet } from "../buddyWallets.js";
+import {
+  issueBuddyLink,
+  linkBuddyWallet,
+  listBuddyWallets,
+  pasteBuddyWallet,
+  unlinkBuddyWallet,
+} from "../buddyWallets.js";
 import { BUDDY_EXTRA_WALLETS } from "../extensionBuddy.js";
 import { extensionKeyAccess, extensionKeyDeniedMessage } from "../extensionKey.js";
 import { isMintAddress } from "../extensionLookup.js";
@@ -24,6 +30,7 @@ const walletSchema = z.string().refine(isMintAddress, "not a valid wallet addres
  *   GET    /settings/buddy-wallets          the linked wallets and the cap
  *   POST   /settings/buddy-wallets/nonce    { wallet } -> the message to sign
  *   POST   /settings/buddy-wallets          { wallet, nonce, signature } -> links it
+ *                                           { wallet } alone: admins only (user decision 2026-12-16)
  *   DELETE /settings/buddy-wallets/:wallet
  */
 export async function registerBuddyWalletRoutes(app: FastifyInstance, { env }: { env: Env }) {
@@ -33,6 +40,8 @@ export async function registerBuddyWalletRoutes(app: FastifyInstance, { env }: {
   app.get("/buddy-wallets", async (request) => ({
     wallets: await listBuddyWallets(request.user!.userId),
     limit: BUDDY_EXTRA_WALLETS,
+    // Admins may link a wallet by pasting its address (user decision 2026-12-16).
+    paste: admins.has(request.user!.walletAddress),
   }));
 
   app.post("/buddy-wallets/nonce", { config: { rateLimit: NONCE_RATE_LIMIT } }, async (request, reply) => {
@@ -57,6 +66,23 @@ export async function registerBuddyWalletRoutes(app: FastifyInstance, { env }: {
   });
 
   app.post("/buddy-wallets", { config: { rateLimit: LINK_RATE_LIMIT } }, async (request, reply) => {
+    // A wallet with no signature: an admin's pasted address (user decision 2026-12-16). Everyone
+    // else proves the wallet is theirs by signing (Card 11).
+    const pasted = z.object({ wallet: walletSchema }).strict().safeParse(request.body);
+    if (pasted.success) {
+      const { userId, walletAddress } = request.user!;
+      if (!admins.has(walletAddress))
+        return reply.code(403).send({ error: "Linking a wallet needs a signature from it." });
+      if (pasted.data.wallet === walletAddress)
+        return reply
+          .code(400)
+          .send({ error: "This is the account's own wallet: Trade Buddy follows it already." });
+      const result = await pasteBuddyWallet(userId, pasted.data.wallet);
+      if (result.ok) return { wallets: result.wallets };
+      return reply.code(409).send({
+        error: `You already have ${BUDDY_EXTRA_WALLETS} wallets linked. Unlink one to link another.`,
+      });
+    }
     const parsed = z
       .object({
         wallet: walletSchema,
