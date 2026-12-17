@@ -242,6 +242,10 @@ export interface BuddyAnswer {
 /** How the toolbar icon opens the panel (user ask 2026-12-16): beside the page, or its own window. */
 export type OpenAs = "sidebar" | "popout";
 
+/** The panel's tabs; each can also open alone in a window of its own (user ask 2026-12-17). */
+export const PANEL_TABS = ["alerts", "chance", "buddy", "coin", "settings"] as const;
+export type PanelTab = (typeof PANEL_TABS)[number];
+
 export type PanelRequest =
   | { type: "status" }
   /**
@@ -252,7 +256,7 @@ export type PanelRequest =
   /** Reads how the panel opens, and sets it first when a mode is given. */
   | { type: "openAs"; mode?: OpenAs }
   /** Opens the panel's own window, or brings it forward. */
-  | { type: "popout" }
+  | { type: "popout"; tab?: PanelTab }
   | { type: "feed" }
   /** One API call of the site's own bubble map (map/siteMap.ts), answered through the key. */
   | { type: "site"; method: string; path: string; body: string | null; id?: string }

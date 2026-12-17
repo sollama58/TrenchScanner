@@ -447,6 +447,15 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.18.0 (user ask 2026-12-17):
+
+- **Each tab in a window of its own.** The ↗ button at the end of the tab bar opens the tab showing
+  (Alerts, Second Chance, Trade Buddy, Look up or Settings) alone in a popup window: no tab bar, a
+  pixel banner with the tab's name in its own colour (orange, gold, green, teal, grey), a glow of
+  that colour behind the page, and the tab's name as the window's title. One window per tab, brought
+  forward when already open, beside the whole panel's (`openPopout(tab)` in `sw.ts`). A tab's window
+  keeps to its tab: a page's Look up goes to the panel or Look up's own window.
+
 0.17.0 (user decision 2026-12-16):
 
 - **Admins link Trade Buddy wallets by pasting.** Settings → Trade Buddy wallets shows an admin a
