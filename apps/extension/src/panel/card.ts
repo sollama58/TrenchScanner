@@ -199,29 +199,9 @@ export function runOf(
   return { x, peak: Math.max(nowMcap, ...peaks) / first };
 }
 
-/** The goal metric's bar (CLAUDE.md: 2x from the alert): filled to now, the peak marked, 2x at the end. */
-function goalBar(x: number, peak: number | null): HTMLElement {
-  const track = el("div", "track");
-  track.setAttribute("role", "img");
-  track.setAttribute(
-    "aria-label",
-    `${x.toFixed(2)}x of the 2x goal${peak === null ? "" : `, peaked ${peak.toFixed(2)}x`}`,
-  );
-  const fill = el("i", x >= 1 ? "up" : "down");
-  fill.style.width = `${Math.min(100, Math.max(0, (x / 2) * 100)).toFixed(1)}%`;
-  track.append(fill);
-  if (peak !== null && peak > x) {
-    const mark = el("span", "pk");
-    mark.style.left = `${Math.min(100, (peak / 2) * 100).toFixed(1)}%`;
-    mark.title = `Peaked ${peak.toFixed(2)}x`;
-    track.append(mark);
-  }
-  return track;
-}
-
 /**
- * Where a multiple sits on a centred track (user ask 2026-12-17, Second Chance), from 0 to 1: the
- * first look in the middle, a fall running left in proportion to the loss (-100% at the left end),
+ * Where a multiple sits on a card's move bar (user ask 2026-12-17: Second Chance's, then every
+ * tab's), from 0 to 1: the alert, entry or first look in the middle, a fall running left in proportion to the loss (-100% at the left end),
  * a rise running right on a log scale to 10x at the right end, as the site's cards run to 10x.
  */
 export function centrePos(x: number): number {
@@ -230,14 +210,14 @@ export function centrePos(x: number): number {
   return Math.min(1, 0.5 + 0.5 * Math.log10(x));
 }
 
-function centreBar(x: number, peak: number | null): HTMLElement {
+function centreBar(x: number, peak: number | null, since: string): HTMLElement {
   const wrap = el("div", "ctrack-wrap");
   const track = el("div", "track centred");
   track.setAttribute("role", "img");
   const move = Math.round((x - 1) * 100);
   track.setAttribute(
     "aria-label",
-    `${move >= 0 ? "+" : ""}${move}% since the first look${peak === null ? "" : `, peaked ${peak.toFixed(2)}x`}`,
+    `${move >= 0 ? "+" : ""}${move}% since ${since}${peak === null ? "" : `, peaked ${peak.toFixed(2)}x`}`,
   );
   const at = centrePos(x);
   const fill = el("i", x >= 1 ? "up" : "down");
@@ -275,7 +255,7 @@ function sourceOf(token: OverlayToken): string | null {
 
 /**
  * One coin as a HUD card (extension redesign, user pick 2026-12-16, "D", with the token's image in
- * the portrait): the image, the move since the alert as a multiple with its bar to the 2x goal,
+ * the portrait): the image, the move since the alert as a multiple with its centred move bar,
  * then the calls, flags and links. The panel puts the condensed bubble map under the top
  * (panel.ts withMap).
  */
@@ -292,8 +272,6 @@ export function tokenCard(
     at?: string;
     /** The portrait's caption, in place of the label's first word. */
     caption?: string;
-    /** A centred track, falls left and rises right to 10x (Second Chance), in place of the 2x goal bar. */
-    centred?: boolean;
   },
   /** The card's Snooze button; none without it. */
   snooze?: (mint: string, minutes: number) => void,
@@ -331,16 +309,8 @@ export function tokenCard(
       trend,
     ),
   );
-  if (x !== null && anchor?.centred) body.append(centreBar(x, peak));
-  else if (x !== null) {
-    body.append(goalBar(x, peak));
-    const legend = el("div", "tl");
-    legend.append(
-      el("span", "", peak !== null && peak > x ? `peak ${peak.toFixed(1)}x` : ""),
-      el("span", "", "2x goal"),
-    );
-    body.append(legend);
-  }
+  if (x !== null)
+    body.append(centreBar(x, peak, anchor ? anchor.label.replace(/ at$/, "").toLowerCase() : "the alert"));
   hero.append(portrait, body);
   card.append(hero);
 

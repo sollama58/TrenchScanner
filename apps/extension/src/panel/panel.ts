@@ -691,7 +691,6 @@ function chanceView(settings: OverlaySettings): HTMLElement[] {
       mcapUsd: coin.baseMcapUsd,
       nowMcapUsd: coin.nowMcapUsd,
       at: new Date(coin.firstAt).toISOString(),
-      centred: true,
     });
     card.classList.add("chance", "compact");
     card.dataset.mint = coin.mint;

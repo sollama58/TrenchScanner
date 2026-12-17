@@ -171,12 +171,14 @@ describe("the alerts' scorecard", () => {
 });
 
 describe("the HUD card", () => {
-  it("shows the move as a multiple with its bar to the 2x goal, and the peak marked", () => {
+  it("shows the move as a multiple with its centred bar, and the peak marked", () => {
     const t = token({ liveMcapUsd: 6_000, modelCalls: [{ ...call, mcapUsd: 4_000, peakMcapUsd: 7_000 }] });
     const card = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS);
     expect(card.querySelector(".mult")?.textContent).toBe("1.50x");
-    expect(card.querySelector<HTMLElement>(".track i")?.style.width).toBe("75%");
-    expect(card.querySelector<HTMLElement>(".track .pk")?.style.left).toBe("87.5%");
+    // The alert in the middle, 1.5x a little right of it on the log scale to 10x, the peak past it.
+    const fill = card.querySelector<HTMLElement>(".track.centred i.up")!;
+    expect([fill.style.left, fill.style.width]).toEqual(["50%", "8.8%"]);
+    expect(card.querySelector<HTMLElement>(".track .pk")?.style.left).toBe("62.2%");
     expect(card.querySelector(".portrait .cap")?.textContent).toBe("Sniper v4");
   });
 });
@@ -193,7 +195,6 @@ describe("Second Chance's centred track (user ask 2026-12-17)", () => {
     const card = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS, Date.now(), {
       label: "Viewed at",
       mcapUsd: 8_000,
-      centred: true,
     });
     const fill = card.querySelector<HTMLElement>(".track.centred i.down")!;
     expect([fill.style.left, fill.style.width]).toEqual(["25%", "25%"]);
