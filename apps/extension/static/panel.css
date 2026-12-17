@@ -612,40 +612,6 @@ a {
   color: var(--good);
 }
 
-/* Trade Buddy's last day, in the same frame. */
-.summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin: 12px 12px 0;
-}
-.summary .stat {
-  background: var(--card);
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-.summary .stat b {
-  font-variant-numeric: tabular-nums;
-  font-size: 13.5px;
-}
-.summary .stat span {
-  color: var(--dim);
-  font-size: 10.5px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.summary .stat.up b {
-  color: var(--ok);
-}
-.summary .stat.down b {
-  color: var(--hi);
-}
-
 .list {
   display: flex;
   flex-direction: column;
