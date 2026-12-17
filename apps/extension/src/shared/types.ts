@@ -306,6 +306,11 @@ export interface ChanceCoin {
   site: Site;
   firstAt: number;
   lastAt: number;
+  /**
+   * When it last went to the top of the list: its first look, then a look again at least
+   * CHANCE_REFRESH_MS later (shared/chance.ts noteView); absent before 0.26.0 (then firstAt).
+   */
+  listedAt?: number;
   /** The market cap at the first look; null until TrenchScanner has one for the coin. */
   baseMcapUsd: number | null;
   nowMcapUsd: number | null;
