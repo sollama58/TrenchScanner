@@ -55,7 +55,7 @@ import { siteMapNode } from "../map/siteMap";
 import { BOARD_COLUMNS, type BoardColumn } from "../content/columns";
 import { buddyCard, shortWallet, summaryBlock } from "./buddy";
 import { scorecard, SITE_NAMES, tokenCard } from "./card";
-import { holderList, mintFrom } from "./coin";
+import { coinFrom, holderList } from "./coin";
 import { panelAlerts } from "../shared/alerts";
 
 /**
@@ -436,13 +436,21 @@ function coinView(settings: OverlaySettings): HTMLElement[] {
   parts.push(problem);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    const mint = mintFrom(input.value);
-    if (!mint) {
-      problem.textContent = "That isn't a Solana coin address.";
+    const known = [
+      ...(feed?.tokens ?? []).map((t) => t.mint),
+      ...(chanceList?.coins ?? []).map((c) => c.mint),
+      ...(buddy?.buddy?.coins ?? []).map((c) => c.mint),
+      ...(coin ? [coin.mint] : []),
+    ];
+    const found = coinFrom(input.value, known);
+    if (!found || "pool" in found) {
+      problem.textContent = found
+        ? "That link names the coin's pool, not the coin. Paste its contract address, or use Look up on the coin's page."
+        : "That isn't a Solana coin address.";
       problem.hidden = false;
       return;
     }
-    void lookUp(mint);
+    void lookUp(found.mint);
   });
   if (!coin) {
     pruneMaps(new Set());
