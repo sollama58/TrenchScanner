@@ -7,6 +7,7 @@ import {
   moveOver,
   noteView,
   readCoins,
+  shownCoins,
   topMovers,
 } from "./chance";
 import { DEFAULT_TOOLTIP, cleanChance } from "./tooltip";
@@ -148,5 +149,17 @@ describe("Second Chance's list order (user ask 2026-12-17)", () => {
     // A list saved before 0.26.0 has no listedAt: the first look stands in.
     const old = coins.map(({ listedAt: _, ...c }) => c);
     expect(liveCoins(old, prefs, 31 * MIN).map((c) => c.mint)).toEqual([B, A]);
+  });
+});
+
+describe("Second Chance's untracked coins (user ask 2026-12-17)", () => {
+  it("lists a coin only once TrenchScanner has a market cap for it, and picks it up when tracked later", () => {
+    let coins = noteView([], A, "axiom", 0);
+    coins = readCoins(coins, {}, prefs, 1_000).coins;
+    expect(coins[0]!.untracked).toBe(true);
+    expect(shownCoins(coins)).toEqual([]);
+    // Tracked from a later read: listed from that read's market cap.
+    coins = readCoins(coins, { [A]: stats(8_000) }, prefs, 60_000).coins;
+    expect(shownCoins(coins).map((c) => [c.mint, c.baseMcapUsd])).toEqual([[A, 8_000]]);
   });
 });

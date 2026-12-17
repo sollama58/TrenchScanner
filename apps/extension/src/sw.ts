@@ -13,7 +13,7 @@ import {
 } from "./shared/tooltip";
 import { firstAlert } from "./shared/verdict";
 import { siteUrl, tradeWindowUrl, trenchUrl } from "./panel/card";
-import { hitWords, liveCoins, noteView, readCoins } from "./shared/chance";
+import { hitWords, liveCoins, noteView, readCoins, shownCoins } from "./shared/chance";
 import type {
   ChanceAnswer,
   ChanceCoin,
@@ -905,7 +905,7 @@ async function chance(): Promise<ChanceAnswer> {
     const prefs = (await tooltipPrefs()).chance;
     if (prefs.enabled && Date.now() - chanceReadAt >= CHANCE_READ_MS) await readChance();
     return {
-      coins: liveCoins(await chanceList(), prefs, Date.now()),
+      coins: shownCoins(liveCoins(await chanceList(), prefs, Date.now())),
       readAt: chanceReadAt,
       problem: chanceProblem,
     };
