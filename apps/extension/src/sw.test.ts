@@ -214,7 +214,13 @@ describe("the Pro trade window (user ask 2026-12-08)", () => {
   it("pops up TrenchScanner's trade window for a Pro account only, and reuses it", async () => {
     local.set("key", KEY);
     local.set("wallet", "7xQ1…k2Ab");
-    const page = { ...ringPage, tab: { ...ringPage.tab, windowId: 4 } } as chrome.runtime.MessageSender;
+    // The coin window's frame has the Trade button; a ring page has none, so it can't ask
+    // (extension audit 2026-12-17).
+    const page = { ...mapFrame, tab: { ...mapFrame.tab, windowId: 4 } } as chrome.runtime.MessageSender;
+    local.set("pro", true);
+    expect(await send(onMessage, { type: "pro" }, ringPage)).toBeUndefined();
+    expect(await send(onMessage, { type: "tradeWindow", mint: A }, ringPage)).toBeUndefined();
+    local.delete("pro");
     expect(await send(onMessage, { type: "pro" }, page)).toBe(false);
     expect(await send(onMessage, { type: "tradeWindow", mint: A }, page)).toEqual({ ok: false });
     expect(chromeMock.windows.create).not.toHaveBeenCalled();
@@ -548,5 +554,40 @@ describe("a key turned away", () => {
     )) as { problem: string | null };
     expect(answer.problem).toBe("refused");
     expect(local.get("refused")).toBe(true);
+  });
+});
+
+describe("extension audit 2026-12-17", () => {
+  const trench = {
+    id: undefined,
+    origin: "https://trenchscanner.app",
+  } as unknown as chrome.runtime.MessageSender;
+
+  it("drops a read that went out for the last account and lands after a new key is handed over", async () => {
+    local.set("key", KEY);
+    let answerFeed: (v: { tokens: OverlayToken[] }) => void = () => undefined;
+    api.feed.mockReturnValueOnce(new Promise((resolve) => (answerFeed = resolve)));
+    let refuseBuddy: (e: unknown) => void = () => undefined;
+    api.buddy.mockReturnValueOnce(new Promise((_, reject) => (refuseBuddy = reject)));
+    const oldFeed = send(onMessage, { type: "feed" }, panel);
+    const oldBuddy = send(onMessage, { type: "buddy" }, panel);
+    await vi.waitFor(() => expect(api.buddy).toHaveBeenCalled());
+
+    api.me.mockResolvedValue({ wallet: "9zZ9…k2Ab", settings: {}, look: null });
+    expect(await send(onMessageExternal, { type: "connect", key: `tsx_${"b".repeat(43)}` }, trench)).toEqual({
+      ok: true,
+    });
+    // The old key's answers land now: its coins aren't the new account's, and its refusal isn't
+    // the new key's.
+    answerFeed({ tokens: [token({ mint: A })] });
+    refuseBuddy(new ApiError(401));
+    await oldFeed;
+    expect(await oldBuddy).toEqual({ buddy: null, problem: null });
+    expect(local.has("refused")).toBe(false);
+    api.feed.mockResolvedValue({ tokens: [] });
+    expect(await send(onMessage, { type: "lookup", mints: [A] }, ringPage)).toEqual({
+      tokens: {},
+      problem: null,
+    });
   });
 });

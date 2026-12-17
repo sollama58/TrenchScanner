@@ -200,3 +200,24 @@ describe("Second Chance's centred track (user ask 2026-12-17)", () => {
     expect([fill.style.left, fill.style.width]).toEqual(["25%", "25%"]);
   });
 });
+
+describe("card pictures (extension audit 2026-12-17)", () => {
+  it("shows a picture that loaded before at once when the card is drawn again", () => {
+    const t = token({ modelCalls: [call], image: "https://example.com/coin.png" });
+    const first = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS);
+    const box = first.querySelector("img")!.parentElement!;
+    expect(box.classList.contains("loaded")).toBe(false);
+    first.querySelector("img")!.dispatchEvent(new Event("load"));
+    expect(box.classList.contains("loaded")).toBe(true);
+
+    const again = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS);
+    const img = again.querySelector("img")!;
+    const shown = img.parentElement!;
+    expect(shown.classList.contains("loaded")).toBe(true);
+    // It fails to load this time: the initials show again, and the next card tries afresh.
+    img.dispatchEvent(new Event("error"));
+    expect(shown.classList.contains("loaded")).toBe(false);
+    const third = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS);
+    expect(third.querySelector("img")!.parentElement!.classList.contains("loaded")).toBe(false);
+  });
+});
