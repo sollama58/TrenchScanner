@@ -22,6 +22,13 @@ import { verdictFor } from "../shared/verdict";
 
 /** How often the feed is asked about while toasts are on and the page shows. */
 const POLL_MS = 10_000;
+/**
+ * How long a call, match or coin no longer in the feed is remembered (bug scan 2026-12-16: the
+ * sets grew for the life of a tab). The feed reaches back 6 hours, so one gone that long can't
+ * come back with the same alert; an hour more is margin.
+ */
+const FORGET_MS = 7 * 60 * 60_000;
+const PRUNE_EVERY_MS = 10 * 60_000;
 /** How long a toast waits on its coin's map totals, when it shows any. */
 const TOTALS_WAIT_MS = 1_500;
 
@@ -69,9 +76,11 @@ export class Toasts {
   private readonly host = document.createElement("trench-overlay-toasts");
   private readonly root: ShadowRoot;
   private readonly vars = document.createElement("style");
-  private readonly seen = new Set<string>();
+  /** Calls and matches already seen, each with when the feed last listed it. */
+  private readonly seen = new Map<string, number>();
   /** Coins already toasted (or in the feed when toasts started): each is toasted once. */
-  private readonly toasted = new Set<string>();
+  private readonly toasted = new Map<string, number>();
+  private prunedAt = 0;
   private readonly shown: Shown[] = [];
   private primed = false;
   private timer: number | undefined;
@@ -136,33 +145,51 @@ export class Toasts {
    * toasted once (user ask 2026-10-25): its first passing call or match, and no later one, whichever
    * models or filters call it after. Coins already in the feed when toasts start count as toasted.
    */
-  receive(tokens: readonly OverlayToken[]): void {
+  receive(tokens: readonly OverlayToken[], now = Date.now()): void {
     const fresh: { token: OverlayToken; kind: "model" | "filter"; label: string }[] = [];
     for (const token of tokens) {
       let pick: (typeof fresh)[number] | null = null;
       for (const call of token.modelCalls) {
         const key = `m:${token.mint}:${call.model}`;
-        if (this.seen.has(key)) continue;
-        this.seen.add(key);
+        const known = this.seen.has(key);
+        this.seen.set(key, now);
+        if (known) continue;
         if (!pick && this.passes(token, call.calibratedPct))
           pick = { token, kind: "model", label: call.name ?? call.model };
       }
       for (const match of token.filterMatches) {
         const key = `f:${token.mint}:${match.filterId}`;
-        if (this.seen.has(key)) continue;
-        this.seen.add(key);
+        const known = this.seen.has(key);
+        this.seen.set(key, now);
+        if (known) continue;
         if (!pick && this.prefs.toast.filters) pick = { token, kind: "filter", label: match.filterName };
       }
-      if (!this.primed) this.toasted.add(token.mint);
+      const wasToasted = this.toasted.has(token.mint);
+      if (wasToasted) this.toasted.set(token.mint, now);
+      if (!this.primed) this.toasted.set(token.mint, now);
       // A snoozed coin's alert is taken as toasted: it doesn't pop up when the snooze ends.
-      else if (pick && snoozed(this.prefs, token.mint)) this.toasted.add(token.mint);
-      else if (pick && !this.toasted.has(token.mint)) {
-        this.toasted.add(token.mint);
+      else if (pick && snoozed(this.prefs, token.mint)) this.toasted.set(token.mint, now);
+      else if (pick && !wasToasted) {
+        this.toasted.set(token.mint, now);
         fresh.push(pick);
       }
     }
     this.primed = true;
+    this.prune(now);
     for (const f of fresh) void this.show(f.token, f.kind, f.label);
+  }
+
+  /** Forgets what the feed stopped listing long enough ago that it can't come back. */
+  private prune(now: number): void {
+    if (now - this.prunedAt < PRUNE_EVERY_MS) return;
+    this.prunedAt = now;
+    for (const list of [this.seen, this.toasted])
+      for (const [key, at] of list) if (now - at > FORGET_MS) list.delete(key);
+  }
+
+  /** Exposed for tests: how many calls, matches and coins are remembered. */
+  get remembered(): number {
+    return this.seen.size + this.toasted.size;
   }
 
   private passes(token: OverlayToken, odds: number | null): boolean {
