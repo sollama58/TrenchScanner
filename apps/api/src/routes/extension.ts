@@ -57,6 +57,7 @@ import { BOARD_WAIT_MS, BoardWaits } from "../boardWaits.js";
 import { releaseHolderStamps, type ViewStampBuffer } from "../viewStamps.js";
 import { allowHolderWatch, allowViewStamps } from "./live.js";
 import type { ProTrades } from "./proTrades.js";
+import type { OnDemandLiveRefresher } from "../liveRefresh.js";
 import { closedSignal, readTokenReading } from "./tokens.js";
 
 /**
@@ -100,6 +101,12 @@ const BUBBLE_CACHE_MAX = 2_000;
  * this long for every reader. An open panel asks once a minute for the coins it shows.
  */
 const MINI_MAX_MINTS = 20;
+/** Coins one /stats call may ask a fresh price for (Second Chance's coins just opened). */
+const STATS_FRESH_MAX = 5;
+/** A live price this fresh is used as it is; an older one is looked up again for a `fresh` coin. */
+const STATS_FRESH_MAX_AGE_MS = 10_000;
+/** How long /stats waits on that lookup before answering with what it has. */
+const STATS_FRESH_WAIT_MS = 2_500;
 const MINI_CACHE_MS = 60_000;
 const MINI_RATE_LIMIT = { max: 30, timeWindow: "1 minute" };
 /** Coins whose map is read at once for a mini-map ask, so a full ask is a few small batches. */
@@ -245,6 +252,8 @@ export async function registerExtensionRoutes(
     holderWrites?: { onHolders(listener: (mint: string | null) => void): () => void };
     /** The scanner's snapshot announcements (MatchStream.onSnapshots), for /stats/wait. */
     snapshotWrites?: { onSnapshots(listener: (mints: string[] | null) => void): () => void };
+    /** The on-demand live price lookup (liveRefresh.ts), for /stats' `fresh` coins. */
+    liveRefresher?: Pick<OnDemandLiveRefresher, "refreshAndWait">;
   },
 ) {
   // An open map's held ask for its coin's next reading (user ask 2026-10-25: an open map keeps
@@ -737,7 +746,7 @@ export async function registerExtensionRoutes(
         return reply.code(400).send({ error: "invalid mints" });
       const mints = [...new Set(raw)].filter((m): m is string => typeof m === "string" && isMintAddress(m));
       reply.header("Cache-Control", "no-store");
-      const { walletAddress, aiReviews } = request.extensionClient!;
+      const { userId, walletAddress, aiReviews } = request.extensionClient!;
       const onFeed = new Set(await onFeedOnly(mints, aiReviews));
       // The rest as /bubble allows them, one at a time: few cards are of coins off the feed.
       const shown: string[] = [];
@@ -748,6 +757,29 @@ export async function registerExtensionRoutes(
           (await openLookup(walletAddress, "token", mint)) !== null
         )
           shown.push(mint);
+      }
+      // Coins just opened (Second Chance's first look, user report 2026-12-17): their price is
+      // looked up now, on the shared live-price budget, so the cap the move is measured from is
+      // seconds old rather than the last snapshot's. A few at most; past the budget, as before.
+      const rawFresh = (request.body as { fresh?: unknown } | null)?.fresh;
+      const fresh = Array.isArray(rawFresh)
+        ? [...new Set(rawFresh)]
+            .filter((m): m is string => typeof m === "string" && shown.includes(m))
+            .slice(0, STATS_FRESH_MAX)
+        : [];
+      if (fresh.length > 0 && opts.liveRefresher) {
+        const tokens = await prisma.token.findMany({
+          where: { mintAddress: { in: fresh } },
+          select: { id: true, mintAddress: true, liveDataAt: true },
+        });
+        if (tokens.length > 0) {
+          await opts.liveRefresher.refreshAndWait(tokens, {
+            maxAgeMs: STATS_FRESH_MAX_AGE_MS,
+            timeoutMs: STATS_FRESH_WAIT_MS,
+            userKey: `ext:${userId}`,
+          });
+          forgetOverlayTokens(fresh);
+        }
       }
       return { tokens: shown.length ? await statsOverlay(shown) : {} };
     },

@@ -23,7 +23,7 @@ import {
   isExtensionKeyShape,
   newExtensionKey,
 } from "../extensionKey.js";
-import { isMintAddress, resetOverlayLookupCache } from "../extensionLookup.js";
+import { forgetOverlayTokens, isMintAddress, resetOverlayLookupCache } from "../extensionLookup.js";
 import { hashModelAlertKey } from "../modelAlertKey.js";
 import { DEFAULT_OVERLAY_SETTINGS, parseOverlaySettings } from "../overlaySettings.js";
 import { buildServer } from "../server.js";
@@ -432,6 +432,23 @@ describe.skipIf(!dbAvailable)("extension overlay api", () => {
     });
     expect(tokens[scanned]).not.toHaveProperty("modelCalls");
     expect(tokens[scanned]).not.toHaveProperty("ai");
+    // A live price older than the snapshot isn't handed out as the coin's cap (user report
+    // 2026-12-17): the reader falls back to the snapshot's.
+    expect(tokens[scanned]!.liveMcapUsd).toBeNull();
+    await prisma.token.update({
+      where: { id: token.id },
+      data: { liveMarketCapUsd: 3_000, liveDataAt: new Date(Date.now() - 60 * 60_000) },
+    });
+    forgetOverlayTokens([scanned]);
+    const stale = (await ext(key, "POST", "/ext/v1/stats", { mints: [scanned] })).json().tokens;
+    expect(stale[scanned].liveMcapUsd).toBeNull();
+    await prisma.token.update({
+      where: { id: token.id },
+      data: { liveMarketCapUsd: 15_000, liveDataAt: new Date(Date.now() + 1_000) },
+    });
+    forgetOverlayTokens([scanned]);
+    const live = (await ext(key, "POST", "/ext/v1/stats", { mints: [scanned] })).json().tokens;
+    expect(live[scanned].liveMcapUsd).toBe(15_000);
     expect((await ext(key, "POST", "/ext/v1/stats", { mints: "x" })).statusCode).toBe(400);
     expect((await ext(null, "POST", "/ext/v1/stats", { mints: [scanned] })).statusCode).toBe(401);
   });

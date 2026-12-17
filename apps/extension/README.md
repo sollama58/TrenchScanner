@@ -447,6 +447,13 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.29.0 (user report 2026-12-17):
+
+- **Second Chance's "viewed at" cap is the price when the coin was opened.** A coin with no base
+  yet has its price looked up as it is added (`/stats`' `fresh` coins, on the API's shared live
+  price budget), and the API no longer hands out a live price older than the coin's last
+  snapshot, which had left some bases far off.
+
 0.28.0 (user ask 2026-12-17):
 
 - **Second Chance lists only coins TrenchScanner tracks.** A coin it doesn't track is no longer
