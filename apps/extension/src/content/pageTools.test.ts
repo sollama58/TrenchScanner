@@ -106,6 +106,28 @@ describe("on-page alerts", () => {
   });
 });
 
+describe("on-page alerts' memory", () => {
+  it("forgets alerts the feed stopped listing hours ago, and never toasts one still listed twice", () => {
+    const t = new Toasts(
+      "axiom",
+      { alerts: async () => null, totals: async () => null },
+      cleanTooltip({ toast: { enabled: true } }),
+      DEFAULT_SETTINGS,
+    );
+    const show = vi.spyOn(t as unknown as { show: () => Promise<void> }, "show").mockResolvedValue();
+    const t0 = 1_000_000_000_000;
+    t.receive([token({ mint: A, modelCalls: [call("old", 50)] })], t0);
+    t.receive([token({ mint: B, modelCalls: [call("new", 50)] })], t0 + 60_000);
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(t.remembered).toBe(4);
+    // B stays listed for 8 hours; A left the feed at once.
+    for (let h = 1; h <= 8; h++)
+      t.receive([token({ mint: B, modelCalls: [call("new", 50)] })], t0 + h * 3_600_000);
+    expect(t.remembered).toBe(2);
+    expect(show).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("colours", () => {
   it("take only plain hex, and fall back to the defaults", () => {
     const prefs = cleanTooltip({ colors: { model: "#123ABC", filter: "red;}body{x:y", risk: 5 } });

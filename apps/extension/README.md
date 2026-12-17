@@ -447,6 +447,13 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.22.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **The on-page alerts forget what left the feed.** Each tab's toasts kept every call, match and
+  coin they had seen for the life of the tab. Each entry now carries when the feed last listed it,
+  and ones unlisted for 7 hours (the feed reaches back 6) are dropped every 10 minutes, so a coin
+  still listed is never toasted twice (`content/toasts.ts`).
+
 0.21.0 (bug scan 2026-12-16, user pick 2026-12-17):
 
 - **A key turned away reads as refused everywhere.** The API answers 403 when an account's access
