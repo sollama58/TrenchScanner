@@ -447,7 +447,6 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
-<<<<<<< HEAD
 0.26.1 (extension audit 2026-12-17):
 
 - **A read that went out for the last account is dropped when it lands after a new key is handed
@@ -460,14 +459,12 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   each picture stayed hidden until its load event; one that loaded before now shows at once.
 - **The holder markers no longer wake on every price tick.** They watched text changes that their
   own filter then ignored.
-  \=======
-  0.26.0 (user ask 2026-12-17):
+
+0.26.0 (user ask 2026-12-17):
 
 - **Second Chance keeps its order when a coin is opened again.** A coin goes to the top of the list
   when first opened, and opening it again moves it back to the top only 30 minutes after it last
   went there. Every look still keeps it followed for the window, measured from its first look.
-
-> > > > > > > origin/main
 
 0.25.0 (user ask 2026-12-17):
 
