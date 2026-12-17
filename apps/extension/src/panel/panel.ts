@@ -461,6 +461,13 @@ function coinView(settings: OverlaySettings): HTMLElement[] {
     parts.push(el("p", { className: "status", textContent: "Reading the coin…" }));
     return parts;
   }
+  if (answer.problem === "refused")
+    parts.push(
+      el("p", {
+        className: "status warn",
+        textContent: "TrenchScanner turned this browser's key away. Connect again from Settings.",
+      }),
+    );
   if (answer.problem === "offline")
     parts.push(el("p", { className: "status warn", textContent: "Can't reach TrenchScanner. Try again." }));
   const list = el("div", { className: "list" });

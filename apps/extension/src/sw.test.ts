@@ -534,3 +534,19 @@ describe("sidebar or popout", () => {
     expect(behavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: true });
   });
 });
+
+describe("a key turned away", () => {
+  it("marks a 403 on Look up's card refused, as the feed does, not offline", async () => {
+    local.set("key", KEY);
+    local.delete("refused");
+    api.token.mockRejectedValueOnce(new ApiError(403));
+    api.bubble.mockRejectedValueOnce(new ApiError(403));
+    const answer = (await send(
+      onMessage,
+      { type: "coin", mint: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" },
+      panel,
+    )) as { problem: string | null };
+    expect(answer.problem).toBe("refused");
+    expect(local.get("refused")).toBe(true);
+  });
+});

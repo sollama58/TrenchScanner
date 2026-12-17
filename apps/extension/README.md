@@ -447,6 +447,14 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.21.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **A key turned away reads as refused everywhere.** The API answers 403 when an account's access
+  lapsed or an admin key passed its 7 days. The feed marked that refused, but Look up's card, the
+  board pills, the safety screen, the mini maps and Second Chance marked only 401, so a lapsed
+  account read as offline there. They all use `isRefusal` in `sw.ts` now, and Look up says to
+  connect again.
+
 0.18.0 (user ask 2026-12-17):
 
 - **Each tab in a window of its own.** The ↗ button at the end of the tab bar opens the tab showing
