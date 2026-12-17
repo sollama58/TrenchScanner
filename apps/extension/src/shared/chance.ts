@@ -53,6 +53,7 @@ export function readCoins(
   coins: readonly ChanceCoin[],
   read: Readonly<Record<string, Omit<OverlayToken, "modelCalls" | "filterMatches" | "ai">>>,
   prefs: ChancePrefs,
+  now = Date.now(),
 ): { coins: ChanceCoin[]; hits: ChanceHit[] } {
   const levels = CHANCE_LEVELS.filter((l) => prefs.levels[l]);
   const hits: ChanceHit[] = [];
@@ -62,8 +63,9 @@ export function readCoins(
     const token: OverlayToken = { ...got, modelCalls: [], filterMatches: [], ai: null };
     const mcap = got.liveMcapUsd ?? got.stats?.marketCapUsd ?? null;
     if (mcap === null || mcap <= 0) return { ...coin, token, untracked: false };
+    const marks = addMark(coin.marks, now, mcap);
     if (coin.baseMcapUsd === null)
-      return { ...coin, token, untracked: false, baseMcapUsd: mcap, nowMcapUsd: mcap, peakX: 1 };
+      return { ...coin, token, untracked: false, baseMcapUsd: mcap, nowMcapUsd: mcap, peakX: 1, marks };
     const x = mcap / coin.baseMcapUsd;
     const updated: ChanceCoin = {
       ...coin,
@@ -71,6 +73,7 @@ export function readCoins(
       untracked: false,
       nowMcapUsd: mcap,
       peakX: Math.max(coin.peakX ?? 1, x),
+      marks,
     };
     const reached = levels.filter((l) => x >= l).pop() ?? 0;
     const hit = {
@@ -107,4 +110,62 @@ export function hitWords(hit: ChanceHit, now: number): { title: string; message:
     title,
     message: `Viewed ${since} ago at ${usdShort(hit.baseMcapUsd)}, now ${usdShort(hit.nowMcapUsd)}.`,
   };
+}
+
+/** The top movers' choices of span, in minutes (user ask 2026-12-17); 10 is the default. */
+export const MOVER_SPANS = [5, 10, 30, 60] as const;
+export type MoverSpan = (typeof MOVER_SPANS)[number];
+/** Marks are kept this long: the longest span and a little more, to find its start. */
+const MARKS_MS = 65 * 60_000;
+/** Marks kept apart at least this far: the newest moves forward until it is this far past the one before. */
+const MARK_EVERY_MS = 60_000;
+
+/** A coin's marks with this read's market cap added, the old ones dropped. */
+export function addMark(
+  marks: readonly [number, number][] | undefined,
+  now: number,
+  mcap: number,
+): [number, number][] {
+  const kept = (marks ?? []).filter(([at]) => now - at <= MARKS_MS && at <= now);
+  const last = kept[kept.length - 1];
+  const before = kept[kept.length - 2];
+  // About one a minute however often the coins are read (every 15 s while the panel is open).
+  if (last && before && last[0] - before[0] < MARK_EVERY_MS) kept.pop();
+  kept.push([now, mcap]);
+  return kept;
+}
+
+/**
+ * A coin's move over the last `minutes`, as a fraction (0.25 for +25%): its market cap now against
+ * the last mark at or before the span's start, or its first mark when the coin was first read
+ * inside the span. Null with under two marks.
+ */
+export function moveOver(coin: ChanceCoin, minutes: number, now: number): number | null {
+  const marks = coin.marks ?? [];
+  if (marks.length < 2) return null;
+  const start = now - minutes * 60_000;
+  let from = marks[0]!;
+  for (const m of marks) {
+    if (m[0] > start) break;
+    from = m;
+  }
+  const last = marks[marks.length - 1]!;
+  if (from === last || from[1] <= 0) return null;
+  return last[1] / from[1] - 1;
+}
+
+/** The followed coins that moved most over the span, biggest gain first. */
+export function topMovers(
+  coins: readonly ChanceCoin[],
+  minutes: number,
+  now: number,
+  count = 5,
+): { coin: ChanceCoin; move: number }[] {
+  return coins
+    .flatMap((coin) => {
+      const move = moveOver(coin, minutes, now);
+      return move === null ? [] : [{ coin, move }];
+    })
+    .sort((a, b) => b.move - a.move)
+    .slice(0, count);
 }

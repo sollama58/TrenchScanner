@@ -854,7 +854,7 @@ async function readChance(listed?: ChanceCoin[]): Promise<void> {
     chanceProblem = isRefusal(e) ? "refused" : "offline";
     return;
   }
-  const { coins: next, hits } = readCoins(coins, answer.tokens, prefs);
+  const { coins: next, hits } = readCoins(coins, answer.tokens, prefs, Date.now());
   await saveChance(next);
   for (const hit of hits) {
     const { title, message } = hitWords(hit, Date.now());

@@ -447,6 +447,17 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.24.0 (user ask 2026-12-17):
+
+- **Second Chance's top movers.** A small header lists the five followed coins that moved most over
+  the last 5, 10, 30 minutes or hour (10 minutes unless chosen; the choice stays in this browser),
+  each a jump to its card. The worker keeps about a mark a minute of each coin's market cap for the
+  last hour to measure them, in the list it already keeps.
+- **Second Chance's move bar starts in the middle**: a fall runs left in red in proportion to the
+  loss (-100% at the end), a rise runs right in green on a log scale to 10x, with 2x marked.
+- **Condensed Second Chance cards**: a smaller portrait and numbers, no goal legend, tighter
+  links, and the condensed bubble map at the top of each.
+
 0.23.0 (user ask 2026-12-17, design "C · Ring"):
 
 - **A condensed bubble map on every tab, by default.** Alerts, Second Chance, Trade Buddy, Look up

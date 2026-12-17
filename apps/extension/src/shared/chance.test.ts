@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hitWords, liveCoins, noteView, readCoins } from "./chance";
+import { addMark, hitWords, liveCoins, moveOver, noteView, readCoins, topMovers } from "./chance";
 import { DEFAULT_TOOLTIP, cleanChance } from "./tooltip";
 import type { ChanceCoin } from "./types";
 
@@ -70,5 +70,56 @@ describe("Second Chance", () => {
       title: "RING is 2.3x since you viewed it",
       message: "Viewed 1.5h ago at $10.0K, now $23.0K.",
     });
+  });
+});
+
+describe("Second Chance's top movers (user ask 2026-12-17)", () => {
+  const MIN = 60_000;
+  it("keeps about a mark a minute for the last hour, however often the coins are read", () => {
+    let marks: [number, number][] | undefined;
+    for (let t = 0; t <= 70 * MIN; t += 15_000) marks = addMark(marks, t, 1_000 + t / 1_000);
+    expect(marks!.length).toBeGreaterThan(60);
+    expect(marks!.length).toBeLessThan(70);
+    expect(marks![0]![0]).toBeGreaterThanOrEqual(5 * MIN);
+    expect(marks![marks!.length - 1]).toEqual([70 * MIN, 1_000 + 4_200]);
+    for (let i = 2; i < marks!.length; i++)
+      expect(marks![i - 1]![0] - marks![i - 2]![0]).toBeGreaterThanOrEqual(MIN);
+  });
+
+  it("measures each coin's move over the span and ranks the biggest gains first", () => {
+    const now = 60 * MIN;
+    const coin = (mint: string, marks: [number, number][]): ChanceCoin => ({
+      ...noteView([], mint, "axiom", 0)[0]!,
+      marks,
+    });
+    const up = coin(A, [
+      [now - 31 * MIN, 1_000],
+      [now - 11 * MIN, 2_000],
+      [now - 4 * MIN, 3_000],
+      [now, 4_000],
+    ]);
+    const down = coin(B, [
+      [now - 12 * MIN, 10_000],
+      [now, 5_000],
+    ]);
+    // Over 10 minutes: from the last mark at or before the span's start.
+    expect(moveOver(up, 10, now)).toBe(1);
+    expect(moveOver(up, 30, now)).toBe(3);
+    expect(moveOver(up, 3, now)).toBeCloseTo(1 / 3);
+    // Read only inside the span: from its first mark.
+    expect(moveOver(down, 60, now)).toBe(-0.5);
+    expect(moveOver(coin(A, [[now, 1]]), 10, now)).toBeNull();
+    expect(topMovers([down, up], 10, now).map((m) => m.coin.mint)).toEqual([A, B]);
+    expect(topMovers([down, up], 10, now, 1)).toHaveLength(1);
+  });
+
+  it("records the market cap at each read", () => {
+    const [coin] = noteView([], A, "axiom", 0);
+    const first = readCoins([coin!], { [A]: stats(5_000) }, prefs, 1_000).coins;
+    const second = readCoins(first, { [A]: stats(6_000) }, prefs, 2 * MIN).coins;
+    expect(second[0]!.marks).toEqual([
+      [1_000, 5_000],
+      [2 * MIN, 6_000],
+    ]);
   });
 });
