@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { token } from "../shared/testToken";
 import { verdictFor } from "../shared/verdict";
-import { imageSources, scorecard, siteUrl, tokenCard } from "./card";
+import { centrePos, imageSources, scorecard, siteUrl, tokenCard } from "./card";
 
 const A = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
 const call = {
@@ -178,5 +178,24 @@ describe("the HUD card", () => {
     expect(card.querySelector<HTMLElement>(".track i")?.style.width).toBe("75%");
     expect(card.querySelector<HTMLElement>(".track .pk")?.style.left).toBe("87.5%");
     expect(card.querySelector(".portrait .cap")?.textContent).toBe("Sniper v4");
+  });
+});
+
+describe("Second Chance's centred track (user ask 2026-12-17)", () => {
+  it("starts in the middle, falls left in proportion and rises right to 10x", () => {
+    expect(centrePos(1)).toBe(0.5);
+    expect(centrePos(0.5)).toBe(0.25);
+    expect(centrePos(0)).toBe(0);
+    expect(centrePos(10)).toBe(1);
+    expect(centrePos(40)).toBe(1);
+    expect(centrePos(2)).toBeCloseTo(0.65, 2);
+    const t = token({ liveMcapUsd: 4_000 });
+    const card = tokenCard(t, verdictFor(t, DEFAULT_SETTINGS), DEFAULT_SETTINGS, Date.now(), {
+      label: "Viewed at",
+      mcapUsd: 8_000,
+      centred: true,
+    });
+    const fill = card.querySelector<HTMLElement>(".track.centred i.down")!;
+    expect([fill.style.left, fill.style.width]).toEqual(["25%", "25%"]);
   });
 });

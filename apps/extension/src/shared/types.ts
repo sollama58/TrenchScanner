@@ -319,6 +319,11 @@ export interface ChanceCoin {
   untracked: boolean;
   /** The coin's card as /stats answers it, for the panel; null before the first read. */
   token: OverlayToken | null;
+  /**
+   * Its market cap at each read of the last hour, oldest first, as [ms, usd], for the top movers
+   * (shared/chance.ts moveOver); absent before 0.24.0.
+   */
+  marks?: [number, number][];
 }
 
 export interface ChanceAnswer {

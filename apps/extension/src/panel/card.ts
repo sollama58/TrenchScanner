@@ -219,6 +219,53 @@ function goalBar(x: number, peak: number | null): HTMLElement {
   return track;
 }
 
+/**
+ * Where a multiple sits on a centred track (user ask 2026-12-17, Second Chance), from 0 to 1: the
+ * first look in the middle, a fall running left in proportion to the loss (-100% at the left end),
+ * a rise running right on a log scale to 10x at the right end, as the site's cards run to 10x.
+ */
+export function centrePos(x: number): number {
+  if (!Number.isFinite(x) || x <= 0) return 0;
+  if (x < 1) return 0.5 * x;
+  return Math.min(1, 0.5 + 0.5 * Math.log10(x));
+}
+
+function centreBar(x: number, peak: number | null): HTMLElement {
+  const wrap = el("div", "ctrack-wrap");
+  const track = el("div", "track centred");
+  track.setAttribute("role", "img");
+  const move = Math.round((x - 1) * 100);
+  track.setAttribute(
+    "aria-label",
+    `${move >= 0 ? "+" : ""}${move}% since the first look${peak === null ? "" : `, peaked ${peak.toFixed(2)}x`}`,
+  );
+  const at = centrePos(x);
+  const fill = el("i", x >= 1 ? "up" : "down");
+  fill.style.left = `${(Math.min(at, 0.5) * 100).toFixed(1)}%`;
+  fill.style.width = `${(Math.abs(at - 0.5) * 100).toFixed(1)}%`;
+  track.append(fill);
+  const mid = el("span", "mid");
+  const goal = el("span", "goal");
+  goal.style.left = `${(centrePos(2) * 100).toFixed(1)}%`;
+  track.append(mid, goal);
+  if (peak !== null && peak > x) {
+    const mark = el("span", "pk");
+    mark.style.left = `${(centrePos(peak) * 100).toFixed(1)}%`;
+    mark.title = `Peaked ${peak.toFixed(2)}x`;
+    track.append(mark);
+  }
+  const ends = el("div", "cends");
+  ends.setAttribute("aria-hidden", "true");
+  const label = (text: string, left: number) => {
+    const span = el("span", "", text);
+    span.style.left = `${(left * 100).toFixed(1)}%`;
+    return span;
+  };
+  ends.append(label("-100%", 0), label("0%", 0.5), label("2x", centrePos(2)), label("10x", 1));
+  wrap.append(track, ends);
+  return wrap;
+}
+
 /** The portrait's caption: what alerted the coin (its first model, else its first filter). */
 function sourceOf(token: OverlayToken): string | null {
   const call = token.modelCalls[0];
@@ -245,6 +292,8 @@ export function tokenCard(
     at?: string;
     /** The portrait's caption, in place of the label's first word. */
     caption?: string;
+    /** A centred track, falls left and rises right to 10x (Second Chance), in place of the 2x goal bar. */
+    centred?: boolean;
   },
   /** The card's Snooze button; none without it. */
   snooze?: (mint: string, minutes: number) => void,
@@ -282,7 +331,8 @@ export function tokenCard(
       trend,
     ),
   );
-  if (x !== null) {
+  if (x !== null && anchor?.centred) body.append(centreBar(x, peak));
+  else if (x !== null) {
     body.append(goalBar(x, peak));
     const legend = el("div", "tl");
     legend.append(

@@ -846,6 +846,45 @@ a {
   margin-left: -1px;
   background: var(--gold);
 }
+/* Second Chance's centred track (user ask 2026-12-17): the first look in the middle, falls red to
+   the left, rises green to 10x on the right (card.ts centrePos). */
+.track.centred i {
+  inset: 0 auto;
+}
+.track.centred .mid,
+.track.centred .goal {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  border-radius: 1px;
+}
+.track.centred .mid {
+  left: 50%;
+  background: var(--soft);
+}
+.track.centred .goal {
+  background: color-mix(in srgb, var(--good) 55%, var(--dim));
+}
+.cends {
+  position: relative;
+  height: 12px;
+  font: 9px var(--mono);
+  color: var(--dim);
+}
+.cends span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.cends span:first-child {
+  transform: none;
+}
+.cends span:last-child {
+  transform: translateX(-100%);
+}
 .tl {
   display: flex;
   justify-content: space-between;
@@ -1005,14 +1044,195 @@ a {
 }
 
 /* ---------- Second Chance (user ask 2026-12-16) ---------- */
-.chance-head {
-  margin: 12px 12px 0;
-  padding: 9px 12px;
+/* Its header (user ask 2026-12-17): the top five movers over a chosen span, then one line on what
+   is followed, small so the cards start high. */
+.chance-top {
+  margin: 10px 12px 0;
+  padding: 7px 9px 6px;
   border-radius: 10px;
-  border: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent);
-  background: linear-gradient(135deg, #1f1a0a, var(--card) 70%);
+  border: 1px solid color-mix(in srgb, var(--gold) 40%, var(--edge));
+  background: linear-gradient(135deg, #1a160a, var(--card) 70%);
+}
+.ct-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.ct-title {
+  font: 9px var(--px);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.ct-spans {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--card-2);
+  border: 1px solid var(--edge);
+}
+.ct-span {
+  border: 0;
+  border-radius: 5px;
+  padding: 1px 7px;
+  background: none;
+  color: var(--dim);
+  font: 600 10.5px var(--mono);
+}
+.ct-span:hover {
   color: var(--soft);
-  font-size: 12px;
+}
+.ct-span.on {
+  color: #1a1205;
+  background: var(--gold);
+}
+.movers {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: mover;
+}
+.movers li {
+  counter-increment: mover;
+}
+.mover {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto 58px;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  font: 11px var(--mono);
+}
+.mover::before {
+  content: counter(mover);
+  font: 8px var(--px);
+  color: var(--dim);
+}
+.mover:hover {
+  background: #1a1d28;
+}
+.mover .sym {
+  font:
+    700 12px "Inter Variable",
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mover .mc {
+  color: var(--dim);
+}
+.mover b {
+  text-align: right;
+  font-weight: 700;
+}
+.mover.up b {
+  color: var(--good);
+}
+.mover.down b {
+  color: #ff6b7f;
+}
+.ct-empty,
+.ct-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--dim);
+}
+.ct-empty {
+  padding: 2px 4px 4px;
+}
+.ct-note {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+}
+
+/* Second Chance's cards, condensed (user ask 2026-12-17): a smaller portrait and numbers, no goal
+   legend, and the links and buttons on one line. */
+.card.compact {
+  gap: 7px;
+  padding: 9px 10px 0;
+}
+.card.compact .hero {
+  grid-template-columns: 52px 1fr;
+  gap: 10px;
+}
+.card.compact .portrait {
+  width: 52px;
+  height: 52px;
+}
+.card.compact .avatar.big {
+  font-size: 15px;
+}
+.card.compact .portrait .cap {
+  font-size: 6px;
+}
+.card.compact .name b {
+  font-size: 15px;
+}
+.card.compact .mult {
+  font-size: 17px;
+  margin-top: 0;
+}
+.card.compact .body > .line {
+  font-size: 10.5px;
+}
+.card.compact .track {
+  margin: 5px 0 0;
+  height: 4px;
+}
+.card.compact .tl {
+  display: none;
+}
+.card.compact .cmap {
+  margin-top: 0;
+  grid-template-columns: minmax(72px, 96px) minmax(0, 1fr);
+  padding: 6px 8px 6px 6px;
+}
+.card.compact .crows {
+  row-gap: 2px;
+}
+.card.compact .foot .end {
+  gap: 4px;
+}
+.card.compact .ca {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+.card.compact .foot {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0 -10px;
+  padding: 6px 10px;
+}
+.card.compact .foot .open {
+  flex: 1 1 200px;
+  gap: 4px;
+}
+.card.compact .site {
+  font-size: 11px;
+  padding: 3px 4px;
+}
+.card.compact .map-toggle {
+  margin: 0 -10px;
+  padding: 6px 0;
+  font-size: 11.5px;
 }
 .card.chance {
   --a: var(--gold);

@@ -53,6 +53,8 @@ import { walletFromPaste } from "../shared/walletPaste";
 import { verdictFor } from "../shared/verdict";
 import { siteMapNode } from "../map/siteMap";
 import { condense, miniMapBox } from "./miniMap";
+import { MOVER_SPANS, topMovers, type MoverSpan } from "../shared/chance";
+import { usdShort } from "../shared/format";
 import { BOARD_COLUMNS, type BoardColumn } from "../content/columns";
 import { buddyCard, shortWallet, summaryBlock } from "./buddy";
 import { scorecard, SITE_NAMES, tokenCard } from "./card";
@@ -533,6 +535,76 @@ async function lookUp(mint: string): Promise<void> {
   if (view === "coin") draw();
 }
 
+/** The top movers' span, kept in this browser (user ask 2026-12-17: 10 minutes by default). */
+const MOVER_KEY = "chanceMoverSpan";
+function moverSpan(): MoverSpan {
+  const saved = Number(localStorage.getItem(MOVER_KEY));
+  return (MOVER_SPANS as readonly number[]).includes(saved) ? (saved as MoverSpan) : 10;
+}
+const spanLabel = (m: number) => (m < 60 ? `${m}m` : `${m / 60}h`);
+
+/**
+ * Second Chance's header (user ask 2026-12-17): the five followed coins that moved most over 5, 10,
+ * 30 or 60 minutes (shared/chance.ts topMovers), each a jump to its card, over one line on what is
+ * followed. Kept small so the cards start high.
+ */
+function moversHead(note: string): HTMLElement {
+  const span = moverSpan();
+  const spans = el("div", { className: "ct-spans" });
+  for (const m of MOVER_SPANS) {
+    const b = el("button", {
+      type: "button",
+      className: `ct-span${m === span ? " on" : ""}`,
+      textContent: spanLabel(m),
+    });
+    b.setAttribute("aria-pressed", String(m === span));
+    b.addEventListener("click", () => {
+      localStorage.setItem(MOVER_KEY, String(m));
+      draw();
+    });
+    spans.append(b);
+  }
+  const head = el(
+    "div",
+    { className: "ct-head" },
+    el("span", { className: "ct-title", textContent: "Top movers" }),
+    spans,
+  );
+  const movers = topMovers(chanceList?.coins ?? [], span, Date.now());
+  const list = el("ol", { className: "movers" });
+  for (const { coin, move } of movers) {
+    const symbol = coin.token?.symbol ?? `${coin.mint.slice(0, 4)}…`;
+    const pct = Math.round(move * 100);
+    const row = el(
+      "button",
+      { type: "button", className: `mover ${move >= 0 ? "up" : "down"}`, title: `Jump to ${symbol}'s card` },
+      el("span", { className: "sym", textContent: symbol }),
+      el("span", { className: "mc", textContent: coin.nowMcapUsd === null ? "" : usdShort(coin.nowMcapUsd) }),
+      el("b", { textContent: `${pct >= 0 ? "+" : ""}${pct}%` }),
+    );
+    row.addEventListener("click", () =>
+      document
+        .querySelector(`.card[data-mint="${CSS.escape(coin.mint)}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+    list.append(el("li", {}, row));
+  }
+  const body =
+    movers.length > 0
+      ? list
+      : el("p", {
+          className: "ct-empty",
+          textContent: `Moves over ${spanLabel(span)} show once the coins you opened have been read for a minute or two.`,
+        });
+  return el(
+    "div",
+    { className: "chance-top" },
+    head,
+    body,
+    el("p", { className: "ct-note", textContent: note }),
+  );
+}
+
 const windowLabel = (minutes: number) => (minutes < 60 ? `${minutes} minutes` : `${minutes / 60} h`);
 
 /** The words for the levels Second Chance alerts at: "2x, 4x and 10x". */
@@ -588,10 +660,9 @@ function chanceView(settings: OverlaySettings): HTMLElement[] {
     ];
   }
   const parts: HTMLElement[] = [
-    el("p", {
-      className: "chance-head",
-      textContent: `Coins you opened in the last ${windowLabel(prefs.windowMinutes)}, measured from your first look. Alerts at ${levelsLabel()}${prefs.dropPct > 0 ? `, and at -${prefs.dropPct}%` : ""}.`,
-    }),
+    moversHead(
+      `Opened in the last ${windowLabel(prefs.windowMinutes)}, from your first look · alerts at ${levelsLabel()}${prefs.dropPct > 0 ? `, -${prefs.dropPct}%` : ""}`,
+    ),
   ];
   if (chanceList?.problem === "offline")
     parts.push(el("p", { className: "status warn", textContent: "Can't reach TrenchScanner. Retrying…" }));
@@ -620,8 +691,10 @@ function chanceView(settings: OverlaySettings): HTMLElement[] {
       mcapUsd: coin.baseMcapUsd,
       nowMcapUsd: coin.nowMcapUsd,
       at: new Date(coin.firstAt).toISOString(),
+      centred: true,
     });
-    card.classList.add("chance");
+    card.classList.add("chance", "compact");
+    card.dataset.mint = coin.mint;
     if (coin.hit > 0) card.classList.add("hit");
     if (coin.untracked)
       card.querySelector(".hero")?.after(
