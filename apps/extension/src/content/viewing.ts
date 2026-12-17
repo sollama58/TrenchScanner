@@ -36,6 +36,18 @@ export class Viewing {
     this.told = undefined;
   }
 
+  /**
+   * What this tab shows, asked by the worker when a Second Chance coin moves (user ask 2026-12-17):
+   * no move is told for a coin whose page is in front of the reader, and one tab toasts the rest.
+   * Answered whether or not Second Chance is on; it stays in the extension.
+   */
+  state(): { mint: string | null; visible: boolean; focused: boolean } {
+    const mint = isTokenPage(this.site, location.pathname)
+      ? pageMint(document, this.site, location.pathname)
+      : null;
+    return { mint, visible: document.visibilityState === "visible", focused: document.hasFocus() };
+  }
+
   /** Exposed for tests. */
   look(now = Date.now()): void {
     if (!this.prefs.chance.enabled || document.visibilityState !== "visible") return;
