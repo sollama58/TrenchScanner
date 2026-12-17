@@ -12,25 +12,44 @@ import type { ChanceCoin, ChanceHit, OverlayToken, Site } from "./types";
 /** The most coins followed at once (the API's stats read takes 100). */
 export const CHANCE_MAX_COINS = 100;
 
-/** The coins still inside the window, newest look first. */
+/**
+ * A coin looked at again goes back to the top of the list only this long after it last went there
+ * (user ask 2026-12-17): flipping back to a coin's page no longer reshuffles the list.
+ */
+export const CHANCE_REFRESH_MS = 30 * 60_000;
+
+/** When a coin last went to the top of the list. */
+const listedAt = (c: ChanceCoin) => c.listedAt ?? c.firstAt;
+
+/** The coins still inside the window, the one last put at the top first. */
 export function liveCoins(coins: readonly ChanceCoin[], prefs: ChancePrefs, now: number): ChanceCoin[] {
   const windowMs = prefs.windowMinutes * 60_000;
   return coins
     .filter((c) => now - c.lastAt < windowMs)
-    .sort((a, b) => b.lastAt - a.lastAt)
+    .sort((a, b) => listedAt(b) - listedAt(a))
     .slice(0, CHANCE_MAX_COINS);
 }
 
-/** A look at a coin's page: a new coin starts followed, one already followed is looked at again. */
+/**
+ * A look at a coin's page: a new coin starts followed at the top of the list; one already followed
+ * stays followed for the window from this look, and goes back to the top only once
+ * CHANCE_REFRESH_MS has passed since it last went there. Its first look's market cap stays its base.
+ */
 export function noteView(coins: readonly ChanceCoin[], mint: string, site: Site, now: number): ChanceCoin[] {
   const known = coins.find((c) => c.mint === mint);
-  if (known) return coins.map((c) => (c.mint === mint ? { ...c, lastAt: now } : c));
+  if (known)
+    return coins.map((c) =>
+      c.mint === mint
+        ? { ...c, lastAt: now, listedAt: now - listedAt(c) >= CHANCE_REFRESH_MS ? now : listedAt(c) }
+        : c,
+    );
   return [
     {
       mint,
       site,
       firstAt: now,
       lastAt: now,
+      listedAt: now,
       baseMcapUsd: null,
       nowMcapUsd: null,
       peakX: null,

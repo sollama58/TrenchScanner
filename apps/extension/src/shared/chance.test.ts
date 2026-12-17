@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { addMark, hitWords, liveCoins, moveOver, noteView, readCoins, topMovers } from "./chance";
+import {
+  addMark,
+  CHANCE_REFRESH_MS,
+  hitWords,
+  liveCoins,
+  moveOver,
+  noteView,
+  readCoins,
+  topMovers,
+} from "./chance";
 import { DEFAULT_TOOLTIP, cleanChance } from "./tooltip";
 import type { ChanceCoin } from "./types";
 
@@ -121,5 +130,23 @@ describe("Second Chance's top movers (user ask 2026-12-17)", () => {
       [1_000, 5_000],
       [2 * MIN, 6_000],
     ]);
+  });
+});
+
+describe("Second Chance's list order (user ask 2026-12-17)", () => {
+  const MIN = 60_000;
+  it("puts a coin looked at again back on top only 30 minutes after it last went there", () => {
+    let coins = noteView([], A, "axiom", 0);
+    coins = noteView(coins, B, "gmgn", 5 * MIN);
+    // A again 10 minutes in: still followed from this look, but B stays on top.
+    coins = noteView(coins, A, "axiom", 10 * MIN);
+    expect(liveCoins(coins, prefs, 11 * MIN).map((c) => c.mint)).toEqual([B, A]);
+    expect(coins.find((c) => c.mint === A)).toMatchObject({ lastAt: 10 * MIN, listedAt: 0, firstAt: 0 });
+    // A again once the cooldown has passed: back on top, its first look's base kept.
+    coins = noteView(coins, A, "axiom", CHANCE_REFRESH_MS);
+    expect(liveCoins(coins, prefs, 31 * MIN).map((c) => c.mint)).toEqual([A, B]);
+    // A list saved before 0.26.0 has no listedAt: the first look stands in.
+    const old = coins.map(({ listedAt: _, ...c }) => c);
+    expect(liveCoins(old, prefs, 31 * MIN).map((c) => c.mint)).toEqual([B, A]);
   });
 });
