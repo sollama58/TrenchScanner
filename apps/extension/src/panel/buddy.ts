@@ -1,5 +1,5 @@
 import { isMintAddress } from "../shared/mint";
-import type { BuddyCoin, BuddySummary, OverlaySettings, OverlayToken } from "../shared/types";
+import type { BuddyCoin, OverlaySettings, OverlayToken } from "../shared/types";
 import { verdictFor } from "../shared/verdict";
 import { ago, tokenCard } from "./card";
 
@@ -132,40 +132,12 @@ export function tradeBox(coin: BuddyCoin, symbol: string): HTMLDetailsElement {
   return box;
 }
 
-/** One Trade Buddy coin: its token card with the entry as its anchor, the PnL, and the trade box. */
-/**
- * The last 24 hours across the wallets followed (user ask 2026-10-27): the result, sold and still
- * held, the win rate, the best trade, and how much went in.
- */
-export function summaryBlock(summary: BuddySummary): HTMLElement {
-  const box = el("div", "summary");
-  const stat = (value: string, label: string, cls = "") => {
-    const cell = el("div", `stat ${cls}`.trim());
-    cell.append(el("b", "", value), el("span", "", label));
-    return cell;
-  };
-  const signed = (v: number | null) => (v === null ? "–" : `${v >= 0 ? "+" : ""}${sol(v)}`);
-  const tone = (v: number | null) => (v === null || v === 0 ? "" : v > 0 ? "up" : "down");
-  const total = summary.unrealizedSol === null ? null : summary.realizedSol + summary.unrealizedSol;
-  box.append(
-    stat(signed(total), "result, 24h", tone(total)),
-    stat(signed(summary.realizedSol), "sold", tone(summary.realizedSol)),
-    stat(signed(summary.unrealizedSol), "still held", tone(summary.unrealizedSol)),
-    stat(
-      summary.winRatePct === null ? "–" : `${Math.round(summary.winRatePct)}%`,
-      `won, of ${summary.closed} closed`,
-    ),
-    stat(summary.bestMultiple === null ? "–" : `${summary.bestMultiple.toFixed(1)}x`, "best trade"),
-    stat(sol(summary.volumeSol), `in, ${summary.buys} buys`),
-  );
-  return box;
-}
-
 /** A wallet, shortened, as the cards and Settings name it. */
 export function shortWallet(wallet: string): string {
   return `${wallet.slice(0, 4)}…${wallet.slice(-4)}`;
 }
 
+/** One Trade Buddy coin: its token card with the entry as its anchor, the PnL, and the trade box. */
 export function buddyCard(
   coin: BuddyCoin,
   settings: OverlaySettings,

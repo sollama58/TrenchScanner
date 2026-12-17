@@ -460,6 +460,11 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The holder markers no longer wake on every price tick.** They watched text changes that their
   own filter then ignored.
 
+0.27.0 (user ask 2026-12-17):
+
+- **Trade Buddy opens on its coins.** The six tiles of the last day's result, sold, held, win rate,
+  best trade and volume above them are gone.
+
 0.26.0 (user ask 2026-12-17):
 
 - **Second Chance keeps its order when a coin is opened again.** A coin goes to the top of the list

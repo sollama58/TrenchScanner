@@ -56,7 +56,7 @@ import { condense, miniMapBox } from "./miniMap";
 import { MOVER_SPANS, topMovers, type MoverSpan } from "../shared/chance";
 import { usdShort } from "../shared/format";
 import { BOARD_COLUMNS, type BoardColumn } from "../content/columns";
-import { buddyCard, shortWallet, summaryBlock } from "./buddy";
+import { buddyCard, shortWallet } from "./buddy";
 import { scorecard, SITE_NAMES, tokenCard } from "./card";
 import { coinFrom, holderList } from "./coin";
 import { panelAlerts } from "../shared/alerts";
@@ -826,7 +826,7 @@ function buddyView(settings: OverlaySettings): HTMLElement[] {
     return parts;
   }
   const now = Date.now();
-  if (answer.summary && answer.summary.trades > 0) parts.push(summaryBlock(answer.summary));
+  // No day summary over the coins (user ask 2026-12-17: the six tiles went).
   const list = el("div", { className: "list" });
   const shownMaps = new Set<string>();
   for (const coin of answer.coins) {
