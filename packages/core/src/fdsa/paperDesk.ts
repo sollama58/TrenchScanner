@@ -33,6 +33,7 @@ import {
   type FdsaRevisionOptions,
   type FdsaRevisionTrigger,
 } from "./exitPlan.js";
+import type { ExitStylePick } from "./exitStyle.js";
 import type { FdsaTapePoint } from "./prompts.js";
 import type { FdsaRead, FdsaReviseVerdict } from "./verdicts.js";
 
@@ -192,6 +193,12 @@ export interface FdsaDeskDeps {
   entries: boolean;
   /** Plan revisions at triggers; omitted, plans run as set at entry. */
   reviser?: FdsaReviser;
+  /**
+   * The exit roster style new positions trade on in place of Claude's plan (exitStyle.ts
+   * loadExitStyle; user pick 2026-12-10), asked once per pass with entries. Omitted, or null while
+   * no style has a week's record, entries run Claude's plan as before.
+   */
+  exitStyle?: () => Promise<ExitStylePick | null>;
   revision: FdsaRevisionOptions;
   now?: () => Date;
   /** Delivers the pass's Telegram notes at its end; omitted sends none. */
@@ -464,7 +471,9 @@ async function manageExit(
       });
       recordTape(position.id, now, multiple);
       if (d.action === "hold") {
-        maybeRevise(deps, position, plan, multiple, peak, floor, now, solUsd, summary);
+        // A position on a roster style runs that style as the lab graded it (exitStyle.ts).
+        if (!position.exitStyle)
+          maybeRevise(deps, position, plan, multiple, peak, floor, now, solUsd, summary);
         return false;
       }
       reason = d.reason;
@@ -865,6 +874,7 @@ async function openEntries(
   const reserve = solToLamports(config.reserveSol);
   let cash = desk.cashLamports;
   const mints = new Map<string, Promise<MintInfo | null>>();
+  let style: Promise<ExitStylePick | null> | null = null;
 
   for (const review of intents) {
     if (!inBudget()) return;
@@ -876,7 +886,15 @@ async function openEntries(
       skip("already traded this token");
       continue;
     }
-    const plan = readFdsaExitPlan(review.exitPlan);
+    // The roster's best style when it has one (user pick 2026-12-10), else Claude's own plan.
+    style ??= deps.exitStyle
+      ? deps.exitStyle().catch((err: unknown) => {
+          logger.warn("fdsa exit style unreadable, trading Claude's plans", { error: errText(err) });
+          return null;
+        })
+      : Promise.resolve(null);
+    const styled = await style;
+    const plan = styled?.plan ?? readFdsaExitPlan(review.exitPlan);
     if (!plan) {
       skip("no usable exit plan");
       continue;
@@ -961,6 +979,7 @@ async function openEntries(
             tokensHeld: fill.tokens.toString(),
             decimals: fill.decimals,
             exitPlan: plan as unknown as Prisma.InputJsonValue,
+            exitStyle: styled?.style ?? null,
             planVersion: 1,
             floorMultiple: floor,
             peakMultiple: 1,
@@ -990,7 +1009,9 @@ async function openEntries(
             plan: plan as unknown as Prisma.InputJsonValue,
             proposed: (review.exitPlan ?? Prisma.JsonNull) as Prisma.InputJsonValue,
             multiple: 1,
-            reason: review.reasoning,
+            reason: styled
+              ? `Exit style "${styled.style}" (median ${styled.medianTestReturnPct.toFixed(1)}% held out over ${styled.runs} lab runs) in place of Claude's plan. ${review.reasoning ?? ""}`.trim()
+              : review.reasoning,
           },
         });
         const debited = await tx.fdsaDesk.updateMany({
