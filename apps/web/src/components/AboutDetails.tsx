@@ -332,8 +332,8 @@ export function AboutDetails({ measured }: { measured?: MeasuredGoals | null }) 
             High conviction
           </dt>
           <dd>
-            The exclamation mark beside the model&apos;s name: the model&apos;s recent alerts ranked like this
-            one doubled at least 35% of the time. Tracked separately on Models.
+            The exclamation mark beside the model&apos;s name: a Top Slice call, the most confident calls of
+            the Sharp models. Tracked separately on Models.
           </dd>
           <dt>≈41% 2x</dt>
           <dd>

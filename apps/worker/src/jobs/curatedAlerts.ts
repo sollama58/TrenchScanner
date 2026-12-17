@@ -68,6 +68,7 @@ import {
   type TopSliceCuratorParams,
   type ContestantSpec,
   type CurationDecision,
+  TOP_SLICE_CONTESTANT,
   type Env,
   type RulesCuratorParams,
   type DerivedRuleSet,
@@ -973,6 +974,13 @@ export async function collectCuratedContender(
   }
   // A benched seat's decision has banked above; past here it neither calls nor notes other cards.
   for (const seat of roster.benched) decisions.delete(seat);
+  // The high-conviction tier is every Top Slice call (owner decisions 2026-12-16, "All Top Slice
+  // calls" and "Switch bots and the 🔥 mark"): it is what the high-conviction feed, the card's mark
+  // and the trading bot's "high conviction only" read. A seat's own high line no longer files high.
+  for (const [model, d] of decisions) {
+    const tier = highTierFor(model, d.tier);
+    if (tier !== d.tier) decisions.set(model, { ...d, tier });
+  }
   const cooldownCutoff = new Date(Date.now() - env.CURATED_ALERT_COOLDOWN_HOURS * 3_600_000);
   const narrative = decisions.get(NARRATIVE_CONTESTANT);
   // A failed note costs only the Narrative seat's card on this coin, never every seat's decision.
@@ -1020,6 +1028,12 @@ export async function collectCuratedContender(
       retryUntil: retry?.until,
     });
   }
+}
+
+/** CuratedAlert.tier for a seat's call: "high" for Top Slice, never "high" for any other seat. */
+export function highTierFor(model: string, tier: CurationDecision["tier"]): CurationDecision["tier"] {
+  if (model === TOP_SLICE_CONTESTANT) return "high";
+  return tier === "high" ? "standard" : tier;
 }
 
 /** Cards the Narrative seat never notes: its own, and the control seats' (compared against, not followed). */

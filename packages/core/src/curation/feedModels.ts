@@ -179,8 +179,9 @@ export interface FeedCalls {
  * 104 (30.8%, simulated -0.3% a call) against 22.5% (-9.3%) for every alert; its fast-path calls
  * alone (the "A-grade" shadow, curation/aGrade.ts) 13 of 46 (28.3%). About 15 calls a day.
  *
- * Untiered, so CuratedAlert.tier ("high" on the card, the trading bot's "high conviction only")
- * keeps its own meaning. With Top Slice off the roster the feed falls back to the old tier rule.
+ * Since the same day every Top Slice call is also filed at tier "high" and no other seat's is
+ * (worker curatedAlerts.ts highTierFor), so the card's mark and the trading bot's "high conviction
+ * only" read the same calls. With Top Slice off the roster the feed falls back to the tier rule.
  */
 export function highConvictionCalls(state: Pick<FeedModelState, "roster">): FeedCalls {
   if (state.roster.some((c) => c.id === TOP_SLICE_CONTESTANT))
