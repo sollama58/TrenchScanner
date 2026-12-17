@@ -301,9 +301,10 @@ export function overlayBubbleMap(
 export const MINI_HOLDERS = 30;
 
 /**
- * A coin's map condensed for the panel's alert cards (extension redesign, user pick 2026-12-16: a
- * mini bubble map in each card): the top holders' shares and what marks them, and the headline
- * totals. No wallet addresses: the card draws shapes, and a click opens the full map.
+ * A coin's map condensed for the panel's cards (extension redesign, user pick 2026-12-16: a mini
+ * bubble map in each card; condensed map on every tab by default, user ask 2026-12-17): the top
+ * holders' shares and what marks them, and the headline totals. No wallet addresses: the card
+ * draws shapes, and its Expand button opens the full map.
  */
 export interface OverlayMiniMap {
   readAt: string | null;
@@ -311,27 +312,62 @@ export interface OverlayMiniMap {
     pct: number;
     cluster: number | null;
     trait: OverlayTrait | null;
+    /** For a "blockZero" holder, its launch block (OverlayBubbleHolder.block); absent before 0.23.0's API. */
+    block?: 0 | 1 | null;
     cex: boolean;
     creatorTied: boolean;
   }[];
   /** Each cluster's supply, and whether the creator's funder is in it. */
   clusters: { pct: number; creatorLinked: boolean }[];
-  totals: Pick<OverlayBubbleTotals, "linkedPct" | "bundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct">;
+  totals: Pick<
+    OverlayBubbleTotals,
+    "linkedPct" | "bundledPct" | "kolBundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct" | "traits"
+  > & {
+    /** The launch blocks' wallets on the whole map (block zero split by block), as the site's tiles count them. */
+    blocks: { block: 0 | 1 | null; count: number; pct: number }[];
+  };
+}
+
+/** The block-zero holders on the map by launch block (0, 1, then unknown), with their count and supply. */
+export function blockTotals(holders: readonly OverlayBubbleHolder[]): OverlayMiniMap["totals"]["blocks"] {
+  const out = new Map<0 | 1 | null, { count: number; pct: number }>();
+  for (const h of holders) {
+    if (h.trait !== "blockZero") continue;
+    const block = h.block ?? null;
+    const t = out.get(block) ?? { count: 0, pct: 0 };
+    t.count += 1;
+    t.pct += h.pct;
+    out.set(block, t);
+  }
+  return ([0, 1, null] as const).flatMap((block) => {
+    const t = out.get(block);
+    return t ? [{ block, count: t.count, pct: round2(t.pct) }] : [];
+  });
 }
 
 export function miniBubbleMap(map: OverlayBubbleMap): OverlayMiniMap {
   const holders = [...map.holders].sort((a, b) => b.pct - a.pct).slice(0, MINI_HOLDERS);
-  const { linkedPct, bundledPct, top10Pct, devTiedPct, cexFundedPct } = map.totals;
+  const { linkedPct, bundledPct, kolBundledPct, top10Pct, devTiedPct, cexFundedPct, traits } = map.totals;
   return {
     readAt: map.readAt,
-    holders: holders.map(({ pct, cluster, trait, cex, creatorTied }) => ({
+    holders: holders.map(({ pct, cluster, trait, block, cex, creatorTied }) => ({
       pct,
       cluster,
       trait,
+      block: block ?? null,
       cex,
       creatorTied,
     })),
     clusters: map.clusters.map(({ pct, creatorLinked }) => ({ pct, creatorLinked })),
-    totals: { linkedPct, bundledPct, top10Pct, devTiedPct, cexFundedPct },
+    totals: {
+      linkedPct,
+      bundledPct,
+      kolBundledPct,
+      top10Pct,
+      devTiedPct,
+      cexFundedPct,
+      traits,
+      blocks: blockTotals(map.holders),
+    },
   };
 }

@@ -853,62 +853,6 @@ a {
   color: var(--dim);
 }
 
-/* The mini bubble map, where the AI's verdict sat in the mockup. */
-.mini {
-  display: grid;
-  grid-template-columns: 132px 1fr;
-  gap: 12px;
-  align-items: center;
-  padding: 6px 10px 6px 6px;
-  border-radius: 10px;
-  background: var(--card-2);
-  border: 1px solid var(--edge);
-}
-.mini .bubbles {
-  display: block;
-  width: 132px;
-  height: 76px;
-  border-radius: 7px;
-  background: radial-gradient(circle at 50% 50%, #151826, #0b0c12 75%);
-}
-.mini.empty {
-  grid-template-columns: 1fr;
-}
-.mini.empty .bubbles {
-  display: none;
-}
-.mstats {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.ms {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font: 500 11px var(--mono);
-  color: var(--dim);
-}
-.ms b {
-  color: var(--soft);
-  font-weight: 600;
-}
-.ms.ok b {
-  color: var(--ok);
-}
-.ms.mid b {
-  color: var(--mid);
-}
-.ms.hi b {
-  color: var(--hi);
-}
-.mnote {
-  font-size: 11.5px;
-  color: var(--dim);
-  padding: 4px;
-}
-
 .tags,
 .flags,
 .open {

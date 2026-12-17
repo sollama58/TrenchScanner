@@ -613,8 +613,10 @@ export async function registerExtensionRoutes(
   }
 
   /**
-   * The alert cards' mini bubble maps (extension redesign, user pick 2026-12-16): each coin's map
-   * condensed (miniBubbleMap), for coins on the feed only, as /safety and /stats answer. Unlike
+   * The cards' condensed bubble maps (extension redesign, user pick 2026-12-16; on every tab,
+   * user ask 2026-12-17): each coin's map condensed (miniBubbleMap), for the coins /bubble opens:
+   * one on the feed, one the reader traded, or their open lookup (Trade Buddy's and Second
+   * Chance's coins as well as alerts). Unlike
    * /bubble it marks no map open and no coin viewed: a card's thumbnail must not take one of the
    * account's four live maps (allowHolderWatch) or keep its coins scanned. Database only.
    */
@@ -628,7 +630,18 @@ export async function registerExtensionRoutes(
         return reply.code(400).send({ error: "invalid mints" });
       const mints = [...new Set(raw)].filter((m): m is string => typeof m === "string" && isMintAddress(m));
       reply.header("Cache-Control", "no-store");
-      const shown = await onFeedOnly(mints, request.extensionClient!.aiReviews);
+      const { walletAddress, aiReviews } = request.extensionClient!;
+      const onFeed = new Set(await onFeedOnly(mints, aiReviews));
+      // The rest as /bubble allows them, one at a time: few cards are of coins off the feed.
+      const shown: string[] = [];
+      for (const mint of mints) {
+        if (
+          onFeed.has(mint) ||
+          (await freeLookupReason(walletAddress, "token", mint)) !== null ||
+          (await openLookup(walletAddress, "token", mint)) !== null
+        )
+          shown.push(mint);
+      }
       const now = Date.now();
       const maps: Record<string, OverlayMiniMap | null> = {};
       const missing: string[] = [];
@@ -694,7 +707,18 @@ export async function registerExtensionRoutes(
         return reply.code(400).send({ error: "invalid mints" });
       const mints = [...new Set(raw)].filter((m): m is string => typeof m === "string" && isMintAddress(m));
       reply.header("Cache-Control", "no-store");
-      const shown = await onFeedOnly(mints, request.extensionClient!.aiReviews);
+      const { walletAddress, aiReviews } = request.extensionClient!;
+      const onFeed = new Set(await onFeedOnly(mints, aiReviews));
+      // The rest as /bubble allows them, one at a time: few cards are of coins off the feed.
+      const shown: string[] = [];
+      for (const mint of mints) {
+        if (
+          onFeed.has(mint) ||
+          (await freeLookupReason(walletAddress, "token", mint)) !== null ||
+          (await openLookup(walletAddress, "token", mint)) !== null
+        )
+          shown.push(mint);
+      }
       return { verdicts: shown.length ? await safetyOverlay(shown) : {} };
     },
   );
@@ -713,7 +737,18 @@ export async function registerExtensionRoutes(
         return reply.code(400).send({ error: "invalid mints" });
       const mints = [...new Set(raw)].filter((m): m is string => typeof m === "string" && isMintAddress(m));
       reply.header("Cache-Control", "no-store");
-      const shown = await onFeedOnly(mints, request.extensionClient!.aiReviews);
+      const { walletAddress, aiReviews } = request.extensionClient!;
+      const onFeed = new Set(await onFeedOnly(mints, aiReviews));
+      // The rest as /bubble allows them, one at a time: few cards are of coins off the feed.
+      const shown: string[] = [];
+      for (const mint of mints) {
+        if (
+          onFeed.has(mint) ||
+          (await freeLookupReason(walletAddress, "token", mint)) !== null ||
+          (await openLookup(walletAddress, "token", mint)) !== null
+        )
+          shown.push(mint);
+      }
       return { tokens: shown.length ? await statsOverlay(shown) : {} };
     },
   );

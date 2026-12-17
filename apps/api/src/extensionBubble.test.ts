@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overlayBubbleMap, pickBubbleScan, type BubbleScan } from "./extensionBubble.js";
+import { miniBubbleMap, overlayBubbleMap, pickBubbleScan, type BubbleScan } from "./extensionBubble.js";
 import { buddyAnswer, BUDDY_CLOSED_MS } from "./extensionBuddy.js";
 import type { TradeCoin } from "./routes/proTrades.js";
 import type { TradeStats } from "./proTrades.js";
@@ -121,6 +121,19 @@ describe("the extension's bubble map", () => {
       ["o", "blockZero", 1],
       ["s", "sniper", null],
     ]);
+    // The condensed map keeps each holder's block and counts the blocks (user ask 2026-12-17).
+    const mini = miniBubbleMap(map);
+    expect(mini.holders.map((h) => [h.trait, h.block])).toEqual([
+      ["blockZero", 0],
+      ["blockZero", 1],
+      ["sniper", null],
+    ]);
+    expect(mini.totals.blocks).toEqual([
+      { block: 0, count: 1, pct: 3 },
+      { block: 1, count: 1, pct: 2 },
+    ]);
+    expect(mini.totals).toMatchObject({ kolBundledPct: 1.5, traits: map.totals.traits });
+    expect(mini.holders.every((h) => !("wallet" in h))).toBe(true);
   });
 
   it("draws the top 50 while it is current, with the scan's types, and keeps the scan's totals", () => {

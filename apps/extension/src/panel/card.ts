@@ -1,9 +1,8 @@
 import { usdShort } from "../shared/format";
 import { namedRate } from "../shared/rate";
 import { isMintAddress } from "../shared/mint";
-import type { OverlayMiniMap, OverlaySafety, OverlaySettings, OverlayToken, Site } from "../shared/types";
+import type { OverlaySafety, OverlaySettings, OverlayToken, Site } from "../shared/types";
 import { devReading, firstAlert, type RowVerdict } from "../shared/verdict";
-import { miniMapBox } from "./miniMap";
 
 /**
  * One alerted token in the panel. Text from the token (names, filter names, the AI's reasoning)
@@ -229,9 +228,9 @@ function sourceOf(token: OverlayToken): string | null {
 
 /**
  * One coin as a HUD card (extension redesign, user pick 2026-12-16, "D", with the token's image in
- * the portrait and a mini bubble map where the mockup had the AI's verdict): the image, the move
- * since the alert as a multiple with its bar to the 2x goal, the mini map, then the calls, flags
- * and links. `mini` adds the mini map box (its map undefined while it is read).
+ * the portrait): the image, the move since the alert as a multiple with its bar to the 2x goal,
+ * then the calls, flags and links. The panel puts the condensed bubble map under the top
+ * (panel.ts withMap).
  */
 export function tokenCard(
   token: OverlayToken,
@@ -249,7 +248,6 @@ export function tokenCard(
   },
   /** The card's Snooze button; none without it. */
   snooze?: (mint: string, minutes: number) => void,
-  mini?: { map: OverlayMiniMap | null | undefined },
 ): HTMLElement {
   const card = el("article", `card ${verdict.ring ?? ""}`.trim());
   const valid = isMintAddress(token.mint);
@@ -295,8 +293,6 @@ export function tokenCard(
   }
   hero.append(portrait, body);
   card.append(hero);
-
-  if (mini) card.append(miniMapBox(mini.map, settings));
 
   const tags = el("div", "tags");
   for (const call of token.modelCalls) {

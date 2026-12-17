@@ -1,6 +1,7 @@
 import { isMintAddress } from "../shared/mint";
 import { cleanTooltip } from "../shared/tooltip";
 import type { CoinAnswer, WindowSetup } from "../shared/types";
+import { condense, miniMapBox } from "../panel/miniMap";
 import { COIN_CARD_CSS, coinCard } from "./coinCard";
 import { siteRequest } from "./siteMap";
 import { mountTokenMap } from "@site/tokenMapEmbed";
@@ -9,7 +10,9 @@ import { mountTokenMap } from "@site/tokenMapEmbed";
  * The extension's coin window page (map.html), framed in the coin window on a coin's page
  * (content/mapTab.ts), with two views (user asks 2026-12-08):
  *
- * - Bubble map: the site's own bubble map, live.
+ * - Bubble map: the coin's condensed map (panel/miniMap.ts), shown first (user ask 2026-12-17),
+ *   with an Expand button to the full map.
+ * - Full map: the site's own bubble map, live. Mounted the first time it is opened.
  * - Coin: one card with everything known of the coin, its top holders included (coinCard.ts).
  *
  * For a Pro Mode account its bar also has a ⚡ Trade button that opens TrenchScanner's trade window
@@ -23,12 +26,13 @@ import { mountTokenMap } from "@site/tokenMapEmbed";
  * its don't meet.
  */
 
-type View = "map" | "coin";
+type View = "mini" | "map" | "coin";
 const VIEWS: { id: View; label: string }[] = [
-  { id: "map", label: "Bubble map" },
+  { id: "mini", label: "Bubble map" },
+  { id: "map", label: "Full map" },
   { id: "coin", label: "Coin" },
 ];
-/** The card is read again this often while the window shows the Coin view. */
+/** The card is read again this often while the window shows the condensed map or the Coin view. */
 const COIN_MS = 30_000;
 
 const ask = <T>(message: unknown) =>
@@ -49,10 +53,16 @@ function mountWindow(mint: string): void {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(COIN_CARD_CSS);
   pane.adoptedStyleSheets = [sheet];
+  // The condensed map's own stylesheet (static/cmap.css), as the panel loads it.
+  const cmapCss = el("link");
+  cmapCss.rel = "stylesheet";
+  cmapCss.href = chrome.runtime.getURL("cmap.css");
+  pane.append(cmapCss);
   const paneBody = el("div", "pane-body");
   pane.append(paneBody);
 
-  let view: View = "map";
+  let view: View = "mini";
+  let mapMounted = false;
   let setup: WindowSetup | null = null;
   let answer: CoinAnswer | null = null;
   let readAt = 0;
@@ -132,10 +142,32 @@ function mountWindow(mint: string): void {
     mapBox.hidden = view !== "map";
     paneHost.hidden = view === "map";
     if (view === "coin") paneBody.replaceChildren(...coinPane());
+    if (view === "mini") paneBody.replaceChildren(...miniPane());
+    if (view === "map" && !mapMounted) {
+      mapMounted = true;
+      mountTokenMap(mapBox, mint, siteRequest);
+    }
   }
 
-  mountTokenMap(mapBox, mint, siteRequest);
+  function miniPane(): Node[] {
+    if (!answer || !setup) return [el("p", "status", "Reading the coin…")];
+    const off = unconnected();
+    if (off) return off;
+    const expand = el("button", "expand", "⤢ Expand full bubble map");
+    expand.type = "button";
+    const open = () => {
+      view = "map";
+      draw();
+    };
+    expand.addEventListener("click", open);
+    const box = miniMapBox(answer.map ? condense(answer.map) : null, setup.settings);
+    box.addEventListener("click", open);
+    box.title = "Open the full bubble map";
+    return [box, expand];
+  }
+
   draw();
+  void readCoin();
   window.setInterval(() => void readCoin(), COIN_MS);
   document.addEventListener("visibilitychange", () => void readCoin());
 }

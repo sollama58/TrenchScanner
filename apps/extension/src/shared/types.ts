@@ -165,9 +165,10 @@ export interface OverlayBubbleTotals {
 }
 
 /**
- * A coin's map condensed for an alert card (POST /ext/v1/minimaps, apps/api/src/extensionBubble.ts
- * miniBubbleMap; extension redesign, user pick 2026-12-16): its top holders' shares and marks, no
- * wallets, and the headline totals.
+ * A coin's map condensed for a card (POST /ext/v1/minimaps, apps/api/src/extensionBubble.ts
+ * miniBubbleMap; extension redesign, user pick 2026-12-16; on every tab, user ask 2026-12-17): its
+ * top holders' shares and marks, no wallets, and the headline totals. The lookup and the coin
+ * window condense the full map they already have the same way (panel/miniMap.ts condense).
  */
 export interface OverlayMiniMap {
   readAt: string | null;
@@ -175,11 +176,17 @@ export interface OverlayMiniMap {
     pct: number;
     cluster: number | null;
     trait: OverlayTrait | null;
+    /** A block-zero holder's launch block; absent before 0.23.0's API. */
+    block?: 0 | 1 | null;
     cex: boolean;
     creatorTied: boolean;
   }[];
   clusters: { pct: number; creatorLinked: boolean }[];
-  totals: Pick<OverlayBubbleTotals, "linkedPct" | "bundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct">;
+  totals: Pick<OverlayBubbleTotals, "linkedPct" | "bundledPct" | "top10Pct" | "devTiedPct" | "cexFundedPct"> &
+    // Absent before 0.23.0's API: the map then counts its own holders.
+    Partial<Pick<OverlayBubbleTotals, "kolBundledPct" | "traits">> & {
+      blocks?: { block: 0 | 1 | null; count: number; pct: number }[];
+    };
 }
 
 /** One coin the reader's wallet bought, with its PnL (apps/api/src/extensionBuddy.ts). */
