@@ -447,6 +447,12 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.26.0 (user ask 2026-12-17):
+
+- **Second Chance keeps its order when a coin is opened again.** A coin goes to the top of the list
+  when first opened, and opening it again moves it back to the top only 30 minutes after it last
+  went there. Every look still keeps it followed for the window, measured from its first look.
+
 0.25.0 (user ask 2026-12-17):
 
 - **Every card's move bar starts in the middle**, as Second Chance's does: Alerts from the alert,
