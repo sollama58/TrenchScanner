@@ -99,6 +99,11 @@ export interface OverlayToken {
     mcapUsd: number;
     /** The highest market cap since the call; absent before 0.9.0's API. */
     peakMcapUsd?: number | null;
+    /**
+     * The goal metric's verdict: 2x within 15 minutes of the alert, before a -50% stop. Null until
+     * graded (the 30-minute label window closes); absent before 0.19.0's API.
+     */
+    win?: boolean | null;
   }[];
   filterMatches: {
     filterId: string;
@@ -106,6 +111,7 @@ export interface OverlayToken {
     at: string;
     mcapUsd: number | null;
     peakMcapUsd?: number | null;
+    win?: boolean | null;
   }[];
   ai: { decision: string; probability2x: number | null; reasoning: string | null; at: string } | null;
 }
