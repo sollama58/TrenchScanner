@@ -511,6 +511,14 @@ describe.skipIf(!dbAvailable)("GET /health/worker?strict=1 against the database"
     const plain = await second.inject({ url: "/health/worker" });
     expect(plain.statusCode).toBe(200);
     expect(plain.json()).not.toHaveProperty("failing");
+    // Job status and the alert path's times only: no spend, plan, run-out figures or run internals,
+    // which need a sign-in now (owner decision 2026-12-17, endpoint audit).
+    expect(Object.keys(plain.json()).sort()).toEqual(["jobs", "pipeline"]);
+    for (const job of plain.json().jobs as Record<string, unknown>[]) {
+      expect(job).not.toHaveProperty("lastRun");
+      expect(job).not.toHaveProperty("runningStagesMs");
+      expect(job).not.toHaveProperty("runningStep");
+    }
     await second.close();
     await ranAt(new Date());
   });

@@ -123,6 +123,10 @@ describe.skipIf(!dbAvailable)("admin panel routes", () => {
         (j) => j.job === job,
       );
       expect(row?.lastError).toBe(long);
+      // The spend and run-out figures the public /health/worker no longer carries (2026-12-17).
+      expect(res.json()).toHaveProperty("aiBudget.capUsd");
+      expect(res.json()).toHaveProperty("heliusPlan");
+      expect(res.json()).toHaveProperty("inputWatch");
     } finally {
       await prisma.systemHeartbeat.delete({ where: { job } });
     }

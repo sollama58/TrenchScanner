@@ -1,7 +1,5 @@
 import type { FastifyInstance } from "fastify";
 import {
-  dataOutagesBetween,
-  DATA_OUTAGE_LIST_DAYS,
   HEARTBEAT_JOB_ROLE,
   HELIUS_CREDITS_OUT_ROW,
   HELIUS_GOVERNOR_ROW,
@@ -272,7 +270,6 @@ export async function registerHealthRoutes(
     warming?: () => boolean;
   } = {},
 ) {
-  const budgetEnv = opts.env ?? { AI_DAILY_BUDGET_USD: 15, AI_BUDGET_REVIEW_RESERVE_PCT: 40 };
   /** Plain liveness check - what Render's healthCheckPath hits. */
   // A fresh instance reports unhealthy until its report caches are filled (capped in server.ts), so
   // a deploy keeps traffic on the old instance meanwhile and no reader meets an empty cache.
@@ -328,28 +325,18 @@ export async function registerHealthRoutes(
    * light defense-in-depth measure against dumping internal detail to an unauthenticated caller.
    */
   const readHeartbeats = async () => {
-    const [rows, aiBudget, lastAlert, lastRead, lastDecision, lastSecondLook, heldLocks, dataOutages] =
-      await Promise.all([
-        prisma.systemHeartbeat.findMany({ orderBy: { job: "asc" } }),
-        readAiBudget(budgetEnv),
-        // Newest row of each, each one a backward step down its own index.
-        prisma.curatedAlert.aggregate({ _max: { createdAt: true } }),
-        prisma.tokenNarrative.aggregate({ _max: { checkedAt: true } }),
-        prisma.candidateOutcome.aggregate({ where: { sampleKind: "event" }, _max: { anchorAt: true } }),
-        // The Narrative seat's second look is a model considering a token too.
-        prisma.candidateOutcome.aggregate({ where: { sampleKind: "second" }, _max: { anchorAt: true } }),
-        heldJobLocks(),
-        // The Helius data gaps of the last two weeks (core's dataOutages.ts), so a daily check-in reads
-        // a quiet feed through one as the gap, not as the models going cold.
-        dataOutagesBetween(new Date(Date.now() - DATA_OUTAGE_LIST_DAYS * 86_400_000), new Date()),
-      ]);
+    const [rows, lastAlert, lastRead, lastDecision, lastSecondLook, heldLocks] = await Promise.all([
+      prisma.systemHeartbeat.findMany({ orderBy: { job: "asc" } }),
+      // Newest row of each, each one a backward step down its own index.
+      prisma.curatedAlert.aggregate({ _max: { createdAt: true } }),
+      prisma.tokenNarrative.aggregate({ _max: { checkedAt: true } }),
+      prisma.candidateOutcome.aggregate({ where: { sampleKind: "event" }, _max: { anchorAt: true } }),
+      // The Narrative seat's second look is a model considering a token too.
+      prisma.candidateOutcome.aggregate({ where: { sampleKind: "second" }, _max: { anchorAt: true } }),
+      heldJobLocks(),
+    ]);
     // The shared Helius stand-down (apiUsage.ts) lives in this table but is not a job.
     const heartbeats = rows.filter((h) => h.job !== HELIUS_CREDITS_OUT_ROW && h.job !== HELIUS_GOVERNOR_ROW);
-    const creditsOut = sharedCreditsOut(rows.find((h) => h.job === HELIUS_CREDITS_OUT_ROW)?.meta);
-    const watchMeta = heartbeats.find((h) => h.job === "pipeline-watch")?.meta as
-      Record<string, unknown> | null | undefined;
-    const heliusPlan = heliusPlanOf(watchMeta?.heliusPlan);
-    const watch = watchAlarmsOf(watchMeta);
     const scanMeta = heartbeats.find((h) => h.job === "scan")?.meta as Record<string, unknown> | null;
     const screenPass = scanMeta?.lastScreenPassAt;
     // When each stage of the alert path last produced something (the header pill's tooltip).
@@ -359,7 +346,7 @@ export async function registerHealthRoutes(
       lastTokenSageAt: lastRead._max.checkedAt,
       lastDecisionAt: latest(lastDecision._max.anchorAt, lastSecondLook._max.anchorAt),
     };
-    return { heartbeats, aiBudget, pipeline, heldLocks, creditsOut, heliusPlan, watch, dataOutages };
+    return { heartbeats, pipeline, heldLocks };
   };
   const heartbeatCache = new SharedCache<Awaited<ReturnType<typeof readHeartbeats>>>(WORKER_HEALTH_CACHE_MS);
 
@@ -367,54 +354,69 @@ export async function registerHealthRoutes(
   // a monitor that only reads status codes can alert on it. Without it the route always answers
   // 200 and the dashboard reads the flags from the body, as it always has.
   app.get<{ Querystring: { strict?: string } }>("/worker", async (request, reply) => {
-    const { heartbeats, aiBudget, pipeline, heldLocks, creditsOut, heliusPlan, watch, dataOutages } =
-      await heartbeatCache.get(readHeartbeats);
+    const { heartbeats, pipeline, heldLocks } = await heartbeatCache.get(readHeartbeats);
     // Ages are measured now, not when the rows were read, so the cache never makes a job look fresher.
     const now = Date.now();
     const jobs = heartbeats.map((h) => summarizeHeartbeat(h, now, { heldLocks }));
     const strict = request.query.strict === "1" || request.query.strict === "true";
     const failing = strict ? strictWorkerFailures(jobs) : [];
     if (failing.length > 0) reply.code(503);
-
-    return {
-      ...(strict ? { failing } : {}),
-      jobs,
-      pipeline,
-      // While Helius's credits are out, every process's stand-down (apiUsage.ts): since and until when.
-      heliusCreditsOut: creditsOut && creditsOut.until > now ? creditsOut : null,
-      // Stretches without Helius's data, newest first: training, the live scales and the exit lab
-      // leave out what they touched. endedAt null while one is going on.
-      dataOutages,
-      // The Helius plan against its billing cycle, as pipeline-watch last read it (HELIUS_MONTHLY_CREDITS;
-      // null with that unset): credits so far, the last day's, and when that rate runs the plan out.
-      heliusPlan,
-      // The run-out warnings pipeline-watch keeps (full audit 2026-10-27, T3), figures only: Helius
-      // credits in the last 24 h against the usual day, with no plan size needed; training's last
-      // completed run against its deadline; the scan cycle's median time to its decisions, and the
-      // fast path's and early decisions' own; and
-      // alerts Telegram dropped unsent in the episode in progress.
-      heliusBurn: watch.heliusBurn,
-      training: watch.training,
-      scanLatency: watch.scanLatency,
-      telegramAgedOut: watch.telegramAgedOut,
-      // The model inputs gone dead against their fill a week before, as pipeline-watch last judged.
-      inputWatch: watch.inputWatch,
-      // Today's AI spend against the daily cap (AI_DAILY_BUDGET_USD): totals only here - the
-      // per-source split is on the admin panel.
-      aiBudget: {
-        day: aiBudget.day,
-        capUsd: aiBudget.capUsd,
-        spentUsd: aiBudget.spentUsd,
-        remainingUsd: aiBudget.remainingUsd,
-        stopped: aiBudget.stopped,
-        backgroundPaused: aiBudget.backgroundPaused,
-        resetsAt: aiBudget.resetsAt,
-      },
-    };
+    // Job status and the alert path's last times only (owner decision 2026-12-17, endpoint audit):
+    // this route needs no sign-in, and it used to carry the day's AI spend against its cap, the
+    // Helius plan and burn, training's and the scan's timings, and which model inputs went dead.
+    // Those are workerWatch's, on /admin/worker and /stats/ops/worker.
+    return { ...(strict ? { failing } : {}), jobs: jobs.map(publicJob), pipeline };
   });
 }
 
 type HeartbeatRow = Awaited<ReturnType<typeof prisma.systemHeartbeat.findMany>>[number];
+
+/**
+ * The detail /health/worker no longer shows anyone (endpoint audit 2026-12-17), for /admin/worker
+ * and /stats/ops/worker: `rows` are every SystemHeartbeat row, the shared Helius rows included.
+ */
+export function workerWatchOf(
+  rows: readonly HeartbeatRow[],
+  aiBudget: Awaited<ReturnType<typeof readAiBudget>>,
+  now: number,
+) {
+  const creditsOut = sharedCreditsOut(rows.find((h) => h.job === HELIUS_CREDITS_OUT_ROW)?.meta);
+  const watchMeta = rows.find((h) => h.job === "pipeline-watch")?.meta as
+    Record<string, unknown> | null | undefined;
+  return {
+    // While Helius's credits are out, every process's stand-down (apiUsage.ts): since and until when.
+    heliusCreditsOut: creditsOut && creditsOut.until > now ? creditsOut : null,
+    // The Helius plan against its billing cycle, as pipeline-watch last read it (HELIUS_MONTHLY_CREDITS;
+    // null with that unset): credits so far, the last day's, and when that rate runs the plan out.
+    heliusPlan: heliusPlanOf(watchMeta?.heliusPlan),
+    // The run-out warnings pipeline-watch keeps (full audit 2026-10-27, T3), figures only: Helius
+    // credits in the last 24 h against the usual day, with no plan size needed; training's last
+    // completed run against its deadline; the scan cycle's median time to its decisions, and the
+    // fast path's and early decisions' own; alerts Telegram dropped unsent in the episode in
+    // progress; and the model inputs gone dead against their fill a week before.
+    ...watchAlarmsOf(watchMeta),
+    // Today's AI spend against the daily cap (AI_DAILY_BUDGET_USD).
+    aiBudget: {
+      day: aiBudget.day,
+      capUsd: aiBudget.capUsd,
+      spentUsd: aiBudget.spentUsd,
+      remainingUsd: aiBudget.remainingUsd,
+      stopped: aiBudget.stopped,
+      backgroundPaused: aiBudget.backgroundPaused,
+      resetsAt: aiBudget.resetsAt,
+    },
+  };
+}
+
+/**
+ * A job's row as the public /health/worker shows it: whether it is fresh, failing or hung, and its
+ * last error with hosts and URLs blanked. Not its run's stage timings or the step under way, which
+ * are /admin/worker's (endpoint audit 2026-12-17).
+ */
+export function publicJob(row: ReturnType<typeof summarizeHeartbeat>) {
+  const { lastRun: _lastRun, runningStagesMs: _stages, runningStep: _step, ...rest } = row;
+  return rest;
+}
 
 /** The plan figures pipeline-watch's heartbeat carries (apps/worker/src/jobs/heliusBudget.ts), or null. */
 function heliusPlanOf(meta: unknown) {

@@ -90,6 +90,30 @@ export function secretMatches(header: string | string[] | undefined, secret: str
   return timingSafeEqual(a, b);
 }
 
+/**
+ * Lets one "bad secret" warning through a minute and counts the rest into it. The webhook's limit
+ * is sized for Telegram's own few addresses (WEBHOOK_RATE_LIMIT), so a caller without the secret
+ * could write 12,000 warn lines a minute from one address (endpoint audit 2026-12-17).
+ */
+export class BadSecretLog {
+  private lastAt = -Infinity;
+  private held = 0;
+
+  constructor(private readonly everyMs = 60_000) {}
+
+  /** null while held back; otherwise how many calls were held back since the last line. */
+  take(now: number): number | null {
+    if (now - this.lastAt < this.everyMs) {
+      this.held += 1;
+      return null;
+    }
+    const held = this.held;
+    this.lastAt = now;
+    this.held = 0;
+    return held;
+  }
+}
+
 export async function registerTelegramRoutes(
   app: FastifyInstance,
   { env, liveRefresher }: { env: Env; liveRefresher?: OnDemandLiveRefresher },
@@ -100,6 +124,7 @@ export async function registerTelegramRoutes(
   // press wait out the same flood wait instead of stretching it (packages/core/src/telegram/hold.ts).
   const api = configured ? new HoldRecordingTelegramApi(token) : null;
   const secret = configured ? webhookSecret(token) : "";
+  const badSecretLog = new BadSecretLog();
   // A Refresh press under an alert waits briefly for a fresh DexScreener reading (free, under the
   // same call budget as the dashboard's live tick) before reading the database.
   const boards = createTelegramBoards(Date.now, { liveRefresher });
@@ -348,7 +373,10 @@ export async function registerTelegramRoutes(
   async function guard(request: FastifyRequest, reply: FastifyReply) {
     if (!configured) return reply.code(404).send({ error: "not_found" });
     if (!secretMatches(request.headers["x-telegram-bot-api-secret-token"], secret)) {
-      request.log.warn({ ip: clientIp(request) }, "telegram webhook call with a bad secret");
+      const heldBack = badSecretLog.take(Date.now());
+      if (heldBack !== null) {
+        request.log.warn({ ip: clientIp(request), heldBack }, "telegram webhook call with a bad secret");
+      }
       return reply.code(401).send({ error: "unauthorized" });
     }
   }

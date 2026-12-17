@@ -101,6 +101,44 @@ describe.skipIf(!dbAvailable)("runCleanupJob: Mobile Connect debris", () => {
     expect(left).toContain(justRevoked.id);
     expect(left).not.toContain(longRevoked.id);
   });
+
+  it("drops OAuth apps that never connected after a week, and keeps connected and new ones", async () => {
+    // POST /oauth/register needs no sign-in, so these rows were anyone's to add, forever
+    // (endpoint audit 2026-12-17).
+    const ids = ["tsc_cleanup_old_unused", "tsc_cleanup_old_granted", "tsc_cleanup_new_unused"];
+    await prisma.oAuthClient.deleteMany({ where: { id: { in: ids } } });
+    const old = new Date(Date.now() - 8 * day);
+    const base = { kind: "registered", name: "Cleanup test app", redirectUris: ["https://example.com/cb"] };
+    await prisma.oAuthClient.createMany({
+      data: [
+        { ...base, id: ids[0]!, createdAt: old },
+        { ...base, id: ids[1]!, createdAt: old },
+        { ...base, id: ids[2]!, createdAt: new Date(Date.now() - 6 * day) },
+      ],
+    });
+    // A revoked connection still keeps its app: Settings may list it, and it proves real use.
+    await prisma.oAuthGrant.create({
+      data: {
+        userId,
+        clientId: ids[1]!,
+        scope: "mcp",
+        resource: "https://x.test/mcp",
+        revokedAt: new Date(),
+      },
+    });
+
+    try {
+      const meta = await runCleanupJob(env);
+
+      const left = (await prisma.oAuthClient.findMany({ where: { id: { in: ids } }, select: { id: true } }))
+        .map((c) => c.id)
+        .sort();
+      expect(left).toEqual([ids[1]!, ids[2]!].sort());
+      expect(meta.deletedOAuthClients).toBeGreaterThanOrEqual(1);
+    } finally {
+      await prisma.oAuthClient.deleteMany({ where: { id: { in: ids } } });
+    }
+  });
 });
 
 /**
