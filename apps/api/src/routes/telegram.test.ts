@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify";
 import { prisma, loadEnv, webhookSecret, issueTelegramLinkCode, hashTelegramCode } from "@trenchscanner/core";
 import { buildServer } from "../server.js";
 import { createSessionSigner, SESSION_COOKIE_NAME } from "../auth/session.js";
-import { secretMatches } from "./telegram.js";
+import { BadSecretLog, secretMatches } from "./telegram.js";
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
 const TAG = `tgroute-test-${Date.now()}`;
@@ -252,5 +252,16 @@ describe.skipIf(!dbAvailable)("telegram routes", () => {
     expect(
       (await app.inject({ method: "GET", url: `/telegram/link/code/${theirs.id}`, ...auth() })).statusCode,
     ).toBe(404);
+  });
+});
+
+describe("BadSecretLog", () => {
+  it("lets one line through a minute and counts the calls it held back into the next", () => {
+    const log = new BadSecretLog(60_000);
+    expect(log.take(0)).toBe(0);
+    expect(log.take(1_000)).toBeNull();
+    expect(log.take(59_999)).toBeNull();
+    expect(log.take(60_000)).toBe(2);
+    expect(log.take(60_001)).toBeNull();
   });
 });

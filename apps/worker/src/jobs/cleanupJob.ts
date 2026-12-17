@@ -79,6 +79,9 @@ const WEB_PUSH_ALERT_SENT_RETENTION_DAYS = 30;
 /** How long an admin audit row is kept. The panel reads recent actions; 90 days covers that. */
 const ADMIN_ACTION_RETENTION_DAYS = 90;
 
+/** How long an OAuth app that never got a grant is kept (the oauthClients stage). */
+const UNUSED_OAUTH_CLIENT_RETENTION_DAYS = 7;
+
 /**
  * How far before the snapshot horizon a token's last sign of life may be and still be walked
  * nightly - slack for nights the sweep missed. See deleteExpiredSnapshots.
@@ -1020,6 +1023,22 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
     ),
   ]);
 
+  // OAuth apps that registered and never connected. POST /oauth/register needs no sign-in (MCP
+  // clients register themselves before anyone signs in) and /oauth/authorize stores a row for
+  // every Client ID Metadata Document URL it is shown, so without a sweep anyone could add rows
+  // here forever at the per-address limits (endpoint audit 2026-12-17). A client that ever got a
+  // grant is kept, revoked or not; one with none after a week is debris, and an app that comes
+  // back registers again (or has its metadata document read again) as it would after any
+  // unknown-client answer. Its pending sign-in requests go with it (onDelete: Cascade).
+  const deletedOAuthClients = await stage("oauthClients", none, () =>
+    prisma.oAuthClient.deleteMany({
+      where: {
+        createdAt: { lt: new Date(startedAt - UNUSED_OAUTH_CLIENT_RETENTION_DAYS * DAY_MS) },
+        grants: { none: {} },
+      },
+    }),
+  );
+
   // One row per distinct wallet/mint ever looked up, so these can be large; same batching.
   const rpcCacheCutoff = new Date(startedAt - RPC_CACHE_RETENTION_DAYS * DAY_MS);
   const sweepCache = async (table: string, key: string, cutoff: Date = rpcCacheCutoff) => ({
@@ -1179,6 +1198,7 @@ export async function runCleanupJob(env: Env, opts: CleanupOptions = {}): Promis
     deletedRevokedDevices: deletedRevokedDevices.count,
     deletedNonces: deletedNonces.count,
     deletedAdminActions: deletedAdminActions.count,
+    deletedOAuthClients: deletedOAuthClients.count,
     deletedFilterBaselines: deletedFilterBaselines.count,
     deletedTelegramAlertsSent: deletedTelegramAlertsSent.count,
     deletedBubbleMaps: deletedBubbleMaps.count,

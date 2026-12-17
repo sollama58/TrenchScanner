@@ -21,7 +21,7 @@ import {
 import type { RouteTimings } from "../routeTimings.js";
 import type { OnDemandLiveRefresher } from "../liveRefresh.js";
 import { ADMIN_STALE_ON_ERROR_MS, SharedCache } from "../sharedCache.js";
-import { summarizeHeartbeat } from "./health.js";
+import { summarizeHeartbeat, workerWatchOf } from "./health.js";
 import { chartHealth } from "../chartHealth.js";
 import { liveCurves } from "../liveCurve.js";
 import { issueTradeConfirmation, requireAdminConfirmation } from "../tradeConfirm.js";
@@ -138,21 +138,22 @@ export async function registerAdminOpsRoutes(
     };
   });
 
-  /** /health/worker with the full error text - that route is public and truncates it. */
+  /** /health/worker with the full error text and the spend and run-out figures that route leaves out. */
   app.get("/worker", async () => {
     const now = Date.now();
-    const [heartbeats, heldLocks, dataOutages] = await Promise.all([
-      // Not the shared Helius stand-down (apiUsage.ts), which shares the table but is not a job.
-      prisma.systemHeartbeat.findMany({
-        where: { job: { notIn: [HELIUS_CREDITS_OUT_ROW, HELIUS_GOVERNOR_ROW] } },
-        orderBy: { job: "asc" },
-      }),
+    const [rows, heldLocks, dataOutages, aiBudget] = await Promise.all([
+      prisma.systemHeartbeat.findMany({ orderBy: { job: "asc" } }),
       heldJobLocks(),
       dataOutagesBetween(new Date(now - DATA_OUTAGE_LIST_DAYS * 86_400_000), new Date(now), now),
+      readAiBudget(env),
     ]);
+    // Not the shared Helius stand-down (apiUsage.ts), which shares the table but is not a job.
+    const heartbeats = rows.filter((h) => h.job !== HELIUS_CREDITS_OUT_ROW && h.job !== HELIUS_GOVERNOR_ROW);
     return {
       jobs: heartbeats.map((h) => summarizeHeartbeat(h, now, { fullError: true, heldLocks })),
       dataOutages,
+      // The spend, plan and run-out figures the public /health/worker carried until 2026-12-17.
+      ...workerWatchOf(rows, aiBudget, now),
     };
   });
 
