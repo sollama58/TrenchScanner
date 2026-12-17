@@ -244,6 +244,11 @@ export type OpenAs = "sidebar" | "popout";
 
 export type PanelRequest =
   | { type: "status" }
+  /**
+   * An admin links or unlinks a Trade Buddy wallet by its address (user decision 2026-12-16).
+   * Answers null on success, else the API's status (0 when it couldn't be reached).
+   */
+  | { type: "buddyWallet"; wallet: string; link: boolean }
   /** Reads how the panel opens, and sets it first when a mode is given. */
   | { type: "openAs"; mode?: OpenAs }
   /** Opens the panel's own window, or brings it forward. */

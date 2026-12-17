@@ -26,7 +26,7 @@ const mint = () => bs58.encode(randomBytes(32));
 describe.skipIf(!dbAvailable)("Trade Buddy's linked wallets and the extension's gates", () => {
   let app: FastifyInstance;
   const env: Env = dbAvailable
-    ? { ...loadEnv(), ADMIN_WALLET_ADDRESSES: `${TAG}-admin` }
+    ? { ...loadEnv(), ADMIN_WALLET_ADDRESSES: `${TAG}-admin,${TAG}-paste-admin` }
     : (undefined as never);
   const signer = dbAvailable
     ? createSessionSigner(env.JWT_SECRET, env.SESSION_TTL_HOURS)
@@ -60,7 +60,7 @@ describe.skipIf(!dbAvailable)("Trade Buddy's linked wallets and the extension's 
 
   const site = (cookie: string, method: "GET" | "POST" | "DELETE", url: string, payload?: unknown) =>
     app.inject({ method, url, cookies: { [SESSION_COOKIE_NAME]: cookie }, payload: payload as never });
-  const ext = (key: string, method: "GET" | "POST", url: string, payload?: unknown) =>
+  const ext = (key: string, method: "GET" | "POST" | "DELETE", url: string, payload?: unknown) =>
     app.inject({
       method,
       url,
@@ -156,6 +156,44 @@ describe.skipIf(!dbAvailable)("Trade Buddy's linked wallets and the extension's 
     expect(
       (await site(free.cookie, "POST", "/settings/buddy-wallets/nonce", { wallet: mint() })).statusCode,
     ).toBe(403);
+  });
+
+  it("lets only an admin link a wallet by pasting it, on the site and from the panel", async () => {
+    // A reader's pasted wallet is refused everywhere: they sign (Card 11).
+    const reader = await makeUser("paste-reader");
+    const wallet = mint();
+    expect((await site(reader.cookie, "POST", "/settings/buddy-wallets", { wallet })).statusCode).toBe(403);
+    expect((await ext(reader.key, "POST", "/ext/v1/buddy/wallets", { wallet })).statusCode).toBe(403);
+    expect((await site(reader.cookie, "GET", "/settings/buddy-wallets")).json().paste).toBe(false);
+    expect(await prisma.buddyWallet.count({ where: { userId: reader.id } })).toBe(0);
+
+    // An admin's pasted wallet links (user decision 2026-12-16), within the same cap.
+    const admin = await makeUser("paste-admin", false);
+    expect((await site(admin.cookie, "GET", "/settings/buddy-wallets")).json().paste).toBe(true);
+    const onSite = await site(admin.cookie, "POST", "/settings/buddy-wallets", { wallet });
+    expect(onSite.statusCode).toBe(200);
+    expect(onSite.json().wallets).toEqual([wallet]);
+    const second = mint();
+    const fromPanel = await ext(admin.key, "POST", "/ext/v1/buddy/wallets", { wallet: second });
+    expect(fromPanel.statusCode).toBe(200);
+    expect(fromPanel.json().wallets).toEqual([wallet, second]);
+    // Not an address, or the account's own: refused.
+    expect(
+      (await ext(admin.key, "POST", "/ext/v1/buddy/wallets", { wallet: "not a wallet" })).statusCode,
+    ).toBe(400);
+    expect(
+      (await site(admin.cookie, "POST", "/settings/buddy-wallets", { wallet: admin.walletAddress }))
+        .statusCode,
+    ).toBe(400);
+    expect((await ext(admin.key, "POST", "/ext/v1/buddy/wallets", { wallet: mint() })).statusCode).toBe(200);
+    expect((await ext(admin.key, "POST", "/ext/v1/buddy/wallets", { wallet: mint() })).statusCode).toBe(409);
+    // Followed by Trade Buddy, and unlinked from the panel.
+    expect(
+      ((await ext(admin.key, "GET", "/ext/v1/buddy")).json() as { wallets: string[] }).wallets,
+    ).toContain(second);
+    expect((await ext(admin.key, "DELETE", `/ext/v1/buddy/wallets/${second}`)).statusCode).toBe(200);
+    expect((await ext(admin.key, "DELETE", `/ext/v1/buddy/wallets/${second}`)).statusCode).toBe(404);
+    expect((await ext(reader.key, "DELETE", `/ext/v1/buddy/wallets/${wallet}`)).statusCode).toBe(403);
   });
 
   it("follows only linked wallets on Trade Buddy, and says which asked-for ones aren't", async () => {

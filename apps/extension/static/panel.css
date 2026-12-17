@@ -1278,6 +1278,25 @@ details.set > summary:hover .t {
   font-size: 12px;
 }
 
+/* An admin's pasted Trade Buddy wallet (user decision 2026-12-16). */
+form.paste {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+}
+form.paste input {
+  min-width: 0;
+  font: 12px var(--mono);
+  background: var(--card-2);
+  border-color: var(--edge);
+}
+form.paste button {
+  padding: 5px 14px;
+}
+.note.warn {
+  color: var(--mid);
+}
+
 /* The header's sidebar / window switch (user ask 2026-12-16). */
 .head .swap {
   flex: none;

@@ -702,6 +702,25 @@ const MINI_MS = 60_000;
 const MINI_MAX = 20;
 const miniCache = new Map<string, { at: number; map: OverlayMiniMap | null }>();
 
+/** An admin's pasted wallet, linked or unlinked; the next Trade Buddy read follows the change. */
+async function buddyWallet(wallet: unknown, link: boolean): Promise<number | null> {
+  const { key, refused } = await stored();
+  if (!key || refused) return 401;
+  if (typeof wallet !== "string" || !isMintAddress(wallet)) return 400;
+  try {
+    if (link) await api.buddyLink(key, wallet);
+    else await api.buddyUnlink(key, wallet);
+    lastBuddy = null;
+    return null;
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.status === 401) noteFailure(e);
+      return e.status;
+    }
+    return 0;
+  }
+}
+
 async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap | null>> {
   const { key, refused } = await stored();
   if (!key || refused) return {};
@@ -980,6 +999,8 @@ async function handle(request: PanelRequest): Promise<unknown> {
       return coin(request.mint);
     case "minimaps":
       return minimaps(request.mints);
+    case "buddyWallet":
+      return buddyWallet(request.wallet, request.link === true);
     case "chance":
       return chance();
     case "chanceForget":

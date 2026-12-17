@@ -47,6 +47,7 @@ import {
   CHANCE_WINDOWS,
 } from "../shared/tooltip";
 import { isMintAddress } from "../shared/mint";
+import { walletFromPaste } from "../shared/walletPaste";
 import { verdictFor } from "../shared/verdict";
 import { siteMapNode } from "../map/siteMap";
 import { BOARD_COLUMNS, type BoardColumn } from "../content/columns";
@@ -1672,27 +1673,59 @@ function notLinkedNote(wallets: string[]): HTMLElement {
  * the wallets added here before that still wait to be linked.
  */
 function buddyWalletsSection(): HTMLElement {
-  const answer = buddy?.buddy ?? null;
-  const linked = (answer?.wallets ?? []).slice(1);
-  const waiting = notLinked(answer);
   const list = el("div", { className: "wallets" });
+  // Admins link and unlink by pasting an address (user decision 2026-12-16); everyone else signs
+  // with each wallet on TrenchScanner's Settings (Card 11), which the API holds to.
+  const admin = status?.aiReviews === true;
+  const said = el("p", { className: "note", hidden: true });
+  const say = (text: string | null, bad = false) => {
+    said.textContent = text ?? "";
+    said.hidden = text === null;
+    said.className = bad ? "note warn" : "note";
+  };
+  const reread = async () => {
+    const next = await send<BuddyRead>({ type: "buddy" });
+    if (next?.buddy) buddy = next;
+    fill();
+  };
+  const change = async (wallet: string, link: boolean) => {
+    const failed = await send<number | null>({ type: "buddyWallet", wallet, link });
+    if (failed === null) {
+      say(link ? `Linked ${shortWallet(wallet)}.` : `Unlinked ${shortWallet(wallet)}.`);
+      await reread();
+      return true;
+    }
+    say(walletProblem(failed, link), true);
+    return false;
+  };
   const fill = () => {
-    const rows = [
-      ...linked.map((wallet) =>
-        el(
+    const answer = buddy?.buddy ?? null;
+    const linked = (answer?.wallets ?? []).slice(1);
+    const waiting = notLinked(answer);
+    const rows: HTMLElement[] = [
+      ...linked.map((wallet) => {
+        const row = el(
           "div",
           { className: "row" },
           el("code", { textContent: shortWallet(wallet), title: wallet }),
           el("span", { className: "note", textContent: "Linked" }),
-        ),
-      ),
+        );
+        if (admin) {
+          const unlink = el("button", { className: "link", textContent: "Unlink" });
+          unlink.addEventListener("click", () => {
+            unlink.disabled = true;
+            void change(wallet, false).then((ok) => (unlink.disabled = ok));
+          });
+          row.append(unlink);
+        }
+        return row;
+      }),
       ...(answer ? waiting : tipPrefs.buddyWallets).map((wallet) => {
         const remove = el("button", { className: "link", textContent: "Remove" });
         remove.addEventListener("click", () => {
           tipPrefs = { ...tipPrefs, buddyWallets: tipPrefs.buddyWallets.filter((w) => w !== wallet) };
           void send({ type: "saveTooltip", prefs: tipPrefs });
-          rows.splice(rows.indexOf(row), 1);
-          list.replaceChildren(...rows);
+          row.remove();
         });
         const row = el(
           "div",
@@ -1707,15 +1740,55 @@ function buddyWalletsSection(): HTMLElement {
     list.replaceChildren(...rows);
   };
   fill();
-  return section(
-    "Trade Buddy wallets",
+  const parts: Node[] = [
     el("p", {
       className: "note",
-      textContent: `Your account's wallet is always followed. Link up to ${MAX_BUDDY_WALLETS} more (Axiom's, Terminal's, a bot's) on TrenchScanner's Settings to see their trades and PnL too.${answer ? "" : " Open Trade Buddy to see which are linked."}`,
+      textContent: admin
+        ? `Your account's wallet is always followed. As an admin you can link up to ${MAX_BUDDY_WALLETS} more by pasting an address or an explorer link.`
+        : `Your account's wallet is always followed. Link up to ${MAX_BUDDY_WALLETS} more (Axiom's, Terminal's, a bot's) on TrenchScanner's Settings to see their trades and PnL too.${buddy?.buddy ? "" : " Open Trade Buddy to see which are linked."}`,
     }),
     list,
-    linkWalletsButton(),
-  );
+  ];
+  if (admin) {
+    const input = el("input", {
+      type: "text",
+      placeholder: "Wallet address or explorer link",
+      spellcheck: false,
+    });
+    input.setAttribute("aria-label", "Wallet address to link");
+    input.autocomplete = "off";
+    const go = el("button", { type: "submit", className: "primary", textContent: "Link" });
+    const form = el("form", { className: "paste" }, input, go);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const pasted = walletFromPaste(input.value);
+      if ("problem" in pasted) {
+        say(pasted.problem, true);
+        return;
+      }
+      input.value = pasted.wallet;
+      go.disabled = true;
+      void change(pasted.wallet, true).then((ok) => {
+        go.disabled = false;
+        if (ok) input.value = "";
+      });
+    });
+    parts.push(form, said);
+  } else parts.push(linkWalletsButton());
+  return section("Trade Buddy wallets", ...parts);
+}
+
+/** Why the API refused an admin's link or unlink, in words. */
+function walletProblem(status: number, link: boolean): string {
+  if (status === 400) return "That isn't a wallet address TrenchScanner takes (or it's the account's own).";
+  if (status === 403) return "Only admins link by pasting. Link on TrenchScanner's Settings by signing.";
+  if (status === 404) return "That wallet wasn't linked.";
+  if (status === 409) return `${MAX_BUDDY_WALLETS} wallets are linked already. Unlink one first.`;
+  if (status === 429) return "Too many wallets linked today. Try again tomorrow.";
+  if (status === 401) return "TrenchScanner no longer takes this browser's key. Connect again.";
+  return link
+    ? "Couldn't reach TrenchScanner to link it. Try again."
+    : "Couldn't reach TrenchScanner. Try again.";
 }
 
 /** Rings: the reader's own limits, dimming or hiding board coins past them (user ask 2026-10-27). */
