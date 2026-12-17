@@ -4,6 +4,8 @@ import {
   type BuddyRead,
   type ChanceAnswer,
   type OpenAs,
+  PANEL_TABS,
+  type PanelTab,
   type ChanceCoin,
   type OverlayToken,
   type CoinAnswer,
@@ -81,8 +83,26 @@ const account = document.getElementById("account")!;
  * This page is the panel's own window (sw.ts openPopout, user ask 2026-12-16), not the side panel.
  * Both are the same page; the header's button swaps one for the other.
  */
-const popout = new URLSearchParams(location.search).has("popout");
+const params = new URLSearchParams(location.search);
+const popout = params.has("popout");
 document.body.classList.toggle("popout", popout);
+/**
+ * One tab alone in its own window (user ask 2026-12-17): no tab bar, the tab's name as a banner
+ * in its own colour, and the page title naming it, so its window is told apart in the taskbar.
+ */
+const solo: PanelTab | null = PANEL_TABS.find((t) => t === params.get("tab")) ?? null;
+const TAB_NAMES: Record<PanelTab, string> = {
+  alerts: "Alerts",
+  chance: "Second Chance",
+  buddy: "Trade Buddy",
+  coin: "Look up",
+  settings: "Settings",
+};
+if (solo) {
+  document.body.classList.add("solo");
+  document.body.dataset.tab = solo;
+  document.title = `${TAB_NAMES[solo]} · Trench Overlay`;
+}
 let openAs: OpenAs = popout ? "popout" : "sidebar";
 /**
  * The browser window to dock into: the last focused normal one, read ahead of the click, because
@@ -100,7 +120,7 @@ if (popout) {
   chrome.windows.onFocusChanged.addListener(readDockWindow);
 }
 
-let view: "alerts" | "chance" | "buddy" | "coin" | "settings" = "alerts";
+let view: PanelTab = solo ?? "alerts";
 /** Second Chance's list (user ask 2026-12-16), read while its tab shows. */
 let chanceList: ChanceAnswer | null = null;
 /** The lookup's coin and its answer (null while it is read). */
@@ -288,15 +308,23 @@ function tabs(): HTMLElement {
     });
     return button;
   };
-  return el(
-    "nav",
-    { className: "tabs" },
-    make("alerts", "Alerts"),
-    make("chance", "Second Chance"),
-    make("buddy", "Trade Buddy"),
-    make("coin", "Look up"),
-    make("settings", "Settings"),
-  );
+  if (solo)
+    return el(
+      "div",
+      { className: "solo-bar" },
+      el("span", { className: "pip" }),
+      el("span", { className: "name", textContent: TAB_NAMES[solo] }),
+    );
+  // Pops the tab showing out into a window of its own; the panel stays as it is.
+  const out = el("button", {
+    type: "button",
+    className: "tab-out",
+    title: `Open ${TAB_NAMES[view]} in its own window`,
+    textContent: "↗",
+  });
+  out.setAttribute("aria-label", `Open ${TAB_NAMES[view]} in its own window`);
+  out.addEventListener("click", () => void send({ type: "popout", tab: view }));
+  return el("nav", { className: "tabs" }, ...PANEL_TABS.map((id) => make(id, TAB_NAMES[id])), out);
 }
 
 function alertsView(saved: OverlaySettings): HTMLElement[] {
@@ -2040,7 +2068,9 @@ async function refresh(): Promise<void> {
   if (mode === "sidebar" || mode === "popout") openAs = mode;
   applyColors();
   // A page's Look up opened the panel: it opens on that coin.
-  const pending = status?.connected ? await send<string | null>({ type: "pendingCoin" }) : null;
+  // A tab alone in its window keeps to that tab: only the panel or Look up's own window takes it.
+  const takesCoin = solo === null || solo === "coin";
+  const pending = status?.connected && takesCoin ? await send<string | null>({ type: "pendingCoin" }) : null;
   if (pending && isMintAddress(pending)) {
     view = "coin";
     void lookUp(pending);
@@ -2066,13 +2096,19 @@ chrome.runtime.onMessage.addListener((message: unknown, sender) => {
   }
   // A page's Look up while the panel is open.
   const m = message as { type?: unknown; mint?: unknown } | null;
-  if (m?.type === "openCoin" && typeof m.mint === "string" && isMintAddress(m.mint) && status?.connected) {
+  if (
+    m?.type === "openCoin" &&
+    typeof m.mint === "string" &&
+    isMintAddress(m.mint) &&
+    status?.connected &&
+    (solo === null || solo === "coin")
+  ) {
     void send({ type: "pendingCoin" });
     view = "coin";
     void lookUp(m.mint);
   }
   if ((message as { type?: unknown } | null)?.type === "connected") {
-    view = "alerts";
+    view = solo ?? "alerts";
     feed = null;
     buddy = null;
     seen = null;
@@ -2105,6 +2141,7 @@ function swapButton(): HTMLButtonElement {
   });
   return button;
 }
-account.after(swapButton());
+// A tab's own window has no sidebar to swap with.
+if (!solo) account.after(swapButton());
 
 void refresh();

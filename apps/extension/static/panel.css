@@ -1319,3 +1319,80 @@ body.popout #app {
   max-width: 560px;
   margin: 0 auto;
 }
+
+/* Each tab in a window of its own (user ask 2026-12-17): its own colour, a pixel banner with its
+   name, and a faint glow of that colour behind the page. The tab bar's last button pops one out. */
+body {
+  --tab: var(--model);
+}
+body[data-tab="chance"] {
+  --tab: var(--gold);
+}
+body[data-tab="buddy"] {
+  --tab: var(--good);
+}
+body[data-tab="coin"] {
+  --tab: var(--filter);
+}
+body[data-tab="settings"] {
+  --tab: var(--soft);
+}
+body.solo {
+  background:
+    radial-gradient(120% 60% at 50% -10%, color-mix(in srgb, var(--tab) 14%, transparent), transparent 70%)
+      fixed,
+    var(--bg);
+}
+body.solo .head {
+  background: transparent;
+  backdrop-filter: blur(6px);
+}
+body.solo .head .logo {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tab) 60%, transparent);
+  border-radius: 7px;
+}
+.solo-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 12px 10px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--tab) 35%, var(--edge));
+  border-radius: 10px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tab) 12%, var(--card)), var(--card) 70%);
+  box-shadow: 0 0 18px -6px color-mix(in srgb, var(--tab) 50%, transparent);
+}
+.solo-bar .pip {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--tab);
+  box-shadow: 0 0 8px var(--tab);
+}
+.solo-bar .name {
+  font: 12px var(--px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.tabs .tab-out {
+  position: sticky;
+  right: 0;
+  box-shadow: -12px 0 10px 2px var(--bg);
+  flex: none;
+  margin-left: auto;
+  align-self: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1;
+}
+.tabs .tab-out:hover {
+  color: #fff;
+  border-color: var(--model);
+}

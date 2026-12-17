@@ -518,6 +518,18 @@ describe("sidebar or popout", () => {
     await send(onMessage, { type: "popout" }, panel);
     expect(chromeMock.windows.create).toHaveBeenCalledTimes(1);
     expect(chromeMock.windows.update).toHaveBeenCalledWith(50, { focused: true });
+    // A tab alone gets a window of its own, beside the panel's.
+    chromeMock.windows.create.mockResolvedValueOnce({ id: 60, tabs: [] });
+    await send(onMessage, { type: "popout", tab: "chance" }, panel);
+    expect(chromeMock.windows.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: `${EXT_URL}panel.html?popout=1&tab=chance`, type: "popup" }),
+    );
+    await send(onMessage, { type: "popout", tab: "chance" }, panel);
+    expect(chromeMock.windows.create).toHaveBeenCalledTimes(2);
+    expect(chromeMock.windows.update).toHaveBeenLastCalledWith(60, { focused: true });
+    // Not a tab: the whole panel's window.
+    await send(onMessage, { type: "popout", tab: "nope" as never }, panel);
+    expect(chromeMock.windows.create).toHaveBeenCalledTimes(2);
     expect(await send(onMessage, { type: "openAs", mode: "sidebar" }, panel)).toBe("sidebar");
     expect(behavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: true });
   });

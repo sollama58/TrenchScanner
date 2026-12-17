@@ -25,6 +25,7 @@ import type {
   CoinAnswer,
   FeedAnswer,
   OpenAs,
+  PanelTab,
   OverlaySettings,
   OverlayToken,
   PanelRequest,
@@ -38,6 +39,7 @@ import type {
   Status,
   WindowSetup,
 } from "./shared/types";
+import { PANEL_TABS } from "./shared/types";
 
 /**
  * The service worker: the only part that holds the key or touches the network, and only
@@ -207,26 +209,41 @@ async function setOpenAs(mode: OpenAs | undefined): Promise<OpenAs> {
   return openAs;
 }
 
-/** The panel's window: brought forward when open, else opened. One at a time. */
+/**
+ * The panel's window, or one tab's alone (user ask 2026-12-17): brought forward when open, else
+ * opened. One window per tab, and one for the whole panel; their ids are kept for the session.
+ */
 const POPOUT_SIZE = { width: 420, height: 780 };
-async function openPopout(): Promise<void> {
-  const { popoutWindow } = await chrome.storage.session.get("popoutWindow");
-  if (typeof popoutWindow === "number") {
-    const open = await chrome.windows.get(popoutWindow).catch(() => null);
+const TAB_SIZES: Record<PanelTab, { width: number; height: number }> = {
+  alerts: { width: 400, height: 760 },
+  chance: { width: 400, height: 680 },
+  buddy: { width: 420, height: 760 },
+  coin: { width: 460, height: 780 },
+  settings: { width: 400, height: 720 },
+};
+async function openPopout(tab?: unknown): Promise<void> {
+  const solo = PANEL_TABS.find((t) => t === tab) ?? null;
+  const slot = solo ?? "panel";
+  const { popouts } = await chrome.storage.session.get("popouts");
+  const ids: Record<string, number> =
+    popouts && typeof popouts === "object" ? { ...(popouts as Record<string, number>) } : {};
+  const known = ids[slot];
+  if (typeof known === "number") {
+    const open = await chrome.windows.get(known).catch(() => null);
     if (open) {
-      await chrome.windows.update(popoutWindow, { focused: true }).catch(() => undefined);
+      await chrome.windows.update(known, { focused: true }).catch(() => undefined);
       return;
     }
   }
   const made = await chrome.windows
     .create({
-      url: chrome.runtime.getURL("panel.html?popout=1"),
+      url: chrome.runtime.getURL(solo ? `panel.html?popout=1&tab=${solo}` : "panel.html?popout=1"),
       type: "popup",
       focused: true,
-      ...POPOUT_SIZE,
+      ...(solo ? TAB_SIZES[solo] : POPOUT_SIZE),
     })
     .catch(() => undefined);
-  if (made?.id !== undefined) await chrome.storage.session.set({ popoutWindow: made.id });
+  if (made?.id !== undefined) await chrome.storage.session.set({ popouts: { ...ids, [slot]: made.id } });
 }
 
 // Fires only while the side panel doesn't open on the click, so only in popout mode.
@@ -1008,7 +1025,7 @@ async function handle(request: PanelRequest): Promise<unknown> {
     case "openAs":
       return setOpenAs(request.mode);
     case "popout":
-      await openPopout();
+      await openPopout(request.tab);
       return true;
     case "windowSetup":
       return { settings: await currentSettings(), tooltip: await tooltipPrefs() } satisfies WindowSetup;
