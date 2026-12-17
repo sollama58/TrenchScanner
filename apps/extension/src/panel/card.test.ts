@@ -93,11 +93,19 @@ describe("panel cards", () => {
 
 describe("the lookup and the card's safety line (user ask 2026-10-25)", () => {
   it("reads a coin from an address or a link, and lists its tagged top holders", async () => {
-    const { mintFrom, holderList } = await import("./coin");
+    const { coinFrom, holderList } = await import("./coin");
+    const { poolsOf } = await import("../content/coinPools");
     const mint = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
-    expect(mintFrom(` ${mint} `)).toBe(mint);
-    expect(mintFrom(`https://axiom.trade/meme/${mint}?chain=sol`)).toBe(mint);
-    expect(mintFrom("not a coin")).toBeNull();
+    expect(coinFrom(` ${mint} `)).toEqual({ mint });
+    expect(coinFrom(`https://axiom.trade/t/${mint}`)).toEqual({ mint });
+    expect(coinFrom(`https://gmgn.ai/sol/token/${mint}`)).toEqual({ mint });
+    // Axiom's /meme/ and Terminal's links name a pool: the coin it belongs to when the panel knows
+    // it, else the pool, never looked up as if it were the coin (bug scan 2026-12-16).
+    const curve = poolsOf(mint)[0]!;
+    expect(coinFrom(`https://axiom.trade/meme/${curve}?chain=sol`, [mint])).toEqual({ mint });
+    expect(coinFrom(`https://trade.padre.gg/trade/solana/${curve}`, [mint])).toEqual({ mint });
+    expect(coinFrom(`https://axiom.trade/meme/${curve}?chain=sol`)).toEqual({ pool: curve });
+    expect(coinFrom("not a coin")).toBeNull();
     const map = {
       mint,
       holders: [
@@ -138,17 +146,26 @@ describe("the lookup and the card's safety line (user ask 2026-10-25)", () => {
 });
 
 describe("the alerts' scorecard", () => {
-  it("counts the alerts, the ones that reached 2x at their peak, the best and the median", () => {
-    const at = (mcapUsd: number, peakMcapUsd: number | undefined, live: number) =>
-      token({ symbol: `X${mcapUsd}`, liveMcapUsd: live, modelCalls: [{ ...call, mcapUsd, peakMcapUsd }] });
+  it("counts graded wins (2x in 15 minutes before the stop), the ones still grading, the best and the median", () => {
+    const at = (mcapUsd: number, peakMcapUsd: number | undefined, live: number, win?: boolean | null) =>
+      token({
+        symbol: `X${mcapUsd}`,
+        liveMcapUsd: live,
+        modelCalls: [{ ...call, mcapUsd, peakMcapUsd, win }],
+      });
+    // The first peaked at 3x but too late or after the stop: a miss, not a win.
     const box = scorecard([
-      at(4_000, 12_000, 5_000),
-      at(10_000, 15_000, 9_000),
-      at(8_000, undefined, 4_000),
+      at(4_000, 12_000, 5_000, false),
+      at(10_000, 25_000, 9_000, true),
+      at(8_000, undefined, 4_000, null),
     ])!;
     const cells = [...box.querySelectorAll(".stat")].map((c) => c.textContent);
-    expect(cells).toEqual(["1 of 3 reached 2xalerts, 6h · median peak 1.5x", "3.0xbest, X4000"]);
-    expect(box.querySelector(".ring")?.textContent).toBe("1/3");
+    expect(cells).toEqual(["1 of 2 won2x in 15m · 1 grading · median peak 2.5x", "3.0xbest peak, X4000"]);
+    expect(box.querySelector(".ring")?.textContent).toBe("1/2");
+    // Nothing graded yet (or an API from before the verdict): said so, not "0 won".
+    const fresh = scorecard([at(4_000, 9_000, 5_000)])!;
+    expect(fresh.querySelector(".ring")?.textContent).toBe("…");
+    expect(fresh.querySelector(".stat b")?.textContent).toBe("1 alert grading");
     expect(scorecard([token()])).toBeNull();
   });
 });

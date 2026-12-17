@@ -1,3 +1,4 @@
+import { poolsOf } from "../content/coinPools";
 import { holderTags } from "../shared/holders";
 import { isMintAddress, mintsIn } from "../shared/mint";
 import type { OverlayBubbleMap } from "../shared/types";
@@ -10,11 +11,32 @@ import type { OverlayBubbleMap } from "../shared/types";
 /** How many of the map's top holders the list shows. */
 export const HOLDERS_SHOWN = 20;
 
-/** The coin a pasted text names: an address, or a link with one (a site's coin page). */
-export function mintFrom(text: string): string | null {
+/**
+ * Axiom's /meme/ and Terminal's /trade/solana/ links name the coin's pool (its Pump.fun curve or
+ * PumpSwap pool), not the coin. Axiom's /t/ links and every other site's name the coin itself.
+ */
+const POOL_LINK =
+  /(?:axiom\.trade\/meme|padre\.gg\/trade\/solana)\/([1-9A-HJ-NP-Za-km-z]{32,44})(?![1-9A-HJ-NP-Za-km-z])/;
+
+/**
+ * The coin a pasted text names: an address, or a link with one (a site's coin page). A pool link
+ * is matched against the coins the panel already knows by their pools (coinPools.ts); one it
+ * can't match comes back as `pool`, to be said so, not looked up as if it were the coin (bug scan
+ * 2026-12-16: an Axiom /meme/ link looked up the pool and answered "not tracked").
+ */
+export function coinFrom(
+  text: string,
+  known: readonly string[] = [],
+): { mint: string } | { pool: string } | null {
   const t = text.trim();
-  if (isMintAddress(t)) return t;
-  return mintsIn(t)[0] ?? null;
+  if (isMintAddress(t)) return { mint: t };
+  const pool = POOL_LINK.exec(t)?.[1];
+  if (pool && isMintAddress(pool)) {
+    const mint = known.find((m) => m === pool || poolsOf(m).includes(pool));
+    return mint ? { mint } : { pool };
+  }
+  const mint = mintsIn(t)[0];
+  return mint ? { mint } : null;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {

@@ -454,6 +454,30 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   and ones unlisted for 7 hours (the feed reaches back 6) are dropped every 10 minutes, so a coin
   still listed is never toasted twice (`content/toasts.ts`).
 
+0.21.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **A key turned away reads as refused everywhere.** The API answers 403 when an account's access
+  lapsed or an admin key passed its 7 days. The feed marked that refused, but Look up's card, the
+  board pills, the safety screen, the mini maps and Second Chance marked only 401, so a lapsed
+  account read as offline there. They all use `isRefusal` in `sw.ts` now, and Look up says to
+  connect again.
+
+0.20.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **Look up reads a pool link as a pool.** Axiom's /meme/ and Terminal's /trade/solana/ links name
+  the coin's Pump.fun curve or PumpSwap pool, not the coin, and Look up took that address for the
+  coin and answered "not tracked". It now matches the pool against the coins the panel knows (the
+  feed, Second Chance, Trade Buddy) by their pools (`content/coinPools.ts`), and otherwise says
+  it's a pool link and asks for the contract address (`coinFrom` in `panel/coin.ts`).
+
+0.19.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **The scorecard counts wins as the project does**: 2x within 15 minutes of the alert, before a
+  -50% stop, from each alert's graded verdict (the API's new `win` on model calls and filter
+  matches, `CuratedAlert.hit2xIn1h` and `Match.hit2xIn1h`). It counted any peak at 2x at any time,
+  so slow runs and runs after a stop-out read as wins. Alerts aren't graded until their 30-minute
+  window closes; those show as "grading". The median and best stay peaks, and say so.
+
 0.18.0 (user ask 2026-12-17):
 
 - **Each tab in a window of its own.** The ↗ button at the end of the tab bar opens the tab showing
