@@ -415,6 +415,11 @@ export type ContentRequest =
   | { type: "holders"; mint: string }
   /** The tooltip's Snooze: hides the coin's ring, pill and alerts for a while. */
   | { type: "snooze"; mint: string; minutes: number }
+  /**
+   * Claims an alert's toast: true for the first tab to ask only, so it toasts once across tabs
+   * and windows (shared/toastClaims.ts).
+   */
+  | { type: "toastClaim"; key: string }
   /** Second Chance: the coin page the reader has open (null for none), every few seconds while shown. */
   | { type: "viewing"; mint: string | null }
   /** The tooltip's Look up: opens the side panel on the coin. */

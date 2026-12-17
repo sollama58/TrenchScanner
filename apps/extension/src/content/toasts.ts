@@ -2,6 +2,7 @@ import { siteUrl, trenchUrl } from "../panel/card";
 import { pillSegments, type PillSegment } from "../shared/pill";
 import { colorsOf, colorVars, snoozed, toastPartOn, type TooltipPrefs } from "../shared/tooltip";
 import { hitWords } from "../shared/chance";
+import { freshAlert } from "../shared/toastClaims";
 import type {
   ChanceHit,
   FeedAnswer,
@@ -17,7 +18,9 @@ import { verdictFor } from "../shared/verdict";
  * reader's feed, read from the side panel's own feed through the service worker. Off until turned
  * on in Settings; which alerts, where, how long, what it says, the sound and the click are all the
  * reader's. Alerts already in the feed when the page opens are taken as seen, so a reload never
- * replays them. Token text is written with textContent only.
+ * replays them. An alert toasts once across every open tab and window, and only while it is fresh
+ * (user report 2026-12-17: each tab toasted it, a background tab when it was next opened). Token
+ * text is written with textContent only.
  */
 
 /** How often the feed is asked about while toasts are on and the page shows. */
@@ -65,6 +68,11 @@ const CSS = `
 export interface ToastDeps {
   alerts(): Promise<FeedAnswer | null>;
   totals(mint: string): Promise<OverlayBubbleTotals | null>;
+  /**
+   * Claims a coin's toast from the service worker: true for the first tab to ask only, so one
+   * alert toasts once across every open tab and window (shared/toastClaims.ts). Absent: always.
+   */
+  claim?(key: string): Promise<boolean>;
 }
 
 interface Shown {
@@ -154,7 +162,7 @@ export class Toasts {
         const known = this.seen.has(key);
         this.seen.set(key, now);
         if (known) continue;
-        if (!pick && this.passes(token, call.calibratedPct))
+        if (!pick && freshAlert(call.at, now) && this.passes(token, call.calibratedPct))
           pick = { token, kind: "model", label: call.name ?? call.model };
       }
       for (const match of token.filterMatches) {
@@ -162,7 +170,8 @@ export class Toasts {
         const known = this.seen.has(key);
         this.seen.set(key, now);
         if (known) continue;
-        if (!pick && this.prefs.toast.filters) pick = { token, kind: "filter", label: match.filterName };
+        if (!pick && freshAlert(match.at, now) && this.prefs.toast.filters)
+          pick = { token, kind: "filter", label: match.filterName };
       }
       const wasToasted = this.toasted.has(token.mint);
       if (wasToasted) this.toasted.set(token.mint, now);
@@ -201,6 +210,8 @@ export class Toasts {
   }
 
   private async show(token: OverlayToken, kind: "model" | "filter", label: string): Promise<void> {
+    // Another tab (or window) already toasted this coin: it isn't shown twice.
+    if (this.deps.claim && !(await this.deps.claim(`alert:${token.mint}`))) return;
     const t = this.prefs.toast;
     const parts = t.parts.order.filter((p) => toastPartOn(p, t.parts));
     let totals: OverlayBubbleTotals | null | undefined;

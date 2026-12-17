@@ -105,6 +105,7 @@ async function main(): Promise<void> {
     {
       alerts: () => ask<FeedAnswer>({ type: "alerts" }),
       totals: (mint) => ask<OverlayBubbleTotals>({ type: "totals", mint }),
+      claim: async (key) => (await ask<boolean>({ type: "toastClaim", key })) === true,
     },
     tooltip,
     settings,
@@ -126,8 +127,13 @@ async function main(): Promise<void> {
   teardown.push(() => window.clearInterval(watchdog));
 
   // The popup saved new settings: the worker broadcasts them to every tab it serves.
-  chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+  chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     if (sender.id !== chrome.runtime.id) return;
+    // Second Chance asks what this tab shows before it tells of a move (sw.ts pageStates).
+    if ((message as { type?: unknown }).type === "pageState") {
+      sendResponse(viewing.state());
+      return;
+    }
     const m = message as {
       type?: string;
       settings?: OverlaySettings;
@@ -151,7 +157,7 @@ async function main(): Promise<void> {
       toasts.apply(tooltip, settings);
       viewing.applyPrefs(tooltip);
     }
-    // Second Chance: a coin the reader viewed moved. Shown on the page the reader is looking at.
+    // Second Chance: a coin the reader viewed moved. The worker sends it to one showing tab only.
     const hit = (message as { hit?: ChanceHit }).hit;
     if (m.type === "chanceHit" && hit && document.visibilityState === "visible") toasts.chance(hit);
   });

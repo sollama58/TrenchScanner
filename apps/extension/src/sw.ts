@@ -14,6 +14,7 @@ import {
 import { firstAlert } from "./shared/verdict";
 import { siteUrl, tradeWindowUrl, trenchUrl } from "./panel/card";
 import { hitWords, liveCoins, noteView, readCoins, shownCoins } from "./shared/chance";
+import { chanceTarget, claimToast, type PageState, type ToastClaims } from "./shared/toastClaims";
 import type {
   ChanceAnswer,
   ChanceCoin,
@@ -185,6 +186,54 @@ async function tooltipPrefs(): Promise<TooltipPrefs> {
 function tellRingTabs(message: object): void {
   for (const tabId of ringTabs)
     void chrome.tabs.sendMessage(tabId, message).catch(() => ringTabs.delete(tabId));
+}
+
+/**
+ * Alert toasts' claims (shared/toastClaims.ts): the first tab to claim a coin's toast shows it, and
+ * no other. Kept in session storage so a worker that sleeps and wakes still knows; one at a time,
+ * so two tabs asking together can't both be granted.
+ */
+let toastClaims: Promise<ToastClaims> | null = null;
+let claimWork: Promise<unknown> = Promise.resolve();
+
+function claimToastFor(key: unknown): Promise<boolean> {
+  if (typeof key !== "string" || key.length > 100) return Promise.resolve(false);
+  const run = claimWork.then(async () => {
+    toastClaims ??= chrome.storage.session
+      .get("toastClaims")
+      .then((got) =>
+        got.toastClaims && typeof got.toastClaims === "object" ? (got.toastClaims as ToastClaims) : {},
+      )
+      .catch(() => ({}));
+    const { granted, claims } = claimToast(await toastClaims, key, Date.now());
+    toastClaims = Promise.resolve(claims);
+    if (granted) await chrome.storage.session.set({ toastClaims: claims }).catch(() => undefined);
+    return granted;
+  });
+  claimWork = run.catch(() => undefined);
+  return run.catch(() => false);
+}
+
+/** What each open ring tab shows, asked when a Second Chance coin moves; a tab that can't say is left out. */
+async function pageStates(): Promise<PageState[]> {
+  const asked = [...ringTabs].map(async (tabId): Promise<PageState | null> => {
+    const answer = await Promise.race([
+      chrome.tabs.sendMessage(tabId, { type: "pageState" }).catch(() => {
+        ringTabs.delete(tabId);
+        return null;
+      }),
+      new Promise<null>((r) => setTimeout(() => r(null), 1_000)),
+    ]);
+    const a = answer as { mint?: unknown; visible?: unknown; focused?: unknown } | null;
+    if (!a || typeof a !== "object") return null;
+    return {
+      tabId,
+      mint: typeof a.mint === "string" ? a.mint : null,
+      visible: a.visible === true,
+      focused: a.focused === true,
+    };
+  });
+  return (await Promise.all(asked)).filter((s): s is PageState => s !== null);
 }
 
 /**
@@ -889,7 +938,13 @@ async function readChance(listed?: ChanceCoin[]): Promise<void> {
   }
   const { coins: next, hits } = readCoins(coins, answer.tokens, prefs, Date.now());
   await saveChance(next);
+  if (hits.length === 0 || (!prefs.notify && !prefs.toast)) return;
+  const states = await pageStates();
   for (const hit of hits) {
+    // The coin's page is in front of the reader (user ask 2026-12-17): they see it move, so no
+    // toast and no notification. Its level still counts as told, so it isn't told later.
+    const { watching, tabId } = chanceTarget(states, hit.mint);
+    if (watching) continue;
     const { title, message } = hitWords(hit, Date.now());
     const site = next.find((c) => c.mint === hit.mint)?.site ?? "axiom";
     if (prefs.notify)
@@ -899,7 +954,9 @@ async function readChance(listed?: ChanceCoin[]): Promise<void> {
         title: `Second Chance · ${title}`,
         message,
       });
-    if (prefs.toast) tellRingTabs({ type: "chanceHit", hit });
+    // One tab toasts it, not every open one (user report 2026-12-17).
+    if (prefs.toast && tabId !== null)
+      void chrome.tabs.sendMessage(tabId, { type: "chanceHit", hit }).catch(() => undefined);
   }
 }
 
@@ -1188,6 +1245,8 @@ async function handleContent(
     case "snooze":
       await snooze(request.mint, request.minutes);
       return { ok: true };
+    case "toastClaim":
+      return claimToastFor(request.key);
     case "viewing":
       await viewing(request.mint, site);
       return { ok: true };

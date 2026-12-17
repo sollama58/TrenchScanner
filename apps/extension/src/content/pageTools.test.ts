@@ -106,6 +106,33 @@ describe("on-page alerts", () => {
   });
 });
 
+describe("on-page alerts across tabs (user report 2026-12-17)", () => {
+  it("show only when this tab wins the coin's claim, and never for a stale alert", async () => {
+    document.documentElement.querySelectorAll("trench-overlay-toasts").forEach((n) => n.remove());
+    const claimed = new Set<string>();
+    const claim = async (key: string) => !claimed.has(key) && !!claimed.add(key);
+    const make = () =>
+      new Toasts(
+        "axiom",
+        { alerts: async () => null, totals: async () => null, claim },
+        cleanTooltip({ toast: { enabled: true } }),
+        DEFAULT_SETTINGS,
+      );
+    const [one, two] = [make(), make()];
+    one.receive([]);
+    two.receive([]);
+    one.receive([token({ mint: A, modelCalls: [call("m", 50)] })]);
+    two.receive([token({ mint: A, modelCalls: [call("m", 50)] })]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelectorAll("trench-overlay-toasts").length).toBe(1);
+
+    const show = vi.spyOn(two as unknown as { show: () => Promise<void> }, "show").mockResolvedValue();
+    const old = { ...call("m", 50), at: new Date(Date.now() - 10 * 60_000).toISOString() };
+    two.receive([token({ mint: B, modelCalls: [old] })]);
+    expect(show).not.toHaveBeenCalled();
+  });
+});
+
 describe("on-page alerts' memory", () => {
   it("forgets alerts the feed stopped listing hours ago, and never toasts one still listed twice", () => {
     const t = new Toasts(

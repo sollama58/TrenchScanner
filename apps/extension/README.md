@@ -447,6 +447,16 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.30.0 (user report 2026-12-17):
+
+- **An alert toasts once, in one tab.** Every open Axiom, Terminal or GMGN tab read the feed on its
+  own, so each one showing toasted the same alert, and a background tab toasted it when next
+  opened. A tab now claims a coin's toast from the worker first and only the first claim shows,
+  and an alert over 3 minutes old no longer toasts.
+- **Second Chance tells a move to one tab, and not at all while you watch the coin.** Its toast
+  goes to the showing tab in the focused window only, and a coin whose page is in front of you
+  gets no toast and no notification.
+
 0.29.0 (user report 2026-12-17):
 
 - **Second Chance's "viewed at" cap is the price when the coin was opened.** A coin with no base
