@@ -695,13 +695,6 @@ function chanceView(settings: OverlaySettings): HTMLElement[] {
     card.classList.add("chance", "compact");
     card.dataset.mint = coin.mint;
     if (coin.hit > 0) card.classList.add("hit");
-    if (coin.untracked)
-      card.querySelector(".hero")?.after(
-        el("p", {
-          className: "note",
-          textContent: "TrenchScanner doesn't track this coin, so it can't be followed.",
-        }),
-      );
     const forget = el("button", { type: "button", className: "ca", textContent: "Stop following" });
     forget.addEventListener("click", () => {
       if (chanceList)

@@ -31,6 +31,15 @@ export function liveCoins(coins: readonly ChanceCoin[], prefs: ChancePrefs, now:
 }
 
 /**
+ * The coins the panel lists (user ask 2026-12-17): those TrenchScanner has a market cap for. One it
+ * doesn't track stays in the kept list, unlisted and unalerted, and is read again with the rest, so
+ * it shows from the read that first finds it tracked, measured from that read's market cap.
+ */
+export function shownCoins(coins: readonly ChanceCoin[]): ChanceCoin[] {
+  return coins.filter((c) => c.baseMcapUsd !== null);
+}
+
+/**
  * A look at a coin's page: a new coin starts followed at the top of the list; one already followed
  * stays followed for the window from this look, and goes back to the top only once
  * CHANCE_REFRESH_MS has passed since it last went there. Its first look's market cap stays its base.

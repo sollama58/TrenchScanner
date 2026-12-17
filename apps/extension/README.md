@@ -447,6 +447,12 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.28.0 (user ask 2026-12-17):
+
+- **Second Chance lists only coins TrenchScanner tracks.** A coin it doesn't track is no longer
+  shown with a blank card; it is kept and read again with the rest, and shows from the read that
+  first finds it tracked, measured from that market cap.
+
 0.27.0 (user ask 2026-12-17):
 
 - **Trade Buddy opens on its coins.** The six tiles of the last day's result, sold, held, win rate,
