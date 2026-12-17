@@ -99,13 +99,16 @@ export const api = {
   /** One coin's card for the panel's lookup: null when the scanner never stored it. */
   token: (key: string, mint: string) =>
     call<{ token: OverlayToken | null }>(key, "GET", `/token/${encodeURIComponent(mint)}`),
-  /** The stats of up to 100 coins on a board (no calls, matches or AI review). */
-  stats: (key: string, mints: string[]) =>
+  /**
+   * The stats of up to 100 coins on a board (no calls, matches or AI review). `fresh` names coins
+   * just opened whose price the API looks up now (Second Chance's first look); older APIs ignore it.
+   */
+  stats: (key: string, mints: string[], fresh: string[] = []) =>
     call<{ tokens: Record<string, Omit<OverlayToken, "modelCalls" | "filterMatches" | "ai">> }>(
       key,
       "POST",
       "/stats",
-      { mints },
+      fresh.length > 0 ? { mints, fresh } : { mints },
     ),
   /** Trade Buddy, with the reader's other wallets followed too (up to three). */
   buddy: (key: string, wallets: readonly string[] = []) =>

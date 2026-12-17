@@ -926,6 +926,7 @@ export async function buildServer(
     viewStamps,
     holderWrites: matchStream,
     snapshotWrites: matchStream,
+    liveRefresher,
   });
   // Telegram alerts: link codes and chats for the signed-in account, and the bot's webhook.
   await app.register(registerTelegramRoutes, { prefix: "/telegram", env, liveRefresher });
