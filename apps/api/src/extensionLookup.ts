@@ -109,6 +109,11 @@ export interface OverlayModelCall {
   mcapUsd: number;
   /** The highest market cap seen since the call (the track record's peak); null before one. */
   peakMcapUsd: number | null;
+  /**
+   * The goal metric's verdict (CuratedAlert.hit2xIn1h): 2x within 15 minutes, before a -50% stop
+   * (curation/labels.ts). Null until graded, when the 30-minute label window closes.
+   */
+  win: boolean | null;
 }
 
 export interface OverlayFilterMatch {
@@ -118,6 +123,8 @@ export interface OverlayFilterMatch {
   mcapUsd: number | null;
   /** The highest market cap seen since the match; null before one. */
   peakMcapUsd: number | null;
+  /** The goal metric's verdict for the match (Match.hit2xIn1h); null until graded. */
+  win: boolean | null;
 }
 
 export interface OverlayAiReview {
@@ -325,6 +332,7 @@ async function loadShared(mints: string[], now: number): Promise<Map<string, Sha
         anchorMcapUsd: true,
         liveMcapUsd: true,
         peakMcapUsd: true,
+        hit2xIn1h: true,
       },
     }),
     prisma.aiReview.findMany({
@@ -349,6 +357,7 @@ async function loadShared(mints: string[], now: number): Promise<Map<string, Sha
       // anchor runs 45-60 s behind the market (audit 2026-10-27, EX-7). Grades still use the anchor.
       mcapUsd: c.liveMcapUsd ?? c.anchorMcapUsd,
       peakMcapUsd: c.peakMcapUsd,
+      win: c.hit2xIn1h,
     });
     callsByToken.set(c.tokenId, list);
   }
@@ -515,6 +524,7 @@ export async function lookupOverlay(
             matchedAt: true,
             alertMcapUsd: true,
             peakMcapUsd: true,
+            hit2xIn1h: true,
             filter: { select: { id: true, name: true } },
           },
         });
@@ -529,6 +539,7 @@ export async function lookupOverlay(
       at: m.matchedAt.toISOString(),
       mcapUsd: m.alertMcapUsd,
       peakMcapUsd: m.peakMcapUsd,
+      win: m.hit2xIn1h,
     });
     matchesByToken.set(m.tokenId, list);
   }

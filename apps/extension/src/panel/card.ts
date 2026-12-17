@@ -367,31 +367,49 @@ export function tokenCard(
  */
 export function scorecard(tokens: readonly OverlayToken[]): HTMLElement | null {
   const runs = tokens.flatMap((token) => {
-    const at = firstAlert(token)?.mcapUsd ?? null;
-    if (at === null || at <= 0) return [];
+    const first = firstAlert(token);
+    const at = first?.mcapUsd ?? null;
+    if (!first || at === null || at <= 0) return [];
     const now = token.liveMcapUsd ?? token.stats?.marketCapUsd ?? 0;
     const peaks = [...token.modelCalls, ...token.filterMatches].map((a) => a.peakMcapUsd ?? 0);
-    return [{ token, x: Math.max(now, ...peaks) / at }];
+    return [{ token, x: Math.max(now, ...peaks) / at, win: first.win ?? null }];
   });
   if (runs.length === 0) return null;
   const sorted = runs.map((r) => r.x).sort((a, b) => a - b);
   const mid = sorted.length / 2;
   const median = sorted.length % 2 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
   const best = runs.reduce((a, b) => (b.x > a.x ? b : a));
-  const doubled = runs.filter((r) => r.x >= 2).length;
-  // The HUD's summary (user pick 2026-12-16): a ring of the share that reached 2x, the counts and
-  // the median beside it, the best run on the right.
+  // Wins as the project counts them (bug scan 2026-12-16, user pick 2026-12-17): the alert's own
+  // graded verdict, 2x within 15 minutes before a -50% stop (curation/labels.ts). It read "reached
+  // 2x" from the peak at any time since, which counted slow runs and runs after a stop-out as
+  // wins. An alert isn't graded until its 30-minute window closes, so those are counted apart.
+  const graded = runs.filter((r) => r.win !== null);
+  const won = graded.filter((r) => r.win === true).length;
+  const grading = runs.length - graded.length;
+  // The HUD's summary (user pick 2026-12-16): a ring of the share that won, the counts and the
+  // median peak beside it, the best run on the right.
   const box = el("div", "score");
   const ring = el("div", "ring");
-  ring.style.setProperty("--p", `${((doubled / runs.length) * 100).toFixed(1)}%`);
-  ring.append(el("b", "", `${doubled}/${runs.length}`));
+  ring.style.setProperty("--p", graded.length ? `${((won / graded.length) * 100).toFixed(1)}%` : "0%");
+  ring.append(el("b", "", graded.length ? `${won}/${graded.length}` : "…"));
+  ring.title = "2x within 15 minutes of the alert, before a 50% drop";
   const text = el("div", "stat");
   text.append(
-    el("b", doubled > 0 ? "up" : "", `${doubled} of ${runs.length} reached 2x`),
-    el("span", "", `alerts, 6h · median peak ${median.toFixed(1)}x`),
+    el(
+      "b",
+      won > 0 ? "up" : "",
+      graded.length
+        ? `${won} of ${graded.length} won`
+        : `${runs.length} alert${runs.length === 1 ? "" : "s"} grading`,
+    ),
+    el(
+      "span",
+      "",
+      `2x in 15m${grading && graded.length ? ` · ${grading} grading` : ""} · median peak ${median.toFixed(1)}x`,
+    ),
   );
   const top = el("div", `stat best ${best.x >= 2 ? "up" : ""}`.trim());
-  top.append(el("b", "", `${best.x.toFixed(1)}x`), el("span", "", `best, ${best.token.symbol ?? "?"}`));
+  top.append(el("b", "", `${best.x.toFixed(1)}x`), el("span", "", `best peak, ${best.token.symbol ?? "?"}`));
   box.append(ring, text, top);
   return box;
 }
