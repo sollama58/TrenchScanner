@@ -447,6 +447,15 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.23.0 (user ask 2026-12-17, design "C · Ring"):
+
+- **A condensed bubble map on every tab, by default.** Alerts, Second Chance, Trade Buddy, Look up
+  and the coin window show each coin's map as a ring of its top holders' supply by mark round the
+  largest holders, with each mark's share two to a line beside it: dev, linked, bundled, KOL
+  bundles, launch blocks 0 and 1, washed, snipers, empty and fresh wallets, and exchange-funded.
+  "Expand full bubble map" (or a click on the card) opens the site's full live map in its place.
+  The coin window opens on it, with the full map one view over.
+
 0.22.0 (bug scan 2026-12-16, user pick 2026-12-17):
 
 - **The on-page alerts forget what left the feed.** Each tab's toasts kept every call, match and
