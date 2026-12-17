@@ -52,6 +52,7 @@ import { isMintAddress } from "../shared/mint";
 import { walletFromPaste } from "../shared/walletPaste";
 import { verdictFor } from "../shared/verdict";
 import { siteMapNode } from "../map/siteMap";
+import { condense, miniMapBox } from "./miniMap";
 import { BOARD_COLUMNS, type BoardColumn } from "../content/columns";
 import { buddyCard, shortWallet, summaryBlock } from "./buddy";
 import { scorecard, SITE_NAMES, tokenCard } from "./card";
@@ -138,14 +139,13 @@ let seen: Set<string> | null = null;
 const openWhy = new Set<string>();
 /** Alerts whose bubble map is open (a click on the card opens it). */
 const openMaps = new Set<string>();
-/** Held Trade Buddy coins whose map was closed: the rest show theirs without a click. */
-const closedBuddyMaps = new Set<string>();
 /** Trade Buddy coins whose trade box is open (collapsed by default). */
 const openTrades = new Set<string>();
 /**
- * The alert cards' mini bubble maps (user pick 2026-12-16), by mint: null for a coin with no map.
- * Asked of the worker after each draw for the coins listed; it keeps each a minute, so most asks
- * never reach the API. A coin not here yet draws "Reading the map…".
+ * The cards' condensed bubble maps (user pick 2026-12-16; on every tab, user ask 2026-12-17), by
+ * mint: null for a coin with no map. Asked of the worker after each draw of Alerts, Second Chance
+ * and Trade Buddy for the coins listed; it keeps each a minute, so most asks never reach the API.
+ * A coin not here yet draws "Reading the map…". The lookup condenses the full map it already has.
  */
 const minis = new Map<string, OverlayMiniMap | null>();
 /** The most coins a mini-map ask names: the newest listed (the API takes 20). */
@@ -165,7 +165,7 @@ async function loadMinis(mints: string[]): Promise<void> {
     }
     // Only the listed coins are kept.
     for (const mint of minis.keys()) if (!mints.includes(mint)) minis.delete(mint);
-    if (changed && view === "alerts") draw();
+    if (changed && (view === "alerts" || view === "chance" || view === "buddy")) draw();
   } finally {
     minisAsking = false;
   }
@@ -196,17 +196,23 @@ function pruneMaps(shown: ReadonlySet<string>): void {
   }
 }
 
-/** The card's "Bubble map" switch, and the map under the card while it is open. */
+/**
+ * The card's condensed map, shown by default (user ask 2026-12-17), and its Expand switch to the
+ * site's full live map, which takes the condensed map's place while open. Both sit under the card's
+ * top; a card with none puts them first. `mini` is the condensed map (undefined while it is read).
+ */
 function withMap(
   card: HTMLElement,
   mint: string,
   isOpen: () => boolean,
   setOpen: (on: boolean) => void,
+  settings: OverlaySettings,
+  mini: OverlayMiniMap | null | undefined = minis.has(mint) ? minis.get(mint) : undefined,
 ): void {
   const toggleMap = el("button", {
     type: "button",
     className: `map-toggle${isOpen() ? " on" : ""}`,
-    textContent: isOpen() ? "Hide bubble map ▴" : "Bubble map ▾",
+    textContent: isOpen() ? "Condensed map ▴" : "⤢ Expand full bubble map",
   });
   toggleMap.setAttribute("aria-expanded", String(isOpen()));
   const flip = () => {
@@ -218,14 +224,17 @@ function withMap(
     flip();
   });
   card.append(toggleMap);
-  // A click anywhere on the card that isn't a link, a button or the map itself opens it too.
+  // A click anywhere on the card that isn't a link, a button or a map expands it too.
   card.classList.add("clickable");
   card.addEventListener("click", (e) => {
     const target = e.target as Element | null;
-    if (target?.closest("a, button, summary, details, input, .map-slot")) return;
+    if (target?.closest("a, button, summary, details, input, .site-map")) return;
     flip();
   });
-  if (isOpen()) card.append(mapSlot(mint));
+  const shown = isOpen() ? mapSlot(mint) : miniMapBox(mini, settings);
+  const top = card.querySelector(":scope > .hero");
+  if (top) top.after(shown);
+  else card.prepend(shown);
 }
 
 function send<T>(request: PanelRequest): Promise<T> {
@@ -371,9 +380,7 @@ function alertsView(saved: OverlaySettings): HTMLElement[] {
   }
   const list = el("div", { className: "list" });
   for (const { token, verdict } of shown) {
-    const card = tokenCard(token, verdict, settings, now, undefined, snoozeCoin, {
-      map: minis.has(token.mint) ? minis.get(token.mint) : undefined,
-    });
+    const card = tokenCard(token, verdict, settings, now, undefined, snoozeCoin);
     paintSignal(card, verdict);
     const why = card.querySelector("details");
     if (why) {
@@ -387,6 +394,7 @@ function alertsView(saved: OverlaySettings): HTMLElement[] {
       token.mint,
       () => openMaps.has(token.mint),
       (on) => (on ? openMaps.add(token.mint) : openMaps.delete(token.mint)),
+      settings,
     );
     list.append(card);
   }
@@ -463,7 +471,7 @@ function coinView(settings: OverlaySettings): HTMLElement[] {
     );
     return parts;
   }
-  pruneMaps(new Set([coin.mint]));
+  pruneMaps(new Set(openMaps.has(coin.mint) ? [coin.mint] : []));
   const answer = coin.answer;
   if (!answer) {
     parts.push(el("p", { className: "status", textContent: "Reading the coin…" }));
@@ -479,13 +487,28 @@ function coinView(settings: OverlaySettings): HTMLElement[] {
   if (answer.problem === "offline")
     parts.push(el("p", { className: "status warn", textContent: "Can't reach TrenchScanner. Try again." }));
   const list = el("div", { className: "list" });
+  // The condensed map from the full one the lookup read, under the card, or in a card of its own.
+  const { mint } = coin;
+  const mapCard = (card: HTMLElement) =>
+    withMap(
+      card,
+      mint,
+      () => openMaps.has(mint),
+      (on) => (on ? openMaps.add(mint) : openMaps.delete(mint)),
+      settings,
+      answer.map ? condense(answer.map) : null,
+    );
   if (answer.token) {
     const verdict = verdictFor(answer.token, settings);
     const card = tokenCard(answer.token, verdict, settings);
     paintSignal(card, verdict);
+    mapCard(card);
     list.append(card);
   } else {
+    const card = el("article", { className: "card" });
+    mapCard(card);
     list.append(
+      card,
       el("p", {
         className: "note",
         // The API answers no card for a coin the reader doesn't open free (audit 2026-10-27, EX-5):
@@ -495,7 +518,6 @@ function coinView(settings: OverlaySettings): HTMLElement[] {
       }),
     );
   }
-  list.append(mapSlot(coin.mint));
   if (answer.map && answer.map.holders.length > 0)
     list.append(section("Top holders", holderList(answer.map, colorsOf(tipPrefs))));
   parts.push(list);
@@ -621,9 +643,12 @@ function chanceView(settings: OverlaySettings): HTMLElement[] {
       coin.mint,
       () => openMaps.has(coin.mint),
       (on) => (on ? openMaps.add(coin.mint) : openMaps.delete(coin.mint)),
+      settings,
     );
     list.append(card);
   }
+  pruneMaps(new Set(chanceList.coins.map((c) => c.mint).filter((m) => openMaps.has(m))));
+  void loadMinis(chanceList.coins.slice(0, MINI_COINS).map((c) => c.mint));
   parts.push(list);
   return parts;
 }
@@ -746,20 +771,22 @@ function buddyView(settings: OverlaySettings): HTMLElement[] {
         trade.open ? openTrades.add(coin.mint) : openTrades.delete(coin.mint),
       );
     }
-    // A held coin's map shows by itself; a sold one's on a click.
-    const isOpen = () => (coin.closed ? openMaps.has(coin.mint) : !closedBuddyMaps.has(coin.mint));
-    withMap(card, coin.mint, isOpen, (on) => {
-      const set = coin.closed ? openMaps : closedBuddyMaps;
-      // A sold coin's set lists open maps; a held coin's, closed ones.
-      if (on === coin.closed) set.add(coin.mint);
-      else set.delete(coin.mint);
-    });
+    // The condensed map shows by itself; the full one on a click (user ask 2026-12-17).
+    const isOpen = () => openMaps.has(coin.mint);
+    withMap(
+      card,
+      coin.mint,
+      isOpen,
+      (on) => (on ? openMaps.add(coin.mint) : openMaps.delete(coin.mint)),
+      settings,
+    );
     if (isOpen()) shownMaps.add(coin.mint);
     // The trade box sits last, under the map.
     if (trade) card.append(trade);
     list.append(card);
   }
   pruneMaps(shownMaps);
+  void loadMinis(answer.coins.slice(0, MINI_COINS).map((c) => c.mint));
   parts.push(list);
   if (answer.solUsd !== null)
     parts.push(

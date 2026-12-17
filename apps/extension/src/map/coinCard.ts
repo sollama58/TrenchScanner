@@ -416,6 +416,12 @@ export const COIN_CARD_CSS = `
 .pane-body { padding: 4px 2px 14px; }
 .status { color: var(--dim); padding: 18px 6px; text-align: center; }
 .status.warn { color: var(--mid); }
+.cmap { cursor: pointer; }
+.expand { all: unset; display: block; width: 100%; box-sizing: border-box; margin-top: 8px; padding: 9px;
+  text-align: center; border-radius: 10px; border: 1px solid var(--line); color: #ff7a35;
+  font: 600 12.5px system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+.expand:hover { background: var(--card2); }
+.expand:focus-visible { outline: 2px solid #3fd7c9; outline-offset: 1px; }
 .coin { position: relative; border-radius: 14px; overflow: hidden; background:
   radial-gradient(140% 70% at 0% 0%, color-mix(in srgb, var(--accent, #2a2e3a) 16%, transparent), transparent 60%), var(--card);
   border: 1px solid var(--line2); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 18px 40px -24px rgba(0,0,0,.8); }
