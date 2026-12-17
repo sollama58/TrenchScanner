@@ -289,6 +289,59 @@ describe.skipIf(!dbAvailable)("FDSA paper desk", () => {
     expect(notes.map((n) => n.html).join("\n")).toMatch(/profit floor.*closed \+/);
   });
 
+  it("trades the exit roster's best style in place of Claude's plan, and never revises it", async () => {
+    const { tokenId, mint } = await token("STY");
+    await tradeVerdict(tokenId);
+    const stylePlan: FdsaExitPlan = {
+      stopMultiple: 0.8,
+      lockIns: [],
+      trail: [{ fromMultiple: 1.3, fraction: 0.2 }],
+      partials: [],
+      maxHoldMinutes: 60,
+      stall: null,
+    };
+    let asked = 0;
+    const exitStyle = async () => {
+      asked += 1;
+      return { style: "trailer", plan: stylePlan, medianTestReturnPct: 3.2, runs: 12 };
+    };
+    await pass({ exitStyle });
+    let p = await position(mint);
+    expect(p.exitStyle).toBe("trailer");
+    expect(p.exitPlan).toEqual(stylePlan);
+    expect(p.floorMultiple).toBeCloseTo(0.8, 9);
+    expect(p.revisions[0]!.reason).toMatch(/Exit style "trailer".*in place of Claude's plan/);
+    // Claude's own plan is still on record as what it proposed.
+    expect(p.revisions[0]!.proposed).toEqual(ENTRY_PLAN);
+    expect(asked).toBe(1);
+
+    // Crossing 2x would ask Claude for a revision on Claude's plan; on a style it doesn't.
+    market.lamportsPerRaw.set(mint, priceFor(2.2));
+    later(11);
+    const s = await pass({ exitStyle });
+    expect(s.revisionsDispatched).toBe(0);
+    expect(reviser.requests).toHaveLength(0);
+    p = await position(mint);
+    expect(p.planVersion).toBe(1);
+  });
+
+  it("trades Claude's plan while no style is picked, or the pick fails", async () => {
+    const a = await token("NOS");
+    await tradeVerdict(a.tokenId);
+    await pass({ exitStyle: async () => null });
+    expect((await position(a.mint)).exitStyle).toBeNull();
+    const b = await token("ERS");
+    await tradeVerdict(b.tokenId);
+    await pass({
+      exitStyle: async () => {
+        throw new Error("db down");
+      },
+    });
+    const p = await position(b.mint);
+    expect(p.exitStyle).toBeNull();
+    expect(p.exitPlan).toEqual(ENTRY_PLAN);
+  });
+
   it("an Anthropic outage never stops an exit: a failed call is recorded, a hung one never waited on", async () => {
     const { tokenId, mint } = await token("OUT");
     await tradeVerdict(tokenId);

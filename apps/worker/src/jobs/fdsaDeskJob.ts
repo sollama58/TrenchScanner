@@ -1,5 +1,6 @@
 import {
   FDSA_NOTE_USER_ID,
+  loadExitStyle,
   paperFdsaExecutor,
   prisma,
   runFdsaDesk,
@@ -26,6 +27,9 @@ import type { JobRunMeta } from "../scheduler.js";
  * Revisions go through the review pipeline's revise stage (fdsa/review.ts reviseFdsaPlan), under
  * FDSA's exit slice of the cap. With FDSA off there are none: plans run as set at entry, still
  * with the -50% floor, the ratchet and the hold cap.
+ *
+ * New positions trade on the exit roster's best style once it has a week's record (core's
+ * fdsa/exitStyle.ts; user pick 2026-12-10), in place of Claude's plan, and are never revised.
  */
 export function createFdsaDeskRunner(
   env: Env,
@@ -40,6 +44,8 @@ export function createFdsaDeskRunner(
     reviser?: FdsaReviser;
     /** Takes each detached revision call (tests await them); unset, they run fire and forget. */
     dispatch?: (revision: Promise<void>) => void;
+    /** Replaces the exit style pick (tests). */
+    exitStyle?: () => ReturnType<typeof loadExitStyle>;
   },
 ): () => Promise<JobRunMeta> {
   const executor = paperFdsaExecutor({ swap: shared.swap, rpc: shared.rpc });
@@ -67,6 +73,8 @@ export function createFdsaDeskRunner(
       },
       notify,
       dispatch: shared.dispatch,
+      // The exit roster's best style once it has a week's record (user pick 2026-12-10).
+      exitStyle: shared.exitStyle ?? (() => loadExitStyle()),
     });
     return {
       fdsaRunning: s.running,

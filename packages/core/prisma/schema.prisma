@@ -4820,6 +4820,10 @@ model FdsaPosition {
   /// The plan running now (fdsa/exitPlan.ts), its version (1 at entry, +1 per applied revision),
   /// and the floor multiple it enforces now (never under the -50% stop).
   exitPlan           Json
+  /// The exit roster style whose plan the position was opened on (core's fdsa/exitStyle.ts; user
+  /// pick 2026-12-10), in place of Claude's plan; null when it runs Claude's plan. A position on a
+  /// style runs it as the lab graded it: no revisions.
+  exitStyle          String?
   planVersion        Int       @default(1)
   floorMultiple      Float
   /// Share of the original position sold so far (0-1), and how many of the plan's partials sold.
