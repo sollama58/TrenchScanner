@@ -447,6 +447,14 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.19.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **The scorecard counts wins as the project does**: 2x within 15 minutes of the alert, before a
+  -50% stop, from each alert's graded verdict (the API's new `win` on model calls and filter
+  matches, `CuratedAlert.hit2xIn1h` and `Match.hit2xIn1h`). It counted any peak at 2x at any time,
+  so slow runs and runs after a stop-out read as wins. Alerts aren't graded until their 30-minute
+  window closes; those show as "grading". The median and best stay peaks, and say so.
+
 0.18.0 (user ask 2026-12-17):
 
 - **Each tab in a window of its own.** The ↗ button at the end of the tab bar opens the tab showing
