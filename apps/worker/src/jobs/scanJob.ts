@@ -1258,6 +1258,21 @@ export function runScanCycle(deps: ScanDeps, env: Env): Promise<ScanCycleMeta> {
 }
 
 /**
+ * The coin's creator for the buyer mix and cohort readings: RugCheck's (or the chain fallback's,
+ * on the coin's profile), else the one the launch source named (Token.creator, put on the candidate
+ * by attachStoredCreators). From 2026-12-17 11:00 UTC RugCheck answered new coins with a stub (no
+ * market, no holders, no creator) for hours on end; reading the profile alone left mixDevInWeb
+ * empty on 80% of decision rows though the launch feed had named the creator.
+ */
+export function creatorOf(
+  candidate: Pick<CandidateToken, "mintAddress" | "creator">,
+  onChainByMint: ReadonlyMap<string, unknown>,
+): string | undefined {
+  const profile = onChainByMint.get(candidate.mintAddress) as { creator?: string } | undefined;
+  return profile?.creator || candidate.creator || undefined;
+}
+
+/**
  * Puts each candidate's stored creator (Token.creator: the launch source's, never overwritten) on
  * it where the candidate has none, in one read. Exported for tests.
  */
@@ -2963,7 +2978,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
               cohort: liveCohortOn(
                 livePages.get(candidate.mintAddress),
                 cohortLookup(),
-                (onChainByMint.get(candidate.mintAddress) as { creator?: string } | undefined)?.creator,
+                creatorOf(candidate, onChainByMint),
               ),
               // The buyer mix (coin simulator study, recorded only): the wallet book tells a thin
               // wallet (on the tape, untyped) from a new one.
@@ -2971,7 +2986,7 @@ async function scanTracked(deps: ScanDeps, env: Env, pass: ScanPass): Promise<Sc
                 livePages.get(candidate.mintAddress),
                 webBookLookup(),
                 riskLookup,
-                (onChainByMint.get(candidate.mintAddress) as { creator?: string } | undefined)?.creator,
+                creatorOf(candidate, onChainByMint),
               ),
               recentBuyersHoldMean:
                 ownTapes === null
