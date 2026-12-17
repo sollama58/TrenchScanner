@@ -178,7 +178,10 @@ export class HolderMarks {
   private watch(): void {
     const on = this.prefs.holderMarks.enabled && isTokenPage(this.site, location.pathname);
     if (on && !this.watching) {
-      this.observer?.observe(document.body, { childList: true, subtree: true, characterData: true });
+      // No characterData: the filter above let every text-only batch through as "nothing new", so
+      // each price tick on a live coin page woke this for nothing (extension audit 2026-12-17).
+      // Text a site rewrites in place is caught within a second by watch() on the timer.
+      this.observer?.observe(document.body, { childList: true, subtree: true });
       this.watching = true;
     } else if (!on && this.watching) {
       this.observer?.disconnect();

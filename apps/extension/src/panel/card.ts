@@ -123,6 +123,14 @@ export function imageSources(token: OverlayToken, size: number): string[] {
 }
 
 /**
+ * The images that loaded in this page. The panel draws its cards anew on every poll (every 5 s),
+ * and a new image stays hidden until its load event, which comes a task later even from the
+ * cache: every picture on the list blinked to its initials each poll (extension audit
+ * 2026-12-17). One already loaded is shown at once.
+ */
+const loadedImages = new Set<string>();
+
+/**
  * The token's image, moving to the next source on error, and its initials when none loads. `size`
  * is the box's CSS size; the image asked for is twice that, for sharp screens.
  */
@@ -134,13 +142,25 @@ function avatar(token: OverlayToken, size = 32, className = "avatar"): HTMLEleme
   img.alt = "";
   img.referrerPolicy = "no-referrer";
   img.decoding = "async";
+  // The source that loaded last time goes first, so a redraw doesn't step through failed ones.
+  const known = sources.find((src) => loadedImages.has(src));
   let next = 0;
   img.addEventListener("error", () => {
+    if (known) loadedImages.delete(known);
+    box.classList.remove("loaded");
     if (next < sources.length) img.src = sources[next++]!;
     else img.remove();
   });
-  img.addEventListener("load", () => box.classList.add("loaded"));
-  img.src = sources[next++]!;
+  img.addEventListener("load", () => {
+    if (loadedImages.size >= 500) loadedImages.clear();
+    loadedImages.add(img.src);
+    box.classList.add("loaded");
+  });
+  if (known) {
+    box.classList.add("loaded");
+    img.src = known;
+    next = sources.indexOf(known) + 1;
+  } else img.src = sources[next++]!;
   box.append(img);
   return box;
 }

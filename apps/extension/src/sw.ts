@@ -96,6 +96,14 @@ const RING_FEED_MS = 10_000;
  */
 const RING_STALE_MS = 120_000;
 let feedInFlight: Promise<FeedAnswer> | null = null;
+/**
+ * Bumped whenever the account changes (forgetAccount: connect or disconnect). A read that went
+ * out with the last account's key and lands after the change is dropped (extension audit
+ * 2026-12-17): its coins, Trade Buddy or settings were written in over the new account's, and its
+ * 401 marked the new key refused, which stopped the pills and the safety screen until a feed read
+ * came back fine.
+ */
+let accountEpoch = 0;
 
 /** The feed for a ring page: the last read while fresh, or stale with a read started behind it. */
 async function ringFeed(): Promise<FeedAnswer> {
@@ -264,9 +272,11 @@ async function currentSettings(): Promise<OverlaySettings> {
   const { key, settings } = await stored();
   if (key && Date.now() - settingsReadAt >= SETTINGS_REFRESH_MS) {
     settingsReadAt = Date.now();
+    const epoch = accountEpoch;
     void api
       .me(key)
       .then(async (me) => {
+        if (epoch !== accountEpoch) return;
         await chrome.storage.local.set({
           wallet: me.wallet,
           settings: me.settings,
@@ -275,7 +285,7 @@ async function currentSettings(): Promise<OverlaySettings> {
         });
         await syncLook(key, me.look);
       })
-      .catch((e: unknown) => noteFailure(e));
+      .catch((e: unknown) => noteFailure(e, epoch));
   }
   return settings ?? DEFAULT_SETTINGS;
 }
@@ -290,23 +300,29 @@ function isRefusal(e: unknown): e is ApiError {
   return e instanceof ApiError && (e.status === 401 || e.status === 403);
 }
 
-function noteFailure(e: unknown): void {
+/** A failed read, unless it went out for an account since replaced (`epoch`, see accountEpoch). */
+function noteFailure(e: unknown, epoch = accountEpoch): void {
+  if (epoch !== accountEpoch) return;
   const refused = isRefusal(e);
   problem = refused ? "refused" : "offline";
   if (refused) void chrome.storage.local.set({ refused: true });
 }
 
 async function feed(): Promise<FeedAnswer> {
+  const epoch = accountEpoch;
   const { key } = await stored();
   if (!key) return { tokens: [], problem: "disconnected" };
   try {
-    lastTokens = (await api.feed(key)).tokens;
+    const { tokens } = await api.feed(key);
+    if (epoch !== accountEpoch) return { tokens: lastTokens, problem: feedProblem };
+    lastTokens = tokens;
     feedReadAt = Date.now();
     problem = null;
     feedProblem = null;
     void chrome.storage.local.remove("refused");
     void noteAlerts(lastTokens);
   } catch (e) {
+    if (epoch !== accountEpoch) return { tokens: lastTokens, problem: feedProblem };
     noteFailure(e);
     feedProblem = problem;
   }
@@ -500,11 +516,12 @@ async function coin(mint: unknown): Promise<CoinAnswer> {
   const { key } = await stored();
   if (!key) return { token: null, map: null, problem: "disconnected" };
   if (typeof mint !== "string" || !isMintAddress(mint)) return { token: null, map: null, problem: null };
+  const epoch = accountEpoch;
   const [card, map] = await Promise.all([
     api.token(key, mint).then(
       ({ token }) => ({ token, failed: false, refused: false }),
       (e: unknown) => {
-        if (isRefusal(e)) noteFailure(e);
+        if (isRefusal(e)) noteFailure(e, epoch);
         return { token: null, failed: true, refused: isRefusal(e) };
       },
     ),
@@ -556,9 +573,13 @@ async function runBoardLive(): Promise<void> {
       .slice(0, BOARD_LIVE_MAX)
       .map(([m]) => m);
     const asked = Date.now();
+    const epoch = accountEpoch;
     try {
       const answer = await api.statsWait(key, mints);
+      // The account changed while the wait was held: the next turn asks with the new key, if any.
+      if (epoch !== accountEpoch) continue;
       failures = 0;
+      if (statsCache.size > 5_000) statsCache.clear();
       const tokens: StatsAnswer["tokens"] = {};
       const at = Date.now();
       for (const [mint, got] of Object.entries(answer.tokens)) {
@@ -612,8 +633,10 @@ async function boardStats(mints: unknown, tabId?: number): Promise<StatsAnswer |
     } else missing.push(mint);
   }
   if (missing.length > 0) {
+    const epoch = accountEpoch;
     try {
       const answer = await api.stats(key, missing);
+      if (epoch !== accountEpoch) return { tokens: {}, problem: null };
       if (statsCache.size > 5_000) statsCache.clear();
       for (const mint of missing) {
         const got = answer.tokens[mint];
@@ -626,7 +649,7 @@ async function boardStats(mints: unknown, tabId?: number): Promise<StatsAnswer |
     } catch (e) {
       // An older API without the route: no pills.
       if (e instanceof ApiError && e.status === 404) return { tokens, problem: null };
-      if (isRefusal(e)) noteFailure(e);
+      if (isRefusal(e)) noteFailure(e, epoch);
       return { tokens, problem: isRefusal(e) ? "refused" : "offline" };
     }
   }
@@ -655,8 +678,10 @@ async function safety(mints: unknown): Promise<SafetyAnswer | null> {
     } else missing.push(mint);
   }
   if (missing.length > 0) {
+    const epoch = accountEpoch;
     try {
       const answer = await api.safety(key, missing);
+      if (epoch !== accountEpoch) return { verdicts: {}, problem: null };
       if (safetyCache.size > 5_000) safetyCache.clear();
       for (const mint of missing) {
         const verdict = answer.verdicts[mint] ?? null;
@@ -666,7 +691,7 @@ async function safety(mints: unknown): Promise<SafetyAnswer | null> {
     } catch (e) {
       // An older API without the route: nothing is hidden.
       if (e instanceof ApiError && e.status === 404) return { verdicts, problem: null };
-      if (isRefusal(e)) noteFailure(e);
+      if (isRefusal(e)) noteFailure(e, epoch);
       return { verdicts, problem: isRefusal(e) ? "refused" : "offline" };
     }
   }
@@ -688,6 +713,7 @@ async function site(
   const id = typeof request.id === "string" && request.id.length <= 64 ? request.id : null;
   const abort = new AbortController();
   if (id) siteCalls.set(id, abort);
+  const epoch = accountEpoch;
   try {
     const { key, refused } = await stored();
     if (!key || refused) return NO_SITE(401, "disconnected");
@@ -701,7 +727,7 @@ async function site(
     if (abort.signal.aborted) return NO_SITE(499, "cancelled");
     if (!(e instanceof ApiError)) return NO_SITE(503, "offline");
     // A refused key is the panel's problem too; a refused call is only this map's.
-    if (e.status === 401) noteFailure(e);
+    if (e.status === 401) noteFailure(e, epoch);
     return NO_SITE(e.status, e.message);
   } finally {
     if (id && siteCalls.get(id) === abort) siteCalls.delete(id);
@@ -735,6 +761,7 @@ async function buddyWallet(wallet: unknown, link: boolean): Promise<number | nul
   const { key, refused } = await stored();
   if (!key || refused) return 401;
   if (typeof wallet !== "string" || !isMintAddress(wallet)) return 400;
+  const epoch = accountEpoch;
   try {
     if (link) await api.buddyLink(key, wallet);
     else await api.buddyUnlink(key, wallet);
@@ -742,7 +769,7 @@ async function buddyWallet(wallet: unknown, link: boolean): Promise<number | nul
     return null;
   } catch (e) {
     if (e instanceof ApiError) {
-      if (e.status === 401) noteFailure(e);
+      if (e.status === 401) noteFailure(e, epoch);
       return e.status;
     }
     return 0;
@@ -764,8 +791,10 @@ async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap |
     if (!hit || now - hit.at >= MINI_MS) missing.push(mint);
   }
   if (missing.length === 0) return out;
+  const epoch = accountEpoch;
   try {
     const { maps } = await api.minimaps(key, missing);
+    if (epoch !== accountEpoch) return {};
     if (miniCache.size > 500) miniCache.clear();
     for (const mint of missing) {
       const map = maps[mint] ?? null;
@@ -773,6 +802,7 @@ async function minimaps(mints: unknown): Promise<Record<string, OverlayMiniMap |
       out[mint] = map;
     }
   } catch (e) {
+    if (epoch !== accountEpoch) return {};
     if (isRefusal(e)) noteFailure(e);
     // Asked again in 15 s (a minute when the API has no such route yet), not on every poll; what
     // was kept is still shown.
@@ -908,11 +938,14 @@ async function bubble(mint: unknown): Promise<BubbleAnswer> {
   const { key } = await stored();
   if (!key) return { map: null, problem: "disconnected" };
   if (typeof mint !== "string" || !isMintAddress(mint)) return { map: null, problem: "untracked" };
+  const epoch = accountEpoch;
   try {
     const { map } = await api.bubble(key, mint);
+    if (epoch !== accountEpoch) return { map: null, problem: "disconnected" };
     return { map, problem: null };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { map: null, problem: "untracked" };
+    if (epoch !== accountEpoch) return { map: null, problem: "disconnected" };
     noteFailure(e);
     return { map: null, problem };
   }
@@ -924,6 +957,7 @@ async function bubble(mint: unknown): Promise<BubbleAnswer> {
  * the fresh read runs; `cached` asks for that alone.
  */
 async function buddy(cached = false): Promise<BuddyRead> {
+  const epoch = accountEpoch;
   const { key } = await stored();
   if (!key) return { buddy: null, problem: "disconnected" };
   if (!lastBuddy) {
@@ -937,10 +971,14 @@ async function buddy(cached = false): Promise<BuddyRead> {
     // No list: the API follows every wallet linked on Settings (Card 11), and a list would follow
     // only the linked ones in it. The panel names the wallets it kept from before 0.9.2 that the
     // answer doesn't follow (panel.ts notLinked).
-    lastBuddy = await api.buddy(key);
+    const answer = await api.buddy(key);
+    // Another account's wallet: not drawn, and not kept for the session either.
+    if (epoch !== accountEpoch) return { buddy: null, problem: null };
+    lastBuddy = answer;
     problem = null;
     void chrome.storage.session.set({ buddy: lastBuddy }).catch(() => undefined);
   } catch (e) {
+    if (epoch !== accountEpoch) return { buddy: null, problem: null };
     noteFailure(e);
   }
   return { buddy: lastBuddy, problem };
@@ -965,6 +1003,8 @@ async function status(): Promise<Status> {
  * last one's map totals for up to a minute.
  */
 function forgetAccount(): void {
+  accountEpoch += 1;
+  feedInFlight = null;
   lastTokens = [];
   feedReadAt = 0;
   feedProblem = null;
@@ -995,10 +1035,11 @@ async function connect(raw: unknown): Promise<{ ok: boolean; error?: string }> {
     // run marks stayed until 2026-12-16 (bug scan): a key handed over in place of another's kept
     // the old account's marks, and the new one's coins were judged against them.
     await chrome.storage.local.remove(["refused", "alertsNotified", "alertsRead", "runsNotified"]);
+    // Before anything else is awaited, so a read still out for the last key is dropped on arrival.
+    forgetAccount();
     await syncLook(key, me.look);
     settingsReadAt = Date.now();
     problem = null;
-    forgetAccount();
     // An open panel redraws connected.
     void chrome.runtime.sendMessage({ type: "connected" }).catch(() => undefined);
     return { ok: true };
@@ -1310,6 +1351,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   if (sender.id !== chrome.runtime.id) return false;
   if (typeof message !== "object" || message === null) return false;
   if (fromRingPage(sender)) {
+    // Only the coin window's frame has a Trade button (map/page.ts): a ring page has no reason to
+    // open the trade window or ask about Pro Mode, so it can't (extension audit 2026-12-17).
+    const type = (message as { type?: unknown }).type;
+    if (type === "tradeWindow" || type === "pro") return false;
     // Opened here, before anything is awaited, while the click that asked still counts as one.
     if ((message as { type?: unknown }).type === "openCoin" && sender.tab?.id !== undefined) {
       if (openAs === "popout") void openPopout();
