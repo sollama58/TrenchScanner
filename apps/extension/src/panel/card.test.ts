@@ -93,11 +93,19 @@ describe("panel cards", () => {
 
 describe("the lookup and the card's safety line (user ask 2026-10-25)", () => {
   it("reads a coin from an address or a link, and lists its tagged top holders", async () => {
-    const { mintFrom, holderList } = await import("./coin");
+    const { coinFrom, holderList } = await import("./coin");
+    const { poolsOf } = await import("../content/coinPools");
     const mint = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
-    expect(mintFrom(` ${mint} `)).toBe(mint);
-    expect(mintFrom(`https://axiom.trade/meme/${mint}?chain=sol`)).toBe(mint);
-    expect(mintFrom("not a coin")).toBeNull();
+    expect(coinFrom(` ${mint} `)).toEqual({ mint });
+    expect(coinFrom(`https://axiom.trade/t/${mint}`)).toEqual({ mint });
+    expect(coinFrom(`https://gmgn.ai/sol/token/${mint}`)).toEqual({ mint });
+    // Axiom's /meme/ and Terminal's links name a pool: the coin it belongs to when the panel knows
+    // it, else the pool, never looked up as if it were the coin (bug scan 2026-12-16).
+    const curve = poolsOf(mint)[0]!;
+    expect(coinFrom(`https://axiom.trade/meme/${curve}?chain=sol`, [mint])).toEqual({ mint });
+    expect(coinFrom(`https://trade.padre.gg/trade/solana/${curve}`, [mint])).toEqual({ mint });
+    expect(coinFrom(`https://axiom.trade/meme/${curve}?chain=sol`)).toEqual({ pool: curve });
+    expect(coinFrom("not a coin")).toBeNull();
     const map = {
       mint,
       holders: [

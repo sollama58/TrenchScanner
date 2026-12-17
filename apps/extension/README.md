@@ -447,6 +447,14 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.20.0 (bug scan 2026-12-16, user pick 2026-12-17):
+
+- **Look up reads a pool link as a pool.** Axiom's /meme/ and Terminal's /trade/solana/ links name
+  the coin's Pump.fun curve or PumpSwap pool, not the coin, and Look up took that address for the
+  coin and answered "not tracked". It now matches the pool against the coins the panel knows (the
+  feed, Second Chance, Trade Buddy) by their pools (`content/coinPools.ts`), and otherwise says
+  it's a pool link and asks for the contract address (`coinFrom` in `panel/coin.ts`).
+
 0.19.0 (bug scan 2026-12-16, user pick 2026-12-17):
 
 - **The scorecard counts wins as the project does**: 2x within 15 minutes of the alert, before a
