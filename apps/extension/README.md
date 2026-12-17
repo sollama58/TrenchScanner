@@ -447,6 +447,13 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
 
+0.25.0 (user ask 2026-12-17):
+
+- **Every card's move bar starts in the middle**, as Second Chance's does: Alerts from the alert,
+  Trade Buddy from the entry, Look up from the alert. A fall runs left in red in proportion to the
+  loss, a rise runs right in green on a log scale to 10x, with 2x and the peak marked. It replaces
+  the bar that filled toward the 2x goal.
+
 0.24.0 (user ask 2026-12-17):
 
 - **Second Chance's top movers.** A small header lists the five followed coins that moved most over

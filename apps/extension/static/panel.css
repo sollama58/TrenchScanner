@@ -885,12 +885,6 @@ a {
 .cends span:last-child {
   transform: translateX(-100%);
 }
-.tl {
-  display: flex;
-  justify-content: space-between;
-  font: 10px var(--mono);
-  color: var(--dim);
-}
 
 .tags,
 .flags,
@@ -1194,9 +1188,6 @@ a {
 .card.compact .track {
   margin: 5px 0 0;
   height: 4px;
-}
-.card.compact .tl {
-  display: none;
 }
 .card.compact .cmap {
   margin-top: 0;
