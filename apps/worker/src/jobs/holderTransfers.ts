@@ -244,6 +244,7 @@ export function resetHolderTransfers(): void {
   accountSigs.clear();
   txMoves.clear();
   contenderOnly.clear();
+  contenderBucket = null;
   waiting.clear();
   takeHolderTransferStats();
 }
@@ -268,6 +269,32 @@ export interface TransferGroup {
  */
 const contenderOnly = new Set<string>();
 const MAX_CONTENDER_ONLY = 5_000;
+
+/**
+ * The contender-only reads' own budget (HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR): signature pages
+ * and transactions, 1 credit each, as a bucket that holds ten minutes of reads and refills at the
+ * hourly rate, so the reads spread through the hour. Owner decision 2026-12-18 (Helius audit
+ * 48-hour check): the contender reads of 2026-12-16 ran about 60k credits a day against their
+ * 18-20k estimate, and are capped at that estimate. Opened maps' reads do not draw on it.
+ */
+let contenderBucket: { perHour: number; tokens: number; atMs: number } | null = null;
+
+/** Reads the contender budget allows now (Infinity with no budget given). */
+function contenderReadsLeft(perHour: number | undefined, nowMs: number): number {
+  if (perHour === undefined) return Infinity;
+  const capacity = perHour / 6;
+  if (!contenderBucket || contenderBucket.perHour !== perHour) {
+    contenderBucket = { perHour, tokens: capacity, atMs: nowMs };
+  }
+  const elapsed = Math.max(0, nowMs - contenderBucket.atMs);
+  contenderBucket.tokens = Math.min(capacity, contenderBucket.tokens + (perHour * elapsed) / 3_600_000);
+  contenderBucket.atMs = nowMs;
+  return Math.floor(contenderBucket.tokens);
+}
+
+function spendContenderReads(n: number): void {
+  if (contenderBucket) contenderBucket.tokens -= n;
+}
 
 /** Whether `mint`'s transfers count in its Linked and bundle readings (not contender-only). */
 export function transfersCountInLinked(mint: string): boolean {
@@ -340,9 +367,20 @@ function holdersOf(
 async function resolveHolderTransfersUnlabelled(
   groups: readonly TransferGroup[],
   helius: Pick<HeliusClient, "getAccountSignaturesBatch" | "getTransactionsBatch">,
-  opts: { maxSignatureReads: number; maxTxReads: number; nowMs?: number },
+  opts: {
+    maxSignatureReads: number;
+    maxTxReads: number;
+    /**
+     * HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR: the contender-only groups' (TransferGroup.once)
+     * signature and transaction reads, within the cycle's budgets above. Unset: no hourly cap.
+     */
+    contenderReadsPerHour?: number;
+    nowMs?: number;
+  },
 ): Promise<{ signatureReads: number; txReads: number }> {
   const now = opts.nowMs ?? Date.now();
+  let contenderLeft = contenderReadsLeft(opts.contenderReadsPerHour, now);
+  let contenderSpent = 0;
   const read = groups.flatMap((g) => {
     const h = holdersOf(g, now);
     return h ? [{ g, h }] : [];
@@ -388,6 +426,12 @@ async function resolveHolderTransfersUnlabelled(
       return true;
     });
     if (accounts.length === 0 || due.length + accounts.length > opts.maxSignatureReads) continue;
+    // A contender's accounts are read whole within its hourly budget, or wait for a later cycle.
+    if (g.once) {
+      if (accounts.length > contenderLeft) continue;
+      contenderLeft -= accounts.length;
+      contenderSpent += accounts.length;
+    }
     for (const a of accounts) {
       queued.add(a);
       due.push({ address: a, until: accountSigs.get(a)?.newest ?? null });
@@ -429,11 +473,21 @@ async function resolveHolderTransfersUnlabelled(
       if (txLeft <= 0) break;
       if (txMoves.has(`${g.mintAddress}:${sig}`)) continue;
       const list = wanted.get(sig) ?? [];
-      if (list.length === 0) txLeft -= 1;
+      if (list.length === 0) {
+        // A contender's shared transactions within its hourly budget (a transaction another coin
+        // already asked for costs it nothing); the rest are read on a later cycle.
+        if (g.once) {
+          if (contenderLeft <= 0) break;
+          contenderLeft -= 1;
+          contenderSpent += 1;
+        }
+        txLeft -= 1;
+      }
       list.push({ mint: g.mintAddress, atMs: signatureTime(h.accountsOf, sig) });
       wanted.set(sig, list);
     }
   }
+  spendContenderReads(contenderSpent);
   const spent = { signatureReads: due.length, txReads: wanted.size };
   if (wanted.size === 0) return spent;
   try {
