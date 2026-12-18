@@ -134,7 +134,7 @@ const loadedImages = new Set<string>();
  * The token's image, moving to the next source on error, and its initials when none loads. `size`
  * is the box's CSS size; the image asked for is twice that, for sharp screens.
  */
-function avatar(token: OverlayToken, size = 32, className = "avatar"): HTMLElement {
+export function avatar(token: OverlayToken, size = 32, className = "avatar"): HTMLElement {
   const box = el("span", className, (token.symbol ?? "?").slice(0, 2).toUpperCase());
   const sources = imageSources(token, size * 2);
   if (sources.length === 0) return box;
