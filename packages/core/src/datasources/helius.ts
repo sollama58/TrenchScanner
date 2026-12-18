@@ -30,6 +30,7 @@ import {
 import { RateGate } from "./rateGate.js";
 import { createLogger } from "../logger.js";
 import { forEachWithConcurrency } from "../concurrency.js";
+import { withApiFeature } from "../apiUsage.js";
 import bs58 from "bs58";
 import { decodeMetaplexUri, mayhemStateAddress, metaplexMetadataAddress } from "../solana.js";
 import { FEE_HOLDERS, withheldFeeAuthorityOf } from "../stonksFees.js";
@@ -963,7 +964,12 @@ export class HeliusClient {
   private async sendBatched<T>(
     calls: RpcCall[],
     timeoutMs: number,
-    opts: { batchSize?: number; concurrency?: number } = {},
+    opts: {
+      batchSize?: number;
+      concurrency?: number;
+      /** A meter label nested under the caller's for a chunk's POST (withApiFeature); none: the caller's. */
+      labelOf?: (chunk: RpcCall[]) => string | undefined;
+    } = {},
   ): Promise<Map<string, RpcResponse<T>>> {
     const size = opts.batchSize ?? RPC_BATCH_SIZE;
     const chunks: RpcCall[][] = [];
@@ -973,7 +979,10 @@ export class HeliusClient {
 
     const merged = new Map<string, RpcResponse<T>>();
     await forEachWithConcurrency(chunks, opts.concurrency ?? BATCH_CONCURRENCY, async (chunk) => {
-      const result = await this.sendBatch<T>(chunk, timeoutMs);
+      const label = opts.labelOf?.(chunk);
+      const result = await (label
+        ? withApiFeature(label, () => this.sendBatch<T>(chunk, timeoutMs))
+        : this.sendBatch<T>(chunk, timeoutMs));
       for (const [id, res] of result) merged.set(id, res);
     });
     return merged;
@@ -2648,7 +2657,16 @@ export class HeliusClient {
   async getLaunchBuyersBatch(
     mintAddresses: string[],
     maxBuyers: number,
-    opts: { tapeSeeds?: ReadonlySet<string>; deep?: ReadonlySet<string> } = {},
+    opts: {
+      tapeSeeds?: ReadonlySet<string>;
+      deep?: ReadonlySet<string>;
+      /**
+       * A mint's reads metered under `<caller's label>/<labelOf(mint)>` (one mint a POST). Meter
+       * only: the reads are the same. A mint joining another call's read in flight is metered
+       * under that call's label.
+       */
+      labelOf?: (mint: string) => string | undefined;
+    } = {},
   ): Promise<Map<string, LaunchBuyersResult>> {
     const unique = [...new Set(mintAddresses)];
     if (unique.length === 0) return new Map();
@@ -2664,9 +2682,14 @@ export class HeliusClient {
   private async readLaunchBuyers(
     unique: string[],
     maxBuyers: number,
-    opts: { tapeSeeds?: ReadonlySet<string>; deep?: ReadonlySet<string> },
+    opts: {
+      tapeSeeds?: ReadonlySet<string>;
+      deep?: ReadonlySet<string>;
+      labelOf?: (mint: string) => string | undefined;
+    },
   ): Promise<Map<string, LaunchBuyersResult>> {
     const out = new Map<string, LaunchBuyersResult>();
+    const { labelOf } = opts;
     if (!this.gtfaUsable) {
       for (const mint of unique) out.set(mint, { status: "unsupported" });
       return out;
@@ -2722,7 +2745,11 @@ export class HeliusClient {
         15_000,
         // A page of 100 full transactions that timed out was most likely served and billed
         // anyway. Timeouts are not retried (sendBatch). The mint is re-read on a later cycle.
-        { batchSize: 1, concurrency: LAUNCH_READ_CONCURRENCY },
+        {
+          batchSize: 1,
+          concurrency: LAUNCH_READ_CONCURRENCY,
+          ...(labelOf ? { labelOf: (chunk: RpcCall[]) => labelOf(chunk[0]!.id) } : {}),
+        },
       );
 
       const next: string[] = [];
