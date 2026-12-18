@@ -19,6 +19,8 @@ import {
   sniperShareUnobtainable,
   sniperWalletsFromCache,
   takeSniperReadStats,
+  SNIPER_CONTENDER_FEATURE,
+  SNIPER_LAUNCH_FEATURE,
 } from "./launchSnipers.js";
 import {
   decisionInputsReady,
@@ -130,6 +132,26 @@ describe("resolveLaunchSnipers", () => {
     expect(f.getTokenAccountBalances).toHaveBeenCalledTimes(2);
   });
 
+  it("meters contender and launch first-buyer reads apart (Helius audit, owner decision 2026-12-18)", async () => {
+    const f = fakeHelius({ found: { C: 25, L: 25 } });
+    await resolveLaunchSnipers(
+      [
+        { mintAddress: "C", contender: true },
+        { mintAddress: "L", contender: false },
+      ],
+      f.helius,
+      { ...opts, now: 0 },
+    );
+    const asked = f.getLaunchBuyersBatch.mock.calls[0] as unknown as [
+      string[],
+      number,
+      { labelOf: (mint: string) => string },
+    ];
+    expect(asked[0]).toEqual(["C", "L"]);
+    expect(asked[2].labelOf("C")).toBe(SNIPER_CONTENDER_FEATURE);
+    expect(asked[2].labelOf("L")).toBe(SNIPER_LAUNCH_FEATURE);
+  });
+
   it("puts the reads' billed Helius credits on the heartbeat's sniperReads", async () => {
     const f = fakeHelius({ found: { A: 25 } });
     const answered = { requests: 1, ok: true, rateLimited: false, ms: 1 };
@@ -168,6 +190,7 @@ describe("resolveLaunchSnipers", () => {
       // Only the contender's pages are kept for the trade tape, and only its first read is deep.
       tapeSeeds: new Set(["C"]),
       deep: new Set(["C"]),
+      labelOf: expect.any(Function),
     });
     expect([...first.keys()].sort()).toEqual(["A", "C"]);
     await resolveLaunchSnipers(groups, f.helius, {

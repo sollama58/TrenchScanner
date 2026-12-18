@@ -8,6 +8,7 @@ import {
   type EarliestActivityResult,
   type WalletSignaturesPage,
 } from "./helius.js";
+import { currentApiFeature, withApiFeature } from "../apiUsage.js";
 
 /**
  * One signatures page per wallet shared by the freshness and funder reads, and reads in flight
@@ -429,6 +430,25 @@ describe("shared reads on Helius: sorted lookups", () => {
     ]);
     expect(b.get("mintA")).toEqual(a.get("mintA"));
     expect(calls.filter((c) => c.params[0] === "mintA")).toHaveLength(1);
+  });
+
+  it("meters each mint's launch read under its labelOf label, nested under the caller's", async () => {
+    // Helius audit 48-hour check (owner decision 2026-12-18): sniper launch and contender reads apart.
+    const { url } = await startServer(heliusHandler());
+    const client = new HeliusClient({ rpcUrl: `${url}/?helius=1` });
+    const seen: string[] = [];
+    const realFetch = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const body = JSON.parse(String(init?.body ?? "[]")) as Call[];
+      for (const c of body) seen.push(`${String(c.params[0])} ${currentApiFeature()}`);
+      return realFetch(input, init);
+    });
+    await withApiFeature("snipers", () =>
+      client.getLaunchBuyersBatch(["mintA", "mintB"], 25, {
+        labelOf: (m) => (m === "mintA" ? "contender" : "launch"),
+      }),
+    );
+    expect([...new Set(seen)].sort()).toEqual(["mintA snipers/contender", "mintB snipers/launch"]);
   });
 
   it("reads a launch again for a call that keeps its pages for the tape, or wants another count", async () => {

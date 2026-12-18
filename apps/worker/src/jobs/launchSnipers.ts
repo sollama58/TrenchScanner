@@ -436,6 +436,10 @@ async function loadStored(mints: readonly string[], store: LaunchReadStore | und
  * budgets, then returns every mint with a usable figure. A mint without one reads as unknown -
  * never as zero snipers.
  */
+/** Meter labels of the first-buyer reads, nested under the caller's stage (resolveLaunchSnipers). */
+export const SNIPER_CONTENDER_FEATURE = "contender";
+export const SNIPER_LAUNCH_FEATURE = "launch";
+
 export async function resolveLaunchSnipers(
   groups: readonly SniperGroup[],
   helius: HeliusClient,
@@ -482,7 +486,14 @@ export async function resolveLaunchSnipers(
       toRead.filter((m) => contenderMints.has(m) && (!entries.has(m) || wantsDeepRead(entries.get(m), now))),
     );
     const results = await tallyHeliusCredits(credits, () =>
-      helius.getLaunchBuyersBatch(toRead, FIRST_BUYERS, { tapeSeeds: contenderMints, deep }),
+      helius.getLaunchBuyersBatch(toRead, FIRST_BUYERS, {
+        tapeSeeds: contenderMints,
+        deep,
+        // Metered apart (`<stage>/snipers/contender`, `.../launch`), so a change to either budget
+        // (SNIPER_CONTENDER_LOOKUPS_PER_CYCLE, SNIPER_LAUNCH_LOOKUPS_PER_CYCLE) can be sized
+        // (Helius audit 48-hour check, owner decision 2026-12-18: label first, decide later).
+        labelOf: (mint) => (contenderMints.has(mint) ? SNIPER_CONTENDER_FEATURE : SNIPER_LAUNCH_FEATURE),
+      }),
     );
     let failed = 0;
     for (const mint of toRead) {
