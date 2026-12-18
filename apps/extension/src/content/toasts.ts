@@ -1,6 +1,13 @@
-import { siteUrl, trenchUrl } from "../panel/card";
+import { avatar, siteUrl, trenchUrl, usd } from "../panel/card";
 import { pillSegments, type PillSegment } from "../shared/pill";
-import { colorsOf, colorVars, snoozed, toastPartOn, type TooltipPrefs } from "../shared/tooltip";
+import {
+  colorsOf,
+  colorVars,
+  snoozed,
+  toastPartOn,
+  type ToastLook,
+  type TooltipPrefs,
+} from "../shared/tooltip";
 import { hitWords } from "../shared/chance";
 import { freshAlert } from "../shared/toastClaims";
 import type {
@@ -20,7 +27,8 @@ import { verdictFor } from "../shared/verdict";
  * reader's. Alerts already in the feed when the page opens are taken as seen, so a reload never
  * replays them. An alert toasts once across every open tab and window, and only while it is fresh
  * (user report 2026-12-17: each tab toasted it, a background tab when it was next opened). Token
- * text is written with textContent only.
+ * text is written with textContent only. It comes in the reader's pick of looks (user ask
+ * 2026-12-18), Ticket by default.
  */
 
 /** How often the feed is asked about while toasts are on and the page shows. */
@@ -61,6 +69,53 @@ const CSS = `
 .toast.chance .tag { font-weight: 800; letter-spacing: .08em; background: var(--a); color: #120d02; }
 .big { font: 800 18px/1.2 ui-monospace, Menlo, monospace; color: var(--a); margin-top: 4px; }
 .line2 { margin-top: 2px; font: 500 11px/1.5 ui-monospace, Menlo, monospace; opacity: .85; }
+.toast .avatar { position: relative; display: grid; place-items: center; overflow: hidden; flex: none; color: #fff;
+  font: 800 12px ui-monospace, Menlo, monospace; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--a) 70%, white), color-mix(in srgb, var(--a) 45%, black)); }
+.toast .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.toast .avatar.loaded img { opacity: 1; }
+.dim { color: color-mix(in srgb, var(--c-tipText) 55%, var(--c-tipBg)); }
+.tk { font-weight: 800; flex: none; } .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.row { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.main { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.cap { font: 800 15px/1.2 ui-monospace, Menlo, monospace; color: var(--c-ok); }
+.toast.ticket { border-radius: 12px; padding: 10px 26px 10px 10px; }
+.toast.ticket .avatar { width: 44px; height: 44px; border-radius: 10px; }
+.toast.ticket .tk { font-size: 14px; }
+.toast.ticket .tag { display: inline-block; margin-top: 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: uppercase; vertical-align: top; }
+.toast.ticket .at { text-align: right; flex: none; }
+.toast.ticket .at .cap { display: block; }
+.toast.ticket .at .dim { font-size: 9.5px; text-transform: uppercase; letter-spacing: .06em; }
+.toast.hud { border-radius: 12px; padding: 10px 26px 10px 10px; border-color: color-mix(in srgb, var(--a) 30%, var(--c-tipBg)); box-shadow: 0 14px 40px -12px rgba(0,0,0,.8);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--a) 12%, var(--c-tipBg)), var(--c-tipBg) 55%); }
+.toast.hud .main { align-items: stretch; gap: 11px; }
+.toast.hud .por { width: 58px; flex: none; border: 1px solid color-mix(in srgb, var(--a) 45%, var(--c-tipBg)); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.toast.hud .avatar { width: 100%; height: 46px; }
+.toast.hud .plate { font: 700 7.5px/1 ui-monospace, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; text-align: center; padding: 4px 2px;
+  color: var(--a); border-top: 1px solid color-mix(in srgb, var(--a) 45%, var(--c-tipBg)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast.hud .tk { font-size: 15px; }
+.toast.hud .cap { font-size: 20px; letter-spacing: .04em; margin-top: 2px; }
+.toast.hud .sub { font: 500 10.5px ui-monospace, Menlo, monospace; }
+.toast.pill { border-radius: 999px; padding: 5px 28px 5px 5px; }
+.toast.pill.more { border-radius: 16px; }
+.toast.pill .main { gap: 8px; }
+.toast.pill .avatar { width: 30px; height: 30px; border-radius: 50%; font-size: 11px; }
+.toast.pill .nm { max-width: 80px; }
+.toast.pill .by { color: var(--a); font: 600 11px ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.toast.pill .cap { margin-left: auto; font-size: 12px; flex: none; }
+.toast.pill .parts { padding: 2px 0 3px 8px; }
+.toast.pill .x { top: 50%; transform: translateY(-50%); }
+.toast.pill.more .x { top: 11px; transform: none; }
+.toast.banner { display: flex; padding: 0; overflow: hidden; border-color: color-mix(in srgb, var(--c-tipText) 12%, var(--c-tipBg)); box-shadow: 0 14px 40px -12px rgba(0,0,0,.8); }
+.toast.banner::before { content: ""; width: 4px; flex: none; background: var(--a); }
+.toast.banner .avatar { width: 68px; font-size: 16px; }
+.toast.banner .body { flex: 1; min-width: 0; padding: 8px 26px 8px 11px; }
+.toast.banner .by { font: 700 9.5px/1.5 ui-monospace, Menlo, monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--a);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast.banner .tk { font-size: 15px; }
+.toast.banner .at { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; padding-top: 4px;
+  border-top: 1px dashed color-mix(in srgb, var(--c-tipText) 18%, var(--c-tipBg)); font: 500 10.5px ui-monospace, Menlo, monospace; }
+.toast.banner .at .cap { color: var(--c-tipText); font-size: 14px; }
 @keyframes in { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
 `;
@@ -73,6 +128,14 @@ export interface ToastDeps {
    * alert toasts once across every open tab and window (shared/toastClaims.ts). Absent: always.
    */
   claim?(key: string): Promise<boolean>;
+}
+
+/** One alert to toast: the coin, who called it and the market cap when it did. */
+export interface Alert {
+  token: OverlayToken;
+  kind: "model" | "filter";
+  label: string;
+  mcap: number | null;
 }
 
 interface Shown {
@@ -154,7 +217,7 @@ export class Toasts {
    * models or filters call it after. Coins already in the feed when toasts start count as toasted.
    */
   receive(tokens: readonly OverlayToken[], now = Date.now()): void {
-    const fresh: { token: OverlayToken; kind: "model" | "filter"; label: string }[] = [];
+    const fresh: Alert[] = [];
     for (const token of tokens) {
       let pick: (typeof fresh)[number] | null = null;
       for (const call of token.modelCalls) {
@@ -163,7 +226,7 @@ export class Toasts {
         this.seen.set(key, now);
         if (known) continue;
         if (!pick && freshAlert(call.at, now) && this.passes(token, call.calibratedPct))
-          pick = { token, kind: "model", label: call.name ?? call.model };
+          pick = { token, kind: "model", label: call.name ?? call.model, mcap: call.mcapUsd };
       }
       for (const match of token.filterMatches) {
         const key = `f:${token.mint}:${match.filterId}`;
@@ -171,7 +234,7 @@ export class Toasts {
         this.seen.set(key, now);
         if (known) continue;
         if (!pick && freshAlert(match.at, now) && this.prefs.toast.filters)
-          pick = { token, kind: "filter", label: match.filterName };
+          pick = { token, kind: "filter", label: match.filterName, mcap: match.mcapUsd };
       }
       const wasToasted = this.toasted.has(token.mint);
       if (wasToasted) this.toasted.set(token.mint, now);
@@ -185,7 +248,7 @@ export class Toasts {
     }
     this.primed = true;
     this.prune(now);
-    for (const f of fresh) void this.show(f.token, f.kind, f.label);
+    for (const f of fresh) void this.show(f);
   }
 
   /** Forgets what the feed stopped listing long enough ago that it can't come back. */
@@ -209,7 +272,8 @@ export class Toasts {
     return true;
   }
 
-  private async show(token: OverlayToken, kind: "model" | "filter", label: string): Promise<void> {
+  private async show(alert: Alert): Promise<void> {
+    const { token } = alert;
     // Another tab (or window) already toasted this coin: it isn't shown twice.
     if (this.deps.claim && !(await this.deps.claim(`alert:${token.mint}`))) return;
     const t = this.prefs.toast;
@@ -227,17 +291,8 @@ export class Toasts {
     this.vars.textContent = `:host { ${colorVars(colorsOf(this.prefs))} }`;
     if (!this.host.isConnected) document.documentElement.append(this.host);
 
-    const node = document.createElement("div");
-    node.className = `toast ${kind}${t.click === "none" ? "" : " click"}`;
-    const head = document.createElement("div");
-    head.className = "head";
-    head.append(
-      span("tag", kind === "model" ? "MODEL" : "FILTER"),
-      span("name", label),
-      span("sym", token.symbol ?? `${token.mint.slice(0, 4)}…`),
-    );
-    node.append(head);
-    if (segments.length > 0) node.append(partsLine(segments));
+    const node = toastNode(alert, t.look, segments);
+    if (t.click !== "none") node.classList.add("click");
     const x = document.createElement("button");
     x.className = "x";
     x.type = "button";
@@ -323,6 +378,72 @@ function span(className: string, text: string): HTMLSpanElement {
   s.className = className;
   s.textContent = text;
   return s;
+}
+
+/** An alert's toast in the reader's look, without its close button. */
+export function toastNode(alert: Alert, look: ToastLook, segments: readonly PillSegment[]): HTMLElement {
+  const { token, kind, label } = alert;
+  const node = document.createElement("div");
+  node.className = `toast ${kind} ${look}`;
+  const ticker = token.symbol ?? `${token.mint.slice(0, 4)}…`;
+  const cap = usd(alert.mcap);
+  const title = (dollar: boolean) => {
+    const row = div("row", span("tk", dollar ? `$${ticker}` : ticker));
+    if (token.name) row.append(span("nm dim", token.name));
+    return row;
+  };
+  const extra = segments.length > 0 ? partsLine(segments) : null;
+  if (look === "classic") {
+    node.append(
+      div(
+        "head",
+        span("tag", kind === "model" ? "MODEL" : "FILTER"),
+        span("name", label),
+        span("sym", ticker),
+      ),
+    );
+  } else if (look === "ticket") {
+    node.append(
+      div(
+        "main",
+        avatar(token, 44),
+        div("grow", title(true), span("tag", label)),
+        div("at", span("cap", cap), span("dim", "at alert")),
+      ),
+    );
+  } else if (look === "hud") {
+    node.append(
+      div(
+        "main",
+        div("por", avatar(token, 58), span("plate", label)),
+        div("grow", title(false), div("cap", cap), div("sub dim", "mcap at alert")),
+      ),
+    );
+  } else if (look === "pill") {
+    if (extra) node.classList.add("more");
+    node.append(
+      div("main", avatar(token, 30), title(false), span("sep", "·"), span("by", label), span("cap", cap)),
+    );
+  } else {
+    const body = div(
+      "body",
+      div("by", `▲ ${label} ${kind === "model" ? "called it" : "matched"}`),
+      title(false),
+      div("at", span("dim", "mcap at alert"), span("cap", cap)),
+    );
+    if (extra) body.append(extra);
+    node.append(avatar(token, 68), body);
+    return node;
+  }
+  if (extra) node.append(extra);
+  return node;
+}
+
+function div(className: string, ...children: (Node | string)[]): HTMLDivElement {
+  const d = document.createElement("div");
+  d.className = className;
+  d.append(...children);
+  return d;
 }
 
 function partsLine(segments: readonly PillSegment[]): HTMLElement {

@@ -128,6 +128,13 @@ export const TOAST_POSITIONS = ["top-right", "top-left", "bottom-right", "bottom
 export type ToastPosition = (typeof TOAST_POSITIONS)[number];
 export const TOAST_CLICKS = ["site", "trenchscanner", "none"] as const;
 export type ToastClick = (typeof TOAST_CLICKS)[number];
+/**
+ * How an alert toast looks (user ask 2026-12-18): four looks that each show the coin's logo,
+ * ticker and name, the model (or filter) that called it and the market cap at the alert, with
+ * Ticket the default; classic is the one-line tag and name it had before.
+ */
+export const TOAST_LOOKS = ["ticket", "hud", "pill", "banner", "classic"] as const;
+export type ToastLook = (typeof TOAST_LOOKS)[number];
 
 /**
  * The on-page alert (user asks 2026-10-25): a toast on Axiom, Terminal or GMGN when a new alert
@@ -144,6 +151,7 @@ export interface ToastPrefs {
   minOdds: number;
   /** Model alerts only when the AI reviewer says buy (accounts that see its verdicts). */
   aiBuyOnly: boolean;
+  look: ToastLook;
   position: ToastPosition;
   /** How long a toast stays, in seconds; 0 keeps it until closed. */
   seconds: number;
@@ -153,7 +161,7 @@ export interface ToastPrefs {
   /** What a click on the toast does: open the coin on this site, on TrenchScanner, or nothing. */
   click: ToastClick;
   sites: Record<Site, boolean>;
-  /** What the toast says under its title, part by part. */
+  /** What the toast adds under its title, part by part (none by default). */
   parts: ListPrefs<PillPart>;
 }
 
@@ -397,7 +405,11 @@ const SECOND_ON = new Set<PillPart>([
   "map:kolBundledPct",
 ]);
 
-const TOAST_ON = new Set<PillPart>(["odds", "mcap", "flag:bundledSupplyPct", "flag:linkedWalletPct"]);
+/**
+ * No extra parts by default (user ask 2026-12-18): each look but classic already says who called the coin and
+ * at what market cap. Each part can still be turned on.
+ */
+const TOAST_ON = new Set<PillPart>();
 
 export function toastPartOn(part: PillPart, prefs: ListPrefs<PillPart>): boolean {
   return prefs.on[part] ?? TOAST_ON.has(part);
@@ -409,6 +421,7 @@ export const DEFAULT_TOAST: ToastPrefs = {
   filters: true,
   minOdds: 0,
   aiBuyOnly: false,
+  look: "ticket",
   position: "top-right",
   seconds: 8,
   maxShown: 3,
@@ -543,6 +556,7 @@ function cleanToast(raw: unknown): ToastPrefs {
     filters: bool(v.filters, d.filters),
     minOdds: num(v.minOdds, d.minOdds, 0, 100),
     aiBuyOnly: bool(v.aiBuyOnly, d.aiBuyOnly),
+    look: TOAST_LOOKS.includes(v.look as ToastLook) ? (v.look as ToastLook) : d.look,
     position: TOAST_POSITIONS.includes(v.position as ToastPosition)
       ? (v.position as ToastPosition)
       : d.position,

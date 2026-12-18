@@ -1486,6 +1486,18 @@ function toastSection(): HTMLElement {
       : []),
     number("Model's quoted 2x rate at least (%)", t().minOdds, 0, 100, (n) => set({ minOdds: n })),
     choice(
+      "Look",
+      t().look,
+      [
+        ["ticket", "Ticket"],
+        ["hud", "HUD"],
+        ["pill", "Pill"],
+        ["banner", "Banner"],
+        ["classic", "Classic (no logo)"],
+      ],
+      (v) => set({ look: v }),
+    ),
+    choice(
       "Where",
       t().position,
       [
@@ -1511,7 +1523,7 @@ function toastSection(): HTMLElement {
     ),
     el("div", { className: "sub", textContent: "On" }),
     sites,
-    el("div", { className: "sub", textContent: "What it says" }),
+    el("div", { className: "sub", textContent: "Also show" }),
     parts.list,
   );
   details.hidden = !t().enabled;

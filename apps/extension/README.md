@@ -114,7 +114,9 @@ Alert toasts (Settings → On-page alerts) put a small card on the page when a n
 reader's feed. They are off by default. Everything about them is the reader's: which models and
 filters, the lowest odds, AI buys only, the corner, how long a card stays (0 keeps it), how many
 show at once, a chime, what a click does (open the coin on the site, on TrenchScanner, or
-nothing), which sites show them, and what the card says. They read the panel's own feed through
+nothing), which sites show them, its look and what else the card says. Each look (Ticket, the
+default, HUD, Pill and Banner) shows the coin's logo, ticker and name, the model or filter that
+called it and the market cap at the alert; Classic is the old one-line card. They read the panel's own feed through
 the worker (`{type: "alerts"}`), every 10s while the tab is visible, and the first read only marks
 what is already there.
 
@@ -446,6 +448,13 @@ None of 0.9.6 to 0.9.12 adds a permission, a host or a stored item.
   the coin card polling the API.
 - **The Coin view refreshes every 30 seconds as meant**, not every 60: a read is stamped when it
   is asked, so the next tick no longer finds it too fresh and skips.
+
+0.31.0 (user ask 2026-12-18):
+
+- **Alert toasts come in four new looks.** Ticket (the default), HUD, Pill and Banner each show the
+  coin's logo, ticker and name, the model or filter that called it and the market cap at the
+  alert; Classic keeps the old card (Settings → On-page alerts → Look). The extra parts line is
+  off by default now and each part can still be turned on under "Also show".
 
 0.30.0 (user report 2026-12-17):
 

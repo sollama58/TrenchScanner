@@ -3,12 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { holderTags } from "../shared/holders";
 import { HolderMarks, holderNamed } from "./holderMarks";
 import { clampGeometry, defaultGeometry, dragged, MapTab } from "./mapTab";
-import { Toasts } from "./toasts";
+import { Toasts, toastNode } from "./toasts";
 import { findTabStrip, isTokenPage, pageMint } from "./tokenPage";
 import { poolsOf } from "./coinPools";
 import { DEFAULT_SETTINGS } from "../shared/settings";
 import { token } from "../shared/testToken";
-import { cleanTooltip, colorsOf, DEFAULT_COLORS, lighter, signalLook } from "../shared/tooltip";
+import { cleanTooltip, colorsOf, DEFAULT_COLORS, lighter, signalLook, toastPartOn } from "../shared/tooltip";
 
 const A = "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN";
 const B = "So11111111111111111111111111111111111111112";
@@ -103,6 +103,47 @@ describe("on-page alerts", () => {
     expect(show).toHaveBeenCalledTimes(1);
     t.receive([token({ mint: B, modelCalls: [call("one", 40), call("two", 60), call("three", 80)] })]);
     expect(show).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("alert toast looks (user ask 2026-12-18)", () => {
+  const alert = {
+    token: token({ symbol: "GORK", name: "Gork the Grok" }),
+    kind: "model" as const,
+    label: "Sharpshooter",
+    mcap: 11_000,
+  };
+
+  it("default to Ticket with no extra parts, and keep a stored look", () => {
+    const d = cleanTooltip(null).toast;
+    expect(d.look).toBe("ticket");
+    expect(d.parts.order.filter((p) => toastPartOn(p, d.parts))).toEqual([]);
+    expect(cleanTooltip({ toast: { look: "banner" } }).toast.look).toBe("banner");
+    expect(cleanTooltip({ toast: { look: "<b>" } }).toast.look).toBe("ticket");
+  });
+
+  it("each show the logo, ticker, name, who called it and the market cap at the alert", () => {
+    for (const look of ["ticket", "hud", "pill", "banner"] as const) {
+      const node = toastNode(alert, look, []);
+      expect(node.classList.contains(look)).toBe(true);
+      expect(node.querySelector(".avatar")).not.toBeNull();
+      expect(node.textContent).toContain("GORK");
+      expect(node.textContent).toContain("Gork the Grok");
+      expect(node.textContent).toContain("Sharpshooter");
+      expect(node.textContent).toContain("$11.0K");
+    }
+    const classic = toastNode(alert, "classic", []);
+    expect(classic.querySelector(".avatar")).toBeNull();
+    expect(classic.textContent).toContain("MODEL");
+  });
+
+  it("write token text as text, and add the parts line only when parts are on", () => {
+    const hostile = { ...alert, token: token({ symbol: "<img src=x>", name: "<b>x</b>" }) };
+    const node = toastNode(hostile, "banner", [{ text: "41% 2x", level: "ok" }]);
+    expect(node.querySelector("b, img:not(.avatar img)")).toBeNull();
+    expect(node.textContent).toContain("<b>x</b>");
+    expect(node.querySelector(".parts")?.textContent).toBe("41% 2x");
+    expect(toastNode(alert, "ticket", []).querySelector(".parts")).toBeNull();
   });
 });
 
