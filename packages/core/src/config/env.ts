@@ -408,6 +408,13 @@ const envSchema = z.object({
   // contenders first in the cycle's budget). 0 turns the reads off (coins then show no transfer links).
   HOLDER_TRANSFER_SIGNATURE_READS_PER_CYCLE: z.coerce.number().int().nonnegative().default(60),
   HOLDER_TRANSFER_TX_READS_PER_CYCLE: z.coerce.number().int().nonnegative().default(30),
+  // The contenders' one read each (above) within the cycle budgets: at most this many reads an
+  // hour, signature pages and transactions together (1 credit each), spread through the hour (a
+  // bucket of ten minutes' reads). Owner decision 2026-12-18 (Helius audit 48-hour check): the
+  // reads ran about 60k credits a day on 2026-12-17 against their 18-20k estimate, and are capped
+  // at it: 800 an hour is about 19k a day, and fills transferredSupplyPct on about a third of the
+  // contenders the uncapped reads did. 0 turns the contender reads off (opened maps only).
+  HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR: z.coerce.number().int().nonnegative().default(800),
   // Whether called coins' holder transfers are read as well as open maps' (above). "false" is the
   // owner's choice of 2026-12-15 (Helius credit audit, "Transfers: opened maps only": ~10-25k credits
   // a day, sized by the scan/linkedWallets/holderTransfers label): a called coin's transfer links

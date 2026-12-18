@@ -224,6 +224,45 @@ describe("holder transfers", () => {
     expect(transfersCountInLinked(MINT)).toBe(true);
   });
 
+  it("holds a contender's reads to HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR, and opened maps' not", async () => {
+    // Owner decision 2026-12-18 (Helius audit 48-hour check): capped at the 18-20k a day estimate.
+    const helius = fakeHelius({ "acc-a": ["send"], "acc-b": ["send"], "acc-c": ["z"] }, { send: transfer });
+    const group = { mintAddress: MINT, holders: [], creator: null, once: true };
+    await readTopHolders([group], helius, { maxReads: 1, nowMs: NOW });
+    const opts = { maxSignatureReads: 10, maxTxReads: 10, contenderReadsPerHour: 12 };
+    // Ten minutes' worth is 2 reads: the coin's 3 accounts wait, whole.
+    await resolveHolderTransfers([group], helius, { ...opts, nowMs: NOW });
+    expect(helius.getAccountSignaturesBatch).not.toHaveBeenCalled();
+
+    // An opened map's coin does not draw on it.
+    await resolveHolderTransfers([{ ...group, once: false }], helius, { ...opts, nowMs: NOW });
+    expect(helius.getAccountSignaturesBatch).toHaveBeenCalledTimes(1);
+    resetHolderTransfers();
+    resetLinkedWallets();
+    const fresh = fakeHelius({ "acc-a": ["send"], "acc-b": ["send"], "acc-c": ["z"] }, { send: transfer });
+    await readTopHolders([group], fresh, { maxReads: 1, nowMs: NOW });
+
+    // At 18 an hour the bucket holds 3: the accounts are read, the shared transaction waits.
+    const capped = { ...opts, contenderReadsPerHour: 18 };
+    await resolveHolderTransfers([group], fresh, { ...capped, nowMs: NOW });
+    expect(fresh.getAccountSignaturesBatch).toHaveBeenCalledTimes(1);
+    expect(fresh.getTransactionsBatch).not.toHaveBeenCalled();
+    expect(holderTransfersOf(group, NOW)).toBeNull();
+    // It refills at the hourly rate: one read 200 seconds on.
+    await resolveHolderTransfers([group], fresh, { ...capped, nowMs: NOW + 200_000 });
+    expect(fresh.getTransactionsBatch).toHaveBeenCalledTimes(1);
+    expect(fresh.getAccountSignaturesBatch).toHaveBeenCalledTimes(1);
+    expect(holderTransfersOf(group, NOW + 200_000)?.transferredSupplyPct).toBe(3);
+
+    // 0 reads no contender at all.
+    resetHolderTransfers();
+    resetLinkedWallets();
+    const off = fakeHelius({ "acc-a": ["send"], "acc-b": ["send"], "acc-c": ["z"] }, { send: transfer });
+    await readTopHolders([group], off, { maxReads: 1, nowMs: NOW });
+    await resolveHolderTransfers([group], off, { ...opts, contenderReadsPerHour: 0, nowMs: NOW });
+    expect(off.getAccountSignaturesBatch).not.toHaveBeenCalled();
+  });
+
   it("gives no reading while a shared transaction is still unread", async () => {
     const helius = fakeHelius({ "acc-a": ["send"], "acc-b": ["send"], "acc-c": [] }, { send: transfer });
     const group = { mintAddress: MINT, holders: [], creator: null };

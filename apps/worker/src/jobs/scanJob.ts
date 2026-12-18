@@ -1077,7 +1077,8 @@ function startLinkedWalletStage(
     // (holderTransfers.ts; never rejects), for the coins whose bubble map is open and the coins a
     // model called, so their transfer links follow their new holders too. Not for every coin about
     // to be decided on (Helius cut C, owner decision 2026-11-02: see transferReadGroups).
-    // The contenders too, once each, for their transferredSupplyPct (owner decision 2026-12-16).
+    // The contenders too, once each, for their transferredSupplyPct (owner decision 2026-12-16),
+    // within HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR (owner decision 2026-12-18).
     const transferGroups = transferReadGroups(
       part,
       watched,
@@ -1090,6 +1091,7 @@ function startLinkedWalletStage(
         ? resolveHolderTransfers(transferGroups, helius, {
             maxSignatureReads: Math.max(0, transferSignaturesLeft),
             maxTxReads: Math.max(0, transferTxLeft),
+            contenderReadsPerHour: env.HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR,
           }).then((sent) => {
             transferSignaturesLeft -= sent.signatureReads;
             transferTxLeft -= sent.txReads;
