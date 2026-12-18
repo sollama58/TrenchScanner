@@ -28,6 +28,7 @@ TokenSage `9896e8a`.
 | `findings/study_*.md`                                                  | The deeper-cut studies: live tape, trade tape, holder-side reads, display and misc                                                                             |
 | `scripts/`                                                             | The scripts behind every number (aggregates only)                                                                                                              |
 | `report-2026-12-16.md`                                                 | Hand-off report: every change, its setting and saving, and the 16-hour reading (credits, freshness, models, alerts, screen)                                    |
+| `checkin-2026-12-18.md`                                                | 48-hour check: credits by feature, guardrails, the #1519 rise, the RugCheck holder-count gap, and the 12-18 decisions (#1548, #1549, #1550)                    |
 | `result.md`                                                            | To come: the 48-hour and 7-day readings after the last cut                                                                                                     |
 
 ## PRs from this audit
