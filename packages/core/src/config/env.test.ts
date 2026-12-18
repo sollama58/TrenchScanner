@@ -125,24 +125,6 @@ describe("loadEnv", () => {
     resetEnvCacheForTests();
   });
 
-  it("re-reads the 12-12 outage's give-ups by default, and none when told off (Helius audit 2026-12-15)", () => {
-    resetEnvCacheForTests();
-    expect(loadEnv({ DATABASE_URL: "postgres://x" }).TRADE_TAPE_RETRY_GAVE_UP_WINDOW).toEqual({
-      fromMs: Date.parse("2026-12-12T04:00:00Z"),
-      toMs: Date.parse("2026-12-12T16:00:00Z"),
-    });
-    resetEnvCacheForTests();
-    expect(
-      loadEnv({ DATABASE_URL: "postgres://x", TRADE_TAPE_RETRY_GAVE_UP_WINDOW: "off" })
-        .TRADE_TAPE_RETRY_GAVE_UP_WINDOW,
-    ).toBeNull();
-    resetEnvCacheForTests();
-    expect(() =>
-      loadEnv({ DATABASE_URL: "postgres://x", TRADE_TAPE_RETRY_GAVE_UP_WINDOW: "later/sooner" }),
-    ).toThrow();
-    resetEnvCacheForTests();
-  });
-
   it("takes HELIUS_SENDER_URL only on a Helius host (the api key goes with it)", () => {
     resetEnvCacheForTests();
     expect(loadEnv({ DATABASE_URL: "postgres://x" }).HELIUS_SENDER_URL).toBe("");

@@ -425,29 +425,9 @@ async function restoreProgress(waiting: TapeCoin[]): Promise<void> {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Helius gave-ups to read once more from the launch (TRADE_TAPE_RETRY_GAVE_UP_WINDOW, this run's
- * opts.retryGaveUp): a coin marked HELIUS_GAVE_UP inside the window is "helius" again, so one more
- * from-launch read; failing again marks it HELIUS_GAVE_UP at that later time, outside the window.
- */
-let retryGaveUp: { fromMs: number; toMs: number } | null = null;
-
 /** A tape's failed source, for a called coin: none from a done read, or a traded or matched one's. */
-const failedSourceOf = (
-  t: { reason: string; status: string; source: string | null; readAt?: Date | null } | null,
-) => {
-  if (!(t?.status === "failed" && t.reason !== "traded" && t.reason !== "matched")) return null;
-  const at = t.readAt?.getTime();
-  if (
-    t.source === HELIUS_GAVE_UP &&
-    retryGaveUp &&
-    at !== undefined &&
-    at >= retryGaveUp.fromMs &&
-    at <= retryGaveUp.toMs
-  )
-    return "helius";
-  return t.source;
-};
+const failedSourceOf = (t: { reason: string; status: string; source: string | null } | null) =>
+  t?.status === "failed" && t.reason !== "traded" && t.reason !== "matched" ? t.source : null;
 
 /**
  * Called coins whose window has closed and whose tape isn't read, newest first. A tape read for a
@@ -469,10 +449,7 @@ export async function pendingCalledCoins(nowMs: number): Promise<TapeCoin[]> {
     select: {
       tokenId: true,
       token: {
-        select: {
-          mintAddress: true,
-          tradeTape: { select: { reason: true, status: true, source: true, readAt: true } },
-        },
+        select: { mintAddress: true, tradeTape: { select: { reason: true, status: true, source: true } } },
       },
       candidateOutcome: { select: { id: true, anchorAt: true, finalizedAt: true } },
     },
@@ -789,13 +766,6 @@ export interface TradeTapeOptions {
    * a sample that page shows busy (probeLooksBusy) is marked busy without reading its launch side.
    */
   sampleProbe?: boolean;
-  /**
-   * TRADE_TAPE_RETRY_GAVE_UP_WINDOW: called coins Helius gave up on (HELIUS_GAVE_UP) inside this
-   * span get one more read from the launch. For an outage that failed every read in it: 12-12's
-   * credits-out left 299 called coins marked given up, and no lane reads those (Helius credit
-   * audit 2026-12-15).
-   */
-  retryGaveUp?: { fromMs: number; toMs: number } | null;
   /** Uncalled samples the Helius lane may start a day (HELIUS_SAMPLES_PER_DAY in production); 0 or absent: none. */
   heliusSamplesPerDay?: number;
   /**
@@ -1419,7 +1389,6 @@ export async function runTradeTapeJob(deps: TradeTapeDeps, opts: TradeTapeOption
   };
   candleSink = deps.candles ? { ...deps.candles, helius: deps.helius } : null;
   sampleProbeOn = opts.sampleProbe === true;
-  retryGaveUp = opts.retryGaveUp ?? null;
   const waiting = await pendingCalledCoins(now());
   // The reads a shutdown saved go back to their lanes; stale saved hand-offs go.
   await restoreProgress(waiting);
