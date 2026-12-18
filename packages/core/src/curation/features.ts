@@ -1,6 +1,7 @@
 import { PUMPFUN_LAUNCHPAD, STONKS_LAUNCHPAD } from "../launchpads.js";
 import { marketSourceCode, marketSourceFromCode } from "../marketSource.js";
 import type { FreshQuote, ScoredToken } from "../types.js";
+import { CREATOR_UNKNOWN_FLAG } from "../datasources/rugcheck.js";
 import { scoreNarrative, scoreToken, scoreTokenLegacy } from "../scoring/scorer.js";
 import {
   EMPTY_TRADE_FLOW,
@@ -2502,6 +2503,12 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
   // a positive count stays 0. Jupiter's holder count is a different field and is not rewritten.
   const indexedHolderCount =
     typeof scored.holderCount === "number" && scored.holderCount > 0 ? scored.holderCount : null;
+  // A placeholder report (no holder count and no creator: RugCheck's answer for new coins from
+  // 2026-12-17 11:00 UTC, also its first-minute report) scores only its "Low Liquidity $0" risk:
+  // riskScore read 34 on three in four decision rows against a usual 1. The models read it as
+  // unknown (owner's call, 2026-12-18); the screens and gates keep the score (rugcheck.ts).
+  const placeholderReport =
+    indexedHolderCount === null && (scored.riskFlags ?? []).includes(CREATOR_UNKNOWN_FLAG);
   const rugReading = (value: number | undefined): number | null => {
     if (value === undefined) return null;
     if (indexedHolderCount === null && value === 0) return null;
@@ -2532,7 +2539,7 @@ export function buildCandidateFeatures(scored: ScoredToken, now: Date = new Date
     holderGrowth10mPct: rugReading(scored.holderGrowth10mPct),
     top10HolderPct: scored.top10HolderPct ?? null,
     devWalletPct: scored.devWalletPct ?? null,
-    riskScore: rugReading(scored.riskScore),
+    riskScore: placeholderReport ? null : rugReading(scored.riskScore),
     freshTop10WalletPct: scored.freshTop10WalletPct ?? null,
     // An early-stopped reading under the screen's cut is only a ceiling (emptyTop10WalletBound),
     // not the share the model learned from: unknown here. One at the cut or over stays, as its

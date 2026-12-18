@@ -70,6 +70,7 @@ import { EMPTY_DEV_LAUNCH } from "../wallets/devLaunchScore.js";
 import type { ScoredToken } from "../types.js";
 import { decisionAnchor } from "./labels.js";
 import { EMPTY_PRICE_PATH } from "./pricePath.js";
+import { CREATOR_UNKNOWN_FLAG } from "../datasources/rugcheck.js";
 
 function scored(overrides: Partial<ScoredToken> = {}): ScoredToken {
   return {
@@ -774,6 +775,21 @@ describe("buildCandidateFeatures - audit additions", () => {
     expect(RETIRED_LEARNER_INPUTS.has("minutesSinceFirstInBand")).toBe(false);
     expect(LEARNER_FEATURE_NAMES).toContain("minutesSinceFirstInBand");
     expect(LEARNER_FEATURE_NAMES).toContain("bandDwellShare");
+  });
+
+  it("reads a RugCheck placeholder report's risk score as unknown, and a counted report's as given", () => {
+    // 2026-12-17: no holder count, no creator, a lone "Low Liquidity $0" risk scored 34.
+    const placeholder = buildCandidateFeatures(
+      scored({ riskScore: 34, riskFlags: ["Low Liquidity", CREATOR_UNKNOWN_FLAG] }),
+    );
+    expect(placeholder.riskScore).toBeNull();
+    // A counted report with no creator keeps its score, as does one naming the creator.
+    const counted = buildCandidateFeatures(
+      scored({ holderCount: 300, riskScore: 34, riskFlags: ["Low Liquidity", CREATOR_UNKNOWN_FLAG] }),
+    );
+    expect(counted.riskScore).toBe(34);
+    const named = buildCandidateFeatures(scored({ riskScore: 34, riskFlags: ["Low Liquidity"] }));
+    expect(named.riskScore).toBe(34);
   });
 
   it("records an unindexed or too-close RugCheck holder reading as null, not 0", () => {
