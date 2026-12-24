@@ -293,6 +293,17 @@ export const ZERO_ERA_STEP = 0.4;
 export const ZERO_ERA_NONZERO_RATIO = 0.2;
 export const ZERO_ERA_MIN_EXPECTED = 8;
 export const ZERO_ERA_MIN_RUN_EXPECTED = 30;
+/**
+ * A block is judged against the blocks within this many either side of it (3.5 days), not the
+ * whole window: an input whose zero share drifts over the window read as an era on every block at
+ * the far end of the drift. winnerRecentBuyers read 0 on about 50% of decision moments in early
+ * December and about 80% from 12-18 on (the winner set shrank from about 1,590 wallets on 12-13 to
+ * about 1,120 on 12-18), so the run of 12-24 00:22 called 12-22 06:00-12:00 (94%, the week's
+ * quietest six hours: 107 moments) a false-zero era against the 21-day median of 64%, where its
+ * own week's 06:00-12:00 blocks read 79-85%. An era up to about three days long still has a healthy
+ * majority around it.
+ */
+export const ZERO_ERA_LOCAL_BLOCKS = 14;
 /** Calendar inputs: their value follows the clock by design (ctxWeekend is 0 all week). */
 const ZERO_ERA_EXEMPT: ReadonlySet<string> = new Set(["ctxHourSin", "ctxHourCos", "ctxWeekend"]);
 
@@ -301,7 +312,7 @@ export interface ZeroEra {
   feature: string;
   from: Date;
   until: Date;
-  /** Zero share among the era's filled rows, and the input's usual (median block) share, 0-1. */
+  /** Zero share among the era's filled rows, and the input's usual share around it (median block), 0-1. */
   zeroShare: number;
   usualZeroShare: number;
   filledRows: number;
@@ -315,7 +326,8 @@ export interface ZeroEra {
  * until someone scanned for them. The rows have their known masks applied already
  * (maskKnownBadInputs turns a masked 0 into a missing value), so an era found here is one no mask
  * covers yet. Fill gaps are not judged: a missing value is honest, and fillRateAlarms covers an
- * input going dead. Pure; the caller passes the rows it trains on.
+ * input going dead. Each block is judged against the blocks around it (ZERO_ERA_LOCAL_BLOCKS), so a
+ * slow drift is not an era. Pure; the caller passes the rows it trains on.
  */
 export function findZeroEras(
   rows: readonly {
@@ -349,19 +361,30 @@ export function findZeroEras(
       return c && c[0] >= ZERO_ERA_MIN_FILLED ? [{ block: k, filled: c[0], zeros: c[1] }] : [];
     });
     if (judged.length < 4) continue;
-    const shares = judged.map((j) => j.zeros / j.filled).sort((a, b) => a - b);
-    const usual = shares[Math.floor(shares.length / 2)]!;
-    const usualNonzero = 1 - usual;
-    const stepped = (j: { filled: number; zeros: number }) =>
-      Math.abs(j.zeros / j.filled - usual) >= ZERO_ERA_STEP;
-    const collapsed = (j: { filled: number; zeros: number }) =>
-      usualNonzero * j.filled >= ZERO_ERA_MIN_EXPECTED &&
-      1 - j.zeros / j.filled < usualNonzero * ZERO_ERA_NONZERO_RATIO;
+    const medianOf = (list: readonly { filled: number; zeros: number }[]) => {
+      const shares = list.map((j) => j.zeros / j.filled).sort((a, b) => a - b);
+      return shares[Math.floor(shares.length / 2)]!;
+    };
+    const windowUsual = medianOf(judged);
+    // Each block's usual: the median of the judged blocks around it (ZERO_ERA_LOCAL_BLOCKS), or the
+    // window's where too few are judged around it.
+    const usualOf = new Map<number, number>();
+    for (const j of judged) {
+      const near = judged.filter((o) => Math.abs(o.block - j.block) <= ZERO_ERA_LOCAL_BLOCKS);
+      usualOf.set(j.block, near.length >= 4 ? medianOf(near) : windowUsual);
+    }
+    const usualAt = (j: { block: number }) => usualOf.get(j.block) ?? windowUsual;
+    const stepped = (j: { block: number; filled: number; zeros: number }) =>
+      Math.abs(j.zeros / j.filled - usualAt(j)) >= ZERO_ERA_STEP;
+    const collapsed = (j: { block: number; filled: number; zeros: number }) =>
+      (1 - usualAt(j)) * j.filled >= ZERO_ERA_MIN_EXPECTED &&
+      1 - j.zeros / j.filled < (1 - usualAt(j)) * ZERO_ERA_NONZERO_RATIO;
     let run: (typeof judged)[number][] = [];
     const close = () => {
       if (run.length === 0) return;
       const filled = run.reduce((s, j) => s + j.filled, 0);
-      if (!run.some(stepped) && usualNonzero * filled < ZERO_ERA_MIN_RUN_EXPECTED) {
+      const expectedNonzero = run.reduce((s, j) => s + (1 - usualAt(j)) * j.filled, 0);
+      if (!run.some(stepped) && expectedNonzero < ZERO_ERA_MIN_RUN_EXPECTED) {
         run = [];
         return;
       }
@@ -370,7 +393,7 @@ export function findZeroEras(
         from: new Date(run[0]!.block * ZERO_ERA_BLOCK_MS),
         until: new Date((run[run.length - 1]!.block + 1) * ZERO_ERA_BLOCK_MS),
         zeroShare: run.reduce((s, j) => s + j.zeros, 0) / filled,
-        usualZeroShare: usual,
+        usualZeroShare: 1 - expectedNonzero / filled,
         filledRows: filled,
       });
       run = [];

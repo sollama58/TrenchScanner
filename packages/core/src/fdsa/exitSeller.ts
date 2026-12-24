@@ -5,7 +5,13 @@
  */
 import { DISQUALIFYING_DRAWDOWN_FRACTION, WIN_MULTIPLE, WIN_WINDOW_MINUTES } from "../curation/labels.js";
 import type { FdsaExitPlan } from "./exitPlan.js";
-import { replayExitPlan, type LabFrictions, type LabResult, type LabTrade } from "./exitLab.js";
+import {
+  packedLabPoints,
+  replayExitPlan,
+  type LabFrictions,
+  type LabResult,
+  type LabTrade,
+} from "./exitLab.js";
 import { replayLearned, type LearnedTrader } from "./learnedTrader.js";
 
 /**
@@ -14,19 +20,19 @@ import { replayLearned, type LearnedTrader } from "./learnedTrader.js";
  * path ends before either and before the window does.
  */
 export function goalHitFrom(trade: LabTrade, entrySec: number, fillPenaltyPct: number): boolean | null {
-  const pts = trade.points;
+  const pts = packedLabPoints(trade.points);
   let i = -1;
-  for (let j = 0; j < pts.length && pts[j]!.sec <= entrySec; j++) i = j;
+  for (let j = 0; j < pts.length && pts.sec(j) <= entrySec; j++) i = j;
   if (i < 0) return null;
-  const fill = pts[i]!.rel * (1 + fillPenaltyPct / 100);
+  const fill = pts.rel(i) * (1 + fillPenaltyPct / 100);
   if (!(fill > 0)) return null;
   const windowSec = WIN_WINDOW_MINUTES * 60;
-  for (let j = i + 1; j < pts.length && pts[j]!.sec <= windowSec; j++) {
-    const rel = pts[j]!.rel;
+  for (let j = i + 1; j < pts.length && pts.sec(j) <= windowSec; j++) {
+    const rel = pts.rel(j);
     if (rel >= WIN_MULTIPLE * fill) return true;
     if (rel <= DISQUALIFYING_DRAWDOWN_FRACTION * fill) return false;
   }
-  const last = pts[pts.length - 1]!.sec;
+  const last = pts.lastSec();
   return last >= windowSec ? false : null;
 }
 

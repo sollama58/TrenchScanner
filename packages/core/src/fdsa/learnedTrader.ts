@@ -5,10 +5,11 @@ import {
   type BoostingRow,
 } from "../curation/boosting.js";
 import {
+  packedLabPoints,
   replayExitPlan,
   summarizeLab,
   type LabFrictions,
-  type LabPoint,
+  type PackedLabPoints,
   type LabResult,
   type LabSummary,
   type LabTick,
@@ -96,13 +97,13 @@ const FULL_SPANS = [0, 0.1, 0.2, 0.3];
 const MIN_GAIN_PCT = 0.25;
 
 /** Index of the last point at or before `sec` (-1 if none). */
-function indexAt(points: readonly LabPoint[], sec: number): number {
+function indexAt(points: PackedLabPoints, sec: number): number {
   let lo = 0;
   let hi = points.length - 1;
   let ans = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (points[mid]!.sec <= sec) {
+    if (points.sec(mid) <= sec) {
       ans = mid;
       lo = mid + 1;
     } else hi = mid - 1;
@@ -118,12 +119,12 @@ function indexAt(points: readonly LabPoint[], sec: number): number {
  */
 export function learnedContextFeatures(trade: LabTrade): Record<string, number | null> {
   const ctx = trade.context;
-  const pre = trade.pre ?? [];
+  const pre = packedLabPoints(trade.pre ?? []);
   const relBefore = (back: number) => {
     let rel: number | null = null;
-    for (const p of pre) {
-      if (p.sec > -back) break;
-      rel = p.rel;
+    for (let i = 0; i < pre.length; i++) {
+      if (pre.sec(i) > -back) break;
+      rel = pre.rel(i);
     }
     return rel;
   };
@@ -133,10 +134,11 @@ export function learnedContextFeatures(trade: LabTrade): Record<string, number |
   };
   let preChanges120: number | null = null;
   let preNetSol120: number | null = null;
-  for (const p of pre) {
-    if (p.sec < -120) continue;
-    preChanges120 = (preChanges120 ?? 0) + (p.changes ?? 1);
-    if (p.netSol !== undefined) preNetSol120 = (preNetSol120 ?? 0) + p.netSol;
+  for (let i = 0; i < pre.length; i++) {
+    if (pre.sec(i) < -120) continue;
+    preChanges120 = (preChanges120 ?? 0) + (pre.changes(i) ?? 1);
+    const net = pre.netSol(i);
+    if (net !== undefined) preNetSol120 = (preNetSol120 ?? 0) + net;
   }
   return {
     callMcapLog: ctx?.mcapUsd && ctx.mcapUsd > 0 ? Math.log10(ctx.mcapUsd) : null,
@@ -153,12 +155,12 @@ export function learnedTraderFeatures(
   tick: LabTick,
   context: Record<string, number | null> = learnedContextFeatures(trade),
 ): Record<string, number | null> {
-  const pts = trade.points;
+  const pts = packedLabPoints(trade.points);
   const i = indexAt(pts, tick.sec);
-  const now = i >= 0 ? pts[i]!.rel : null;
+  const now = i >= 0 ? pts.rel(i) : null;
   const relAt = (sec: number) => {
     const j = indexAt(pts, sec);
-    return j >= 0 ? pts[j]!.rel : null;
+    return j >= 0 ? pts.rel(j) : null;
   };
   const ret = (back: number) => {
     const then = relAt(tick.sec - back);
@@ -170,19 +172,21 @@ export function learnedTraderFeatures(
   let changes120 = 0;
   let netSol30: number | null = null;
   let netSol120: number | null = null;
-  for (let j = i; j >= 0 && pts[j]!.sec > tick.sec - 120; j--) {
-    const p = pts[j]!;
-    const in30 = p.sec > tick.sec - 30;
-    const n = p.changes ?? 1;
+  for (let j = i; j >= 0 && pts.sec(j) > tick.sec - 120; j--) {
+    const sec = pts.sec(j);
+    const rel = pts.rel(j);
+    const in30 = sec > tick.sec - 30;
+    const n = pts.changes(j) ?? 1;
     changes120 += n;
     if (in30) changes30 += n;
-    if (p.netSol !== undefined) {
-      netSol120 = (netSol120 ?? 0) + p.netSol;
-      if (in30) netSol30 = (netSol30 ?? 0) + p.netSol;
+    const net = pts.netSol(j);
+    if (net !== undefined) {
+      netSol120 = (netSol120 ?? 0) + net;
+      if (in30) netSol30 = (netSol30 ?? 0) + net;
     }
-    if (p.sec > tick.sec - 60) {
-      high = Math.max(high, p.rel);
-      low = Math.min(low, p.rel);
+    if (sec > tick.sec - 60) {
+      high = Math.max(high, rel);
+      low = Math.min(low, rel);
     }
   }
   return {
@@ -230,7 +234,7 @@ export function traceTrades(
   const out: TracedTrade[] = [];
   for (const trade of trades) {
     const ticks: TracedTick[] = [];
-    const last = trade.points.at(-1)?.sec ?? 0;
+    const last = packedLabPoints(trade.points).lastSec();
     const context = learnedContextFeatures(trade);
     const result = replayExitPlan(trade, plan, fr, (tick) => {
       ticks.push({

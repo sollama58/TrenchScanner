@@ -8,6 +8,7 @@ import {
   labPointsFromPath,
   labPrePointsFromPath,
   loadDataOutages,
+  PackedLabPoints,
   Prisma,
   prisma,
   readFdsaExitPlan,
@@ -53,6 +54,14 @@ export const LAB_DAYS = 90;
  * plans; 6,000 before 2026-12-09, raised with the window so the exams can tell a plan from noise).
  */
 export const LAB_MAX_TRADES = 15_000;
+/**
+ * Most path points held at once, the latest calls kept: a second bound beside LAB_MAX_TRADES, since
+ * a call's size is its path's, not one. Packed (core's PackedLabPoints, 28 bytes a point) this is
+ * about 340 MB of the trainer's 2 GB, outside the thread's heap. Calls sampled on 2026-12-24 held a
+ * few hundred points each, so 15,000 come to about 5 to 8 million; as objects (about 100 bytes a
+ * point) they ran the 1 GB thread out of heap on every run from 2026-12-21 on.
+ */
+export const LAB_MAX_POINTS = 12_000_000;
 /** Exit model runs kept (ExitModel): two a day, so about two weeks of picks to compare. */
 export const EXIT_MODEL_KEEP = 30;
 const MINT_BATCH = 500;
@@ -200,9 +209,10 @@ export function callLabTrade(
       id: c.id,
       mint: c.mint,
       alertAt: c.alertAt,
-      points,
+      // Packed (core's PackedLabPoints): the lab holds every call's path at once.
+      points: new PackedLabPoints(points),
       // The learned trader's run-in inputs (the seconds before the call) and how far the recording reaches.
-      pre: labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC),
+      pre: new PackedLabPoints(labPrePointsFromPath(rows, covering.startAt, c.alertAt, LAB_PRE_SEC)),
       coveredSec: Math.min(windowSec, reachSec),
       context: labCallContext(c),
     },
@@ -245,6 +255,9 @@ export async function loadLabTrades(now = new Date()): Promise<{
   reach: ReturnType<typeof pathReach>;
   /** The replay window this run used (LAB_MAX_SEC_AFTER_ALERT or LAB_LONG_SEC_AFTER_ALERT). */
   windowSec: number;
+  /** Path points the trades hold, and whether LAB_MAX_POINTS stopped the load. */
+  points: number;
+  pointsCapped: boolean;
 }> {
   // The long window once enough calls carry long paths (LAB_LONG_MIN_TRADES), on those calls alone;
   // a call needs its whole window behind it before it can be replayed.
@@ -283,11 +296,13 @@ export async function loadLabTrades(now = new Date()): Promise<{
 
   const trades: LabTrade[] = [];
   const reachSec: number[] = [];
+  let points = 0;
+  const full = () => trades.length >= LAB_MAX_TRADES || points >= LAB_MAX_POINTS;
   // Batched by coin, so a coin's calls share one read of its paths.
   const mints = [...new Set(alerts.map((a) => a.mint))];
   const byCoin = new Map<string, typeof alerts>();
   for (const a of alerts) byCoin.set(a.mint, [...(byCoin.get(a.mint) ?? []), a]);
-  for (let i = 0; i < mints.length && trades.length < LAB_MAX_TRADES; i += MINT_BATCH) {
+  for (let i = 0; i < mints.length && !full(); i += MINT_BATCH) {
     const batchMints = mints.slice(i, i + MINT_BATCH);
     const byMint = pathsByMint(
       await prisma.pricePathRecord.findMany({
@@ -298,7 +313,7 @@ export async function loadLabTrades(now = new Date()): Promise<{
     const unpacked = new Map<StoredPath, ReturnType<typeof unpackPath> | null>();
     for (const mint of batchMints) {
       for (const a of byCoin.get(mint) ?? []) {
-        if (trades.length >= LAB_MAX_TRADES) break;
+        if (full()) break;
         if (outages.overlaps(a.alertAt, a.alertAt.getTime() + windowSec * 1_000)) {
           outageAlerts += 1;
           continue;
@@ -307,6 +322,7 @@ export async function loadLabTrades(now = new Date()): Promise<{
         if (got === "cut-short") cutShort += 1;
         if (typeof got === "string") continue;
         reachSec.push(got.reachSec);
+        points += got.trade.points.length + (got.trade.pre?.length ?? 0);
         trades.push({
           ...got.trade,
           shortlisted: shortlisted.has(a.tokenId),
@@ -317,7 +333,16 @@ export async function loadLabTrades(now = new Date()): Promise<{
     }
     await yieldLoop();
   }
-  return { trades, alerts: alerts.length, outageAlerts, cutShort, reach: pathReach(reachSec), windowSec };
+  return {
+    trades,
+    alerts: alerts.length,
+    outageAlerts,
+    cutShort,
+    reach: pathReach(reachSec),
+    windowSec,
+    points,
+    pointsCapped: points >= LAB_MAX_POINTS,
+  };
 }
 
 const roundPct = (x: number | null | undefined) => (x == null ? null : Math.round(x * 100) / 100);
@@ -395,7 +420,8 @@ export function exitLabMeta(report: ExitLabReport, alerts: number): JobRunMeta {
 }
 
 export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
-  const { trades, alerts, outageAlerts, cutShort, reach, windowSec } = await loadLabTrades(now);
+  const { trades, alerts, outageAlerts, cutShort, reach, windowSec, points, pointsCapped } =
+    await loadLabTrades(now);
   if (trades.length < 30) {
     return { alerts, outageAlerts, trades: trades.length, skipped: "too few recorded paths cover an alert" };
   }
@@ -452,6 +478,8 @@ export async function runFdsaExitLabJob(now = new Date()): Promise<JobRunMeta> {
     outageAlerts,
     cutShortAlerts: cutShort,
     pathReach: reach,
+    labPoints: points,
+    labPointsCapped: pointsCapped,
     windowMin: windowSec / 60,
     exitModelId,
   };

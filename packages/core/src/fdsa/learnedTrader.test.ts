@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FDSA_LAB_FRICTIONS, replayExitPlan, runExitLab, type LabPoint, type LabTrade } from "./exitLab.js";
+import {
+  FDSA_LAB_FRICTIONS,
+  packedLabPoints,
+  replayExitPlan,
+  runExitLab,
+  type LabPoint,
+  type LabTrade,
+} from "./exitLab.js";
 import { FDSA_DEFAULT_EXIT_PLAN, fdsaExitPlanSchema } from "./exitPlan.js";
 import {
   LEARNED_TRADER_FEATURES,
@@ -51,7 +58,12 @@ describe("learned trader", () => {
       exitValue: 1,
     };
     const f = learnedTraderFeatures(t, tick);
-    const cut = { ...t, points: t.points.filter((p) => p.sec <= 100) };
+    const cut = {
+      ...t,
+      points: packedLabPoints(t.points)
+        .toArray()
+        .filter((p) => p.sec <= 100),
+    };
     expect(learnedTraderFeatures(cut, tick)).toEqual(f);
     expect(f.netSol30).toBeLessThan(0);
   });

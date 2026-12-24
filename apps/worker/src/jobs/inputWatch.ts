@@ -41,6 +41,30 @@ const ZERO_IS_NORMAL: ReadonlySet<string> = new Set(["ctxWeekend", "ctxHourSin",
 /** PumpPortal's order flow: off by the owner's choice (2026-10-05), so its absence is not a break. */
 const NOT_WATCHED: ReadonlySet<string> = new Set<string>(TRADE_FLOW_FEATURES);
 
+/**
+ * Fills the owner moved on purpose: an input in one is not judged while the reference window (a
+ * week back) still starts before the change, and a notice it had is dropped, so the watch judges
+ * it again only against a week that ran under the new fill. Without this a planned drop reads as a
+ * break and, since the fill it "died" from never comes back, stands until the reference passes.
+ *
+ * - transferredSupplyPct and transferWalletCount, 2026-12-18 (#1548, owner decision at the Helius
+ *   audit's 48-hour check): the contender reads of 12-16 (#1519) were capped at
+ *   HOLDER_TRANSFER_CONTENDER_READS_PER_HOUR (800). Their fill on decision rows went from 50-80% on
+ *   12-16..18 to 12-19% after (3-7% before 12-16); the cap spends its 15-20k credits a day as set.
+ *   The watch told them dead against 29.5% from 12-23 on.
+ */
+export const INPUT_FILL_CHANGES: readonly { features: readonly string[]; at: Date }[] = [
+  { features: ["transferredSupplyPct", "transferWalletCount"], at: new Date("2026-12-18T02:00:00Z") },
+];
+
+/** The inputs whose fill INPUT_FILL_CHANGES moved after `referenceFrom` (the reference window's start). */
+export function fillChangedSince(
+  referenceFrom: number,
+  changes: readonly { features: readonly string[]; at: Date }[] = INPUT_FILL_CHANGES,
+): Set<string> {
+  return new Set(changes.filter((c) => c.at.getTime() > referenceFrom).flatMap((c) => c.features));
+}
+
 export interface InputFill {
   feature: string;
   /** Rows the input was a number on, and of those, the rows it was 0 on. */
@@ -260,18 +284,21 @@ export async function checkInputs(
   const reference = await read(new Date(refUntil - INPUT_REFERENCE_MS), new Date(refUntil));
   const dead: Record<string, number> = {};
   const texts: Record<string, string> = {};
+  const changed = fillChangedSince(refUntil - INPUT_REFERENCE_MS);
+  const features = CANDIDATE_FEATURE_NAMES.filter((f) => !changed.has(f));
   for (const population of INPUT_POPULATIONS) {
     // What this kind of row had dead. A key with no population was judged on every row at once
     // and is not carried over: its reference fill is not a fill of any one kind.
     const previous: Record<string, number> = {};
     for (const [key, was] of Object.entries(state.dead)) {
       const split = splitDeadKey(key);
-      if (split?.population === population) previous[split.feature] = was;
+      if (split?.population === population && !changed.has(split.feature)) previous[split.feature] = was;
     }
     const judged = findDeadInputs(
       recent[population] ?? EMPTY_WINDOW,
       reference[population] ?? EMPTY_WINDOW,
       previous,
+      features,
     );
     for (const [feature, was] of Object.entries(judged.dead)) {
       const key = `${feature}@${population}`;

@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@trenchscanner/core";
 import {
   checkInputs,
+  fillChangedSince,
   findDeadInputs,
   INPUT_WATCH_EVERY_MS,
   inputWatchMeta,
@@ -113,6 +114,33 @@ describe("model input watch (logging review 2026-11-29)", () => {
     expect(readInputWatchState(meta)).toEqual(state);
     expect(readInputWatchState(null)).toBeNull();
     expect(readInputWatchState({ dead: 3 })).toEqual({ checkedAt: null, dead: {} });
+  });
+
+  // 2026-12-23: the owner's 12-18 cap on the contender transfer reads (#1548) took
+  // transferredSupplyPct from 29.5% of decision rows to 12-19%, read as dead against the uncapped week.
+  it("leaves an input whose fill the owner moved unjudged until a week has run under the new fill", async () => {
+    const now = Date.UTC(2026, 11, 24, 3);
+    const read = async (since: Date) =>
+      now - since.getTime() < 24 * 3_600_000
+        ? { decision: window(400, { transferredSupplyPct: [48], jupHolderCount: [380] }) }
+        : { decision: window(1_000, { transferredSupplyPct: [295], jupHolderCount: [950] }) };
+    const stuck = { checkedAt: "2026-12-24T01:00:00.000Z", dead: { "transferredSupplyPct@decision": 29.5 } };
+    const r = await checkInputs(stuck, now, { read });
+    expect(r.problems).toEqual([]);
+    expect(r.state.dead).toEqual({});
+    // Judged again once the reference window starts after the change.
+    const later = Date.UTC(2026, 11, 27, 3);
+    const readLater = async (since: Date) =>
+      later - since.getTime() < 24 * 3_600_000
+        ? { decision: window(400, { transferredSupplyPct: [4] }) }
+        : { decision: window(1_000, { transferredSupplyPct: [300] }) };
+    expect((await checkInputs(null, later, { read: readLater })).problems.map((p) => p.key)).toEqual([
+      "input:transferredSupplyPct@decision",
+    ]);
+    expect(fillChangedSince(Date.UTC(2026, 11, 17))).toEqual(
+      new Set(["transferredSupplyPct", "transferWalletCount"]),
+    );
+    expect(fillChangedSince(Date.UTC(2026, 11, 19)).size).toBe(0);
   });
 
   it("reads about once an hour, keeping the dead inputs' keys between reads", async () => {

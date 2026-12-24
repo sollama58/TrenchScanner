@@ -303,6 +303,20 @@ describe("findZeroEras", () => {
     expect(eras[0]!.zeroShare).toBe(1);
   });
 
+  it("judges a block against the days around it, so a slow drift is not an era", () => {
+    // 2026-12-24: winnerRecentBuyers drifted from about 50% zeros to 80% over the window; one quiet
+    // block at 94% read as an era against the window's median of 64%.
+    const share = (h: number) => (h < 120 ? 0.5 : 0.82);
+    const eras = findZeroEras(
+      rows((h, i) => {
+        const z = h >= 204 && h < 210 ? 0.94 : share(h);
+        return (i % 50) / 50 < z ? 0 : 2;
+      }),
+      ["x"],
+    );
+    expect(eras).toEqual([]);
+  });
+
   it("does not flag one thin block of a rare input that happened to read all zeros", () => {
     // 15% non-zero; one six-hour block with none, as chance gives a rare input now and then.
     const eras = findZeroEras(
