@@ -7,6 +7,8 @@ import {
   labPlanGrid,
   labSplit,
   labPointsFromPath,
+  PackedLabPoints,
+  packedLabPoints,
   replayExitPlan,
   runExitLab,
   summarizeLab,
@@ -238,5 +240,26 @@ describe("lab split", () => {
     const trades = [at("A", 0), at("B", 1), at("C", 2), at("D", 3), at("E", 4), at("E", 5)];
     const { test } = labSplit(trades);
     expect(test.map((t) => t.id)).toEqual(["E-4", "E-5"]);
+  });
+});
+
+describe("packed lab points", () => {
+  it("reads back what it packed and replays the same as plain points", () => {
+    const pts = [
+      { sec: 0, rel: 1 },
+      { sec: 4.5, rel: 1.4, netSol: 0.25, changes: 3 },
+      { sec: 30, rel: 2.2 },
+      { sec: 600, rel: 0.4, netSol: -1 },
+    ];
+    const packed = new PackedLabPoints(pts);
+    expect(packed.length).toBe(4);
+    expect(packed.lastSec()).toBe(600);
+    expect(packed.toArray()).toEqual(pts);
+    expect(packedLabPoints(packed)).toBe(packed);
+    expect(packedLabPoints(pts)).toBe(packedLabPoints(pts));
+    const trade = { id: "a", mint: "m", alertAt: new Date(0), points: pts };
+    expect(replayExitPlan({ ...trade, points: packed }, FDSA_DEFAULT_EXIT_PLAN, FDSA_LAB_FRICTIONS)).toEqual(
+      replayExitPlan(trade, FDSA_DEFAULT_EXIT_PLAN, FDSA_LAB_FRICTIONS),
+    );
   });
 });

@@ -1732,6 +1732,46 @@ export function withoutPreCanonicalPairAge<T extends Record<string, number | nul
 }
 
 /**
+ * False-zero windows that wait on the owner: each is written down with its inputs and switched on
+ * (`on: true`) only once the owner decides it is masked. While on, maskKnownBadInputs reads a 0 in
+ * the window's inputs on rows anchored inside it as missing, as for the fixed windows above; while
+ * off it changes nothing.
+ *
+ * - winnerRecentBuyers 2026-12-22 06:00-12:00 UTC: the training run of 12-24 00:22 read it 0 on
+ *   94% of 107 decision moments against a window median of 64%. The live tape was read as usual
+ *   through it (Helius getTransactionsForAddress pages steady at about 380 an hour, recentBuyersRead
+ *   0 on 12% of moments as usual), the winner set held about 1,250 wallets, and the same six hours
+ *   on 12-19, 12-20, 12-21 and 12-23 read 79-85%: a quiet night at the top of a drift, not a broken
+ *   read, so it is written down and left off (asked of the owner 2026-12-24). The 12-19 Helius
+ *   outage (12:04-16:05) needs no entry: it is in the DataOutage record, which already keeps its
+ *   rows out of training.
+ */
+export interface SwitchedFalseZeroWindow {
+  id: string;
+  from: Date;
+  until: Date;
+  features: readonly CandidateFeatureName[];
+  on: boolean;
+}
+export const SWITCHED_FALSE_ZERO_WINDOWS: readonly SwitchedFalseZeroWindow[] = [
+  {
+    id: "winner-recent-buyers-2026-12-22",
+    from: new Date("2026-12-22T06:00:00Z"),
+    until: new Date("2026-12-22T12:00:00Z"),
+    features: ["winnerRecentBuyers", "winnerRecentSellers"],
+    on: false,
+  },
+];
+
+/** The switched-on false-zero windows a row anchored at `at` falls in. */
+function switchedZeroWindowsAt(
+  at: number,
+  windows: readonly SwitchedFalseZeroWindow[] = SWITCHED_FALSE_ZERO_WINDOWS,
+): SwitchedFalseZeroWindow[] {
+  return windows.filter((w) => w.on && at >= w.from.getTime() && at < w.until.getTime());
+}
+
+/**
  * A stored vector with the inputs known to be wrong on it read as missing: the order-flow inputs
  * on rows banked before TRADE_FLOW_FAKE_ZEROS_UNTIL (the dev's launch buy aside, which came from
  * the create message and is real), the social bits on rows banked before
@@ -1760,15 +1800,18 @@ export function withoutPreCanonicalPairAge<T extends Record<string, number | nul
  * nsXRead through NS_X_READ_FALSE_ZEROS, in nsTrendNovelty through NS_TREND_NOVELTY_FALSE_ZEROS,
  * in nsCatNewsEvent through NS_CAT_NEWS_EVENT_FALSE_ZEROS, and in linkedWalletPct and
  * linkedClusterCount through LINKED_WALLET_FALSE_ZEROS. The wallet-win inputs on every row banked
- * before WALLET_WIN_READ_SINCE.
+ * before WALLET_WIN_READ_SINCE. A 0 in a switched-on SWITCHED_FALSE_ZERO_WINDOWS entry's inputs.
  * Returns the same object when nothing applies.
  */
 export function maskKnownBadInputs<T extends Record<string, number | null | undefined>>(
   anchorAt: Date,
   features: T,
   sampleKind?: string,
+  /** The switched false-zero windows (SWITCHED_FALSE_ZERO_WINDOWS); tests pass their own. */
+  switchedWindows: readonly SwitchedFalseZeroWindow[] = SWITCHED_FALSE_ZERO_WINDOWS,
 ): T {
   const at = anchorAt.getTime();
+  const switchedZeros = switchedZeroWindowsAt(at, switchedWindows);
   const unwaitedHourly = sampleKind === "hourly" && at < HOURLY_ROWS_WAIT_SINCE.getTime();
   // 2026-10-16 (data-correctness audit): the backfill rebuilt only rows whose KOL Bundled % was
   // above 0; a row carrying Bundled % without a KOL Bundled % at all isn't the exact case either.
@@ -1806,7 +1849,8 @@ export function maskKnownBadInputs<T extends Record<string, number | null | unde
     !transferLinked &&
     !rawWalletRisk &&
     !unreadSocials &&
-    !unpricedEmpty
+    !unpricedEmpty &&
+    switchedZeros.length === 0
   ) {
     return features;
   }
@@ -1835,6 +1879,7 @@ export function maskKnownBadInputs<T extends Record<string, number | null | unde
   if (linkedZeros)
     for (const name of LINKED_WALLET_FALSE_ZERO_FEATURES) if (features[name] === 0) clear(name);
   if (unreadWalletWin) WALLET_WIN_FEATURES.forEach(clear);
+  for (const w of switchedZeros) for (const name of w.features) if (features[name] === 0) clear(name);
   if (at >= PATH_RETURNS_ACROSS_GAPS_SINCE.getTime()) return done();
   // The tape held less than `windowMinutes` of the coin's life (the pre-refill rule's test, with
   // its slack for the rounding of pathObservedMinutes and the reference tick's own).

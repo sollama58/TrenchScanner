@@ -48,13 +48,93 @@ export interface LabPoint {
   changes?: number;
 }
 
+/**
+ * A path's points packed into typed columns: 28 bytes a point, against about 100 as LabPoint
+ * objects (an object, its array slot and a boxed double for each fractional field). The exit lab
+ * holds every replayed call's path at once, 15,000 calls on the three-hour window, and as objects
+ * they alone filled about 600 MB of the trainer's 1 GB thread: every run from 2026-12-21 02:37 on
+ * died "JS heap out of memory" (ERR_WORKER_OUT_OF_MEMORY) once the long window's calls neared the
+ * cap. The columns sit outside the V8 heap. A missing netSol or changes is NaN.
+ */
+export class PackedLabPoints {
+  readonly length: number;
+  private readonly secs: Float64Array;
+  private readonly rels: Float64Array;
+  private readonly netSols: Float64Array | null;
+  /** Whole counts, exact in a float32. */
+  private readonly changeCounts: Float32Array | null;
+
+  constructor(points: readonly LabPoint[]) {
+    const n = points.length;
+    this.length = n;
+    this.secs = new Float64Array(n);
+    this.rels = new Float64Array(n);
+    const hasNet = points.some((p) => p.netSol !== undefined);
+    const hasChanges = points.some((p) => p.changes !== undefined);
+    this.netSols = hasNet ? new Float64Array(n) : null;
+    this.changeCounts = hasChanges ? new Float32Array(n) : null;
+    for (let i = 0; i < n; i++) {
+      const p = points[i]!;
+      this.secs[i] = p.sec;
+      this.rels[i] = p.rel;
+      if (this.netSols) this.netSols[i] = p.netSol ?? Number.NaN;
+      if (this.changeCounts) this.changeCounts[i] = p.changes ?? Number.NaN;
+    }
+  }
+
+  sec(i: number): number {
+    return this.secs[i]!;
+  }
+  rel(i: number): number {
+    return this.rels[i]!;
+  }
+  netSol(i: number): number | undefined {
+    const v = this.netSols?.[i];
+    return v === undefined || Number.isNaN(v) ? undefined : v;
+  }
+  changes(i: number): number | undefined {
+    const v = this.changeCounts?.[i];
+    return v === undefined || Number.isNaN(v) ? undefined : v;
+  }
+  /** The last point's second, 0 when there is none. */
+  lastSec(): number {
+    return this.length > 0 ? this.secs[this.length - 1]! : 0;
+  }
+  /** The points back as objects (tests, reports). */
+  toArray(): LabPoint[] {
+    const out: LabPoint[] = [];
+    for (let i = 0; i < this.length; i++) {
+      const pt: LabPoint = { sec: this.sec(i), rel: this.rel(i) };
+      const net = this.netSol(i);
+      const ch = this.changes(i);
+      if (net !== undefined) pt.netSol = net;
+      if (ch !== undefined) pt.changes = ch;
+      out.push(pt);
+    }
+    return out;
+  }
+}
+
+/** A trade's points as given: packed (the lab's loads) or plain objects (tests, one-off callers). */
+export type LabPoints = PackedLabPoints | readonly LabPoint[];
+
+const packedOf = new WeakMap<readonly LabPoint[], PackedLabPoints>();
+
+/** `points` packed, a plain array packed once and remembered, so a replay reads one layout. */
+export function packedLabPoints(points: LabPoints): PackedLabPoints {
+  if (points instanceof PackedLabPoints) return points;
+  let packed = packedOf.get(points);
+  if (!packed) packedOf.set(points, (packed = new PackedLabPoints(points)));
+  return packed;
+}
+
 export interface LabTrade {
   /** CuratedAlert id (or any stable id). */
   id: string;
   mint: string;
   alertAt: Date;
   /** Seconds after the alert, ascending, each a price change; the first at or before 0. */
-  points: readonly LabPoint[];
+  points: LabPoints;
   /** FDSA's screen shortlisted it: the population the desk actually trades from. */
   shortlisted?: boolean;
   /** Claude's own entry plan, when FDSA reviewed the coin and planned a trade. */
@@ -63,7 +143,7 @@ export interface LabTrade {
    * The recorded seconds before the alert (negative `sec`, oldest first, the same `rel` scale): the
    * learned trader's run-in inputs (learnedTrader.ts). The replay never reads them.
    */
-  pre?: readonly LabPoint[];
+  pre?: LabPoints;
   /**
    * Seconds after the alert the recording vouches for (its end, quiet stretches included), for
    * the stack exam's entry grading. Absent: the last point's second.
@@ -141,27 +221,24 @@ export interface LabResult {
 /** A step function over the points: the price at `sec` is the last change at or before it. */
 class PathCursor {
   private i = 0;
-  constructor(private readonly points: readonly LabPoint[]) {}
+  constructor(private readonly points: PackedLabPoints) {}
   /** Price at `sec`; `sec` must not go backwards between calls. */
   at(sec: number): number {
     const p = this.points;
-    while (this.i + 1 < p.length && p[this.i + 1]!.sec <= sec) this.i += 1;
-    return p[this.i]!.rel;
+    while (this.i + 1 < p.length && p.sec(this.i + 1) <= sec) this.i += 1;
+    return p.rel(this.i);
   }
   /** Highest price over (from, to], moving the cursor to `to`. */
   maxTo(to: number): number {
     const p = this.points;
-    let max = p[this.i]!.rel;
-    while (this.i + 1 < p.length && p[this.i + 1]!.sec <= to) {
+    let max = p.rel(this.i);
+    while (this.i + 1 < p.length && p.sec(this.i + 1) <= to) {
       this.i += 1;
-      if (p[this.i]!.rel > max) max = p[this.i]!.rel;
+      if (p.rel(this.i) > max) max = p.rel(this.i);
     }
     return max;
   }
 }
-
-/** The path's last second. */
-const endSec = (t: LabTrade) => t.points[t.points.length - 1]?.sec ?? 0;
 
 /**
  * Replays `plan` on one trade as the paper desk would. Null when the path ends before the entry
@@ -178,9 +255,9 @@ export function replayExitPlan(
    */
   exitNow?: (tick: LabTick) => boolean | number,
 ): LabResult | null {
-  const pts = trade.points;
-  if (pts.length === 0 || pts[0]!.sec > 0) return null;
-  const last = endSec(trade);
+  const pts = packedLabPoints(trade.points);
+  if (pts.length === 0 || pts.sec(0) > 0) return null;
+  const last = pts.lastSec();
   if (last <= fr.entryDelaySec) return null;
   const pen = fr.fillPenaltyPct / 100;
   // Two cursors: one on the tick the decision is made at, one at the fill a little later.

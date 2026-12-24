@@ -9,6 +9,7 @@ import {
   FLAT_INPUTS_RETIRED_2026_11_03,
   learnerSubset,
   maskKnownBadInputs,
+  SWITCHED_FALSE_ZERO_WINDOWS,
   maskTokenSageXReuseLoss,
   tokenSageXReuseLost,
   TOKENSAGE_XREUSE_LOST_FROM,
@@ -1590,5 +1591,23 @@ describe("the market seats' TokenSage inputs", () => {
     for (const name of LEARNER_FEATURE_NAMES.filter((n) => !isTokenSageInput(n))) {
       expect(MARKET_LEARNER_FEATURE_NAMES).toContain(name);
     }
+  });
+});
+
+describe("maskKnownBadInputs - switched false-zero windows", () => {
+  const w = SWITCHED_FALSE_ZERO_WINDOWS.find((x) => x.id === "winner-recent-buyers-2026-12-22")!;
+  const inside = new Date("2026-12-22T08:00:00Z");
+  const row = { winnerRecentBuyers: 0, winnerRecentSellers: 2, mcapUsd: 9_000 };
+
+  it("leaves a window that is off alone (12-22 is off until the owner decides)", () => {
+    expect(w.on).toBe(false);
+    expect(maskKnownBadInputs(inside, row)).toBe(row);
+  });
+
+  it("reads a 0 in a switched-on window's inputs as missing, inside the window only", () => {
+    const on = [{ ...w, on: true }];
+    expect(maskKnownBadInputs(inside, row, undefined, on)).toEqual({ ...row, winnerRecentBuyers: null });
+    expect(maskKnownBadInputs(w.until, row, undefined, on)).toBe(row);
+    expect(maskKnownBadInputs(new Date(w.from.getTime() - 1), row, undefined, on)).toBe(row);
   });
 });

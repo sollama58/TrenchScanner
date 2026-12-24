@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { FDSA_DEFAULT_EXIT_PLAN, prisma } from "@trenchscanner/core";
+import { FDSA_DEFAULT_EXIT_PLAN, packedLabPoints, prisma } from "@trenchscanner/core";
 import {
   callLabTrade,
   EXIT_MODEL_KEEP,
@@ -166,8 +166,20 @@ describe("the long replay window", () => {
     const short = callLabTrade(call, byMint, new Map());
     const long = callLabTrade(call, byMint, new Map(), LAB_LONG_SEC_AFTER_ALERT);
     if (typeof short === "string" || typeof long === "string") throw new Error("no trade");
-    expect(Math.max(...short.trade.points.map((p) => p.sec))).toBeLessThanOrEqual(LAB_MAX_SEC_AFTER_ALERT);
-    expect(Math.max(...long.trade.points.map((p) => p.sec))).toBeGreaterThan(3_600);
+    expect(
+      Math.max(
+        ...packedLabPoints(short.trade.points)
+          .toArray()
+          .map((p) => p.sec),
+      ),
+    ).toBeLessThanOrEqual(LAB_MAX_SEC_AFTER_ALERT);
+    expect(
+      Math.max(
+        ...packedLabPoints(long.trade.points)
+          .toArray()
+          .map((p) => p.sec),
+      ),
+    ).toBeGreaterThan(3_600);
     expect(long.trade.coveredSec).toBe(long.reachSec);
   });
 });
@@ -210,11 +222,11 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     const [first, later] = byTime(`${TAG}-0`);
     expect(first!.alertAt.toISOString()).toBe(new Date(NOW.getTime() - 3_600_000).toISOString());
     // The path started 60 s before the alert: replay starts at the alert's own price.
-    expect(first!.points[0]).toEqual({ sec: 0, rel: 1 });
+    expect(packedLabPoints(first!.points).toArray()[0]).toEqual({ sec: 0, rel: 1 });
     expect(first!.shortlisted).toBe(true);
     // The later alert is bought at its own price, five minutes on.
     expect(later!.alertAt.getTime() - first!.alertAt.getTime()).toBe(300_000);
-    expect(later!.points[0]!.rel).toBe(1);
+    expect(packedLabPoints(later!.points).rel(0)).toBe(1);
     expect(later!.coveredSec).toBe(240);
     // Claude planned the coin once: the plan goes with its first alert.
     const [planned, plannedLater] = byTime(`${TAG}-1`);
@@ -260,7 +272,11 @@ describe.skipIf(!dbAvailable)("fdsa exit lab job", () => {
     const t = trades.find((x) => x.mint === `${TAG}-1` && x.claudePlan)!;
     // The path starts 60 s before the alert.
     expect(t.pre!.length).toBeGreaterThan(0);
-    expect(t.pre!.every((p) => p.sec < 0 && p.sec >= -60)).toBe(true);
+    expect(
+      packedLabPoints(t.pre!)
+        .toArray()
+        .every((p) => p.sec < 0 && p.sec >= -60),
+    ).toBe(true);
     expect(t.coveredSec).toBeGreaterThan(0);
   });
 
