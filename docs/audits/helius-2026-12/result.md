@@ -202,3 +202,12 @@ screen, or a holder-list change. It is listed for the owner in §6.
     06:00-12:00.
 - **Still owed:** the Helius dashboard's usage by method, to reconcile the meter with the bill.
   `CURVE_STREAM_DATA_SLICE` (about 3.2k a day) waits on a non-production key.
+
+### Owner decisions, 2026-12-23
+
+| Question                                         | Decision      |
+| ------------------------------------------------ | ------------- |
+| `SNIPER_LAUNCH_LOOKUPS_PER_CYCLE` 2 -> 1         | Leave it at 2 |
+| The always-open live-card feed (about 22k a day) | Leave it      |
+
+No further Helius cut is pending. The audit's settings stand as `checklist.md` lists them.
